@@ -50,6 +50,10 @@ data class GroupsUi(
     /** Who becomes admin if this device (the only admin) leaves. */
     val successor: String? = null,
     val communities: List<CommunityUi> = emptyList(),
+    /** Wave 6: the open group's settings (description, owner, removed users, ...). */
+    val info: uniffi.tree_ffi.GroupInfo? = null,
+    /** Invite links this device made (admins). */
+    val inviteLinks: List<uniffi.tree_ffi.InviteLinkInfo> = emptyList(),
 )
 
 /** Reloads [GroupsUi] ([AppModel.refresh] calls this). */
@@ -85,6 +89,8 @@ suspend fun AppModel.loadGroups() {
             historyShare = s.historyShare(open)?.toInt(),
             successor = s.successor(open),
             communities = communities,
+            info = s.group(open),
+            inviteLinks = if (admin) s.inviteLinks(open) else emptyList(),
         )
     } ?: return
     _state.update { it.copy(groups = g) }
@@ -185,5 +191,34 @@ suspend fun AppModel.removeMember(group: String, member: String): Boolean =
     (call { it.remove(group, listOf(member)) }?.accepted == true).also { refresh() }
 
 /** Stops every invite link this device made for the group. */
+// --- wave 6: group management (manage.rs) ---
+
+suspend fun AppModel.setGroupAbout(group: String, about: String?): Boolean =
+    (call { it.setGroupAbout(group, about?.trim()?.takeIf { a -> a.isNotEmpty() }) } != null).also { refresh() }
+
+suspend fun AppModel.transferOwnership(group: String, to: String): Boolean =
+    (call { it.transferOwnership(group, to) } != null).also { refresh() }
+
+suspend fun AppModel.ban(group: String, account: String): Boolean = (call { it.ban(group, account) } != null).also { refresh() }
+
+suspend fun AppModel.unban(group: String, account: String): Boolean = (call { it.unban(group, account) } != null).also { refresh() }
+
+suspend fun AppModel.setHideMembers(group: String, hide: Boolean): Boolean =
+    (call { it.setHideMembers(group, hide) } != null).also { refresh() }
+
+suspend fun AppModel.setAllowedReactions(group: String, allowed: List<String>?): Boolean =
+    (call { it.setAllowedReactions(group, allowed) } != null).also { refresh() }
+
+suspend fun AppModel.makeBroadcast(group: String): Boolean = (call { it.makeBroadcast(group) } != null).also { refresh() }
+
+suspend fun AppModel.dissolveGroup(group: String): Boolean =
+    (call { it.dissolveGroup(group) } != null).also { openChat(null); refresh() }
+
+suspend fun AppModel.createNamedInviteLink(group: String, seconds: Long, uses: Int, name: String?): String? =
+    call { it.createNamedInviteLink(group, seconds, uses.toUInt(), name?.takeIf { n -> n.isNotBlank() }) }.also { refresh() }
+
+suspend fun AppModel.revokeInviteLink(group: String, id: String): Boolean =
+    (call { it.revokeInviteLink(group, id) } != null).also { refresh() }
+
 suspend fun AppModel.revokeInviteLinks(group: String): Boolean =
     (call { it.revokeInviteLinks(group) } != null).also { refresh() }

@@ -297,6 +297,15 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             InfoAction(Icons.Rounded.Search, t("검색", "Search"), Modifier.weight(1f)) { nav.pop(); nav.push(Route.ChatSearch(chat.id)) }
             InfoAction(Icons.AutoMirrored.Rounded.Logout, t("나가기", "Leave"), Modifier.weight(1f)) { leaving = true }
         }
+        // The description (reference profile "info" row, label "Description").
+        state.groups.info?.about?.takeIf { chat.others > 1 }?.let { about ->
+            CardGroup {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text(about, style = TgText.settingsTitle)
+                    Text(t("설명", "Description"), style = TgText.settingsValue, color = extra.muted)
+                }
+            }
+        }
         CardGroup {
             val peer = others.mapNotNull { it.account }.distinct().singleOrNull()?.takeIf { chat.others <= 1 && !chat.channel }
             val contact = peer?.let { a -> state.contacts.firstOrNull { it.account == a } }
@@ -344,7 +353,9 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                         SettingsRow(t("멤버 초대", "Add members"), null, Icons.Rounded.GroupAdd, TreeColors.TileBlue, onClick = { invite = true }, trailing = null)
                         RowDivider(76.dp)
                     }
-                    state.members.forEachIndexed { i, m ->
+                    // Hide Members: others see the admins only (reference ChannelHideMembers).
+                    val shown = if (state.groups.info?.hideMembers == true && !state.groups.admin) state.members.filter { it.admin || it.id == me } else state.members
+                    shown.forEachIndexed { i, m ->
                         val name = if (m.id == me) state.name else (m.name ?: m.id.take(6))
                         Row(Modifier.fillMaxWidth().clickable(enabled = m.id != me) { memberOpen = m }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                             Avatar(name, m.account ?: m.id, 46.dp, image = rememberPhoto(platform, "m:" + m.id, media.photos[m.id]?.bytes, 128))
@@ -366,10 +377,11 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                             val role = m.roles.firstOrNull()
                             when {
                                 role != null -> PillTag(role.name, runCatching { androidx.compose.ui.graphics.Color(("FF" + role.color.removePrefix("#")).toLong(16)) }.getOrDefault(MaterialTheme.colorScheme.primary))
+                                state.groups.info?.owner == m.id -> PillTag(t("소유자", "Owner"), MaterialTheme.colorScheme.primary)
                                 m.admin -> PillTag(t("관리자", "Admin"), MaterialTheme.colorScheme.primary)
                             }
                         }
-                        if (i < state.members.lastIndex) RowDivider(76.dp)
+                        if (i < shown.lastIndex) RowDivider(76.dp)
                     }
                 }
                 InfoTab.MEDIA -> MediaGrid(platform, state.messages.filter { (it.file ?: state.files[it.id])?.mime?.startsWith("image/") == true && !it.deleted }, state)

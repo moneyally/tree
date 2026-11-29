@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import app.tree.shared.addBot
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -231,6 +232,7 @@ fun AdminCard(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, onLink:
     var addingBot by remember { mutableStateOf(false) }
     val on = { key: String -> state.chatFeatures.any { it.key == key && it.applied } }
     CardGroup(title = t("관리", "Manage")) {
+        SettingsRow(t("편집", "Edit"), t("설명·권한·관리자·링크·반응", "Description, permissions, admins, links, reactions"), Icons.Rounded.Edit, TreeColors.TileBlue, onClick = { nav.push(Route.GroupAdmin(chat.id, "edit")) })
         if (on("chat.roles")) SettingsRow(t("역할", "Roles"), if (state.groups.roles.isEmpty()) t("없음", "None") else state.groups.roles.joinToString(", ") { it.name },
             Icons.Rounded.Label, TreeColors.TileViolet, onClick = { nav.push(Route.GroupAdmin(chat.id, "roles")) })
         SettingsRow(t("환영 메시지", "Welcome message"), state.groups.welcome ?: t("없음", "None"), Icons.Rounded.WavingHand, TreeColors.TileAmber, onClick = { welcome = true })

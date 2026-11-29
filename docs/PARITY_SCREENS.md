@@ -739,7 +739,7 @@
 |---|---|---|---|---|
 | 1 | 사진 + `ChatSetPhotoOrVideo` "Set Photo or Video"/`ChatSetNewPhoto` | msg_addphoto | 🟡 그룹 사진 엔진 ✅(`chatPhotos`), 편집 화면 🔴 | |
 | 2 | 이름 `GroupName` / `EnterChannelName` | | ✅ 대화상자 | `ChatInfoScreen` rename |
-| 3 | 설명 `DescriptionOptionalPlaceholder` | | 🔴 | |
+| 3 | 설명 `DescriptionOptionalPlaceholder` | | ✅ 255자, 정보 화면에 표시 | `GroupManage.kt` EditPage |
 | 4 | `GroupType`/`ChannelType` → 32장 | msg_groups | 🔴 | |
 | 5 | `LinkedChannel`/`Discussion` | msg_discuss | ⛔ | |
 | 6 | `PostSuggestions` (채널) | | 💰 | |
@@ -755,12 +755,12 @@
 | 16 | `ChannelAdministrators` "Administrators" → 34장 | msg_admins | 🟡 멤버 눌러 관리자 지정 | `MemberDialog` |
 | 17 | `ChannelMembers`/`ChannelSubscribers` | msg_groups | ✅ | |
 | 18 | `MemberRequests` "Member Requests" → 38장 | msg_requests | ✅ 카드 | `JoinRequestsCard` |
-| 19 | `ChannelBlacklist` "Removed Users" | msg_user_remove | 🔴 | |
+| 19 | `ChannelBlacklist` "Removed Users" | msg_user_remove | ✅ 내보내기·다시 허용, 초대·승인 때 막음 | `BannedPage`, `manage.rs` |
 | 20 | `GroupStickers` "Group Stickers" | msg_sticker | 🔴 | |
 | 21 | `StatisticsAndBoosts` | msg_stats | 🔴/💰 | |
 | 22 | `EventLog` "Recent Actions" → 36장 | msg_log | ✅ | `GroupAdminScreen("log")` |
 | 23 | `ChannelAffiliatePrograms` | | 💰 | |
-| 24 | `DeleteAndExitButton` "Delete and Leave Group"/`ChannelDelete` "Delete Channel" (빨강) | | 🔴 모두에게서 없애기 | |
+| 24 | `DeleteAndExitButton` "Delete and Leave Group"/`ChannelDelete` "Delete Channel" (빨강) | | ✅ 소유자: 모두에게서 삭제(`dissolve`) | `EditPage` |
 | 봇 편집 | `BotEditIntro`, `BotEditCommands`, `BotChangeSettings`, `BotPublicLinks`, `BotVerifyAccounts`, `BotBalance` | | 🟡 정원사 명령으로 | `GardenerScreen.kt` |
 | (우리만) | 역할, 봇 추가, 초대 링크 모두 취소, 소유자 자동 승계 | | ✅ | `AdminCard`, `chat.owner_succession` |
 
@@ -795,7 +795,7 @@
 | `EditAdminEditTags` "Edit Member Tags" | 관리자 | 🟡 역할 주기 | `chat.roles` |
 | `EditAdminRank` "Custom title" (직함) | 관리자 | 🟡 역할 이름으로 | |
 | `EditAdminRemoveAdmin` "Dismiss Admin" | | ✅ 관리자 해제 | `MemberDialog` |
-| `EditAdminGroupTransfer`/`EditAdminChannelTransfer` "Transfer … Ownership" (+ 조건 `EditAdminTransferAlertText1..3`) | | 🔴 화면 (`chat.owner_succession` 자동 승계만) | |
+| `EditAdminGroupTransfer`/`EditAdminChannelTransfer` "Transfer … Ownership" (+ 조건 `EditAdminTransferAlertText1..3`) | | ✅ 소유자만 넘김(MLS 커밋 규칙으로 모든 기기가 검사) | `AdminsPage` |
 | `UserRestrictionsSend` "Send Messages" | 멤버 | 🟡 발언 제한 | `chat.restrict` |
 | `UserRestrictionsSendMedia` "Send Media" → 하위 `SendMediaPermissionPhotos`, `…Videos`, `…StickersGifs`, `…Music`, `…Files`, `…Voice`, `…Round` "Video Messages", `UserRestrictionsEmbedLinks`/`SendMediaEmbededLinks`, `SendMediaPolls` | 멤버 | 🟡 미디어 하나·음성·영상메시지·스티커·GIF·투표는 대화 전체 스위치 / 사진·영상·음악·파일·링크 따로 🔴 / 멤버별 🔴 | `chat.media`, `chat.voice`… |
 | `UserRestrictionsSendReactions` "Send Reactions" | 멤버 | ✅ 대화 전체 | `chat.reactions` |
@@ -812,18 +812,18 @@
 | 화면 / 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
 | 권한 화면 `ChannelPermissionsHeader` "What can members of this group do?": `UserRestrictionsSendText` "Send Text Messages", `UserRestrictionsSendMedia`(하위 사진·영상·스티커&GIF·음악·파일·음성·영상메시지·링크·반응·투표), `UserRestrictionsSendPollsShort`, `UserRestrictionsInviteUsers`, `UserRestrictionsPinMessages`, `UserRestrictionsChangeInfo`, `CreateTopicsPermission`, `UserRestrictionsEditTags` | 🟡 기능 스위치로(같은 화면 아님) | `ChatInfoScreen` 대화방 설정 |
-| `Slowmode` "Slow Mode" (끔·10초·30초·1분·5분·15분·1시간 막대) + `SlowmodeInfoOff`/`SlowmodeInfoSelected` | 🟡 엔진 + 스위치, 시간 고르기 🔴 | `chat.slow_mode` |
+| `Slowmode` "Slow Mode" (끔·10초·30초·1분·5분·15분·1시간 막대) + `SlowmodeInfoOff`/`SlowmodeInfoSelected` | ✅ 7단계 + 설명 | `PermissionsPage` |
 | `GroupNotRestrictBoosters` "Do Not Restrict Boosters" | 💰 | |
 | `GroupMessagesChargePrice` "Charge Stars for Messages" | 💰 | |
 | 예외 목록 `ChannelAddException` "Add Exception" | 🔴 | |
-| `ChannelBlacklist` "Removed Users" → `ChannelBlockUser` "Remove User", `NoBlockedGroup2` | 🔴 | |
+| `ChannelBlacklist` "Removed Users" → `ChannelBlockUser` "Remove User", `NoBlockedGroup2` | ✅ | `BannedPage` |
 | `ChannelRestrictedUsers` "Restricted users" | 🟡 제한 중 표시 | `ChatInfoScreen` "발언 제한 중" |
 | 관리자 목록 `ChannelAdministrators` + `ChannelAddAdmin` "Add Admin", `MegaAdminsInfo` | 🟡 멤버 목록의 관리자 표시 | |
 | `ChannelAntiSpam` "Aggressive Anti-Spam" | ⛔ 서버가 내용 모름 | |
-| `ChannelHideMembers` "Hide Members" | 🔴 | |
+| `ChannelHideMembers` "Hide Members" | ✅ (앱 표시 규칙, 정직하게 설명) | `PermissionsPage` |
 | `ChannelMemberTags` "Allow Member Tags" | 🔴 | |
 | `ChannelSignMessages`, `ChannelSignMessagesWithProfile` "Show Authors' Profiles" (채널) | 🟡 서명 엔진만 | |
-| `BroadcastGroupConvert` "Convert to Broadcast Group" → 39장 | 🔴 | |
+| `BroadcastGroupConvert` "Convert to Broadcast Group" → 39장 | ✅ 되돌릴 수 없음, 모든 기기가 검사 | `PermissionsPage` |
 | 멤버 목록: 검색, 섹션 `ChannelContacts`/`GroupContacts`, `ChannelBots` "Bots", `ChannelOtherMembers`; 멤버 길게: `EditAdminRights`, `ChannelEditPermissions`, `ChannelRemoveUserAdmin`, `ChannelDeleteFromList` | 🟡 목록 ✅, 검색·섹션 🔴, 멤버 대화상자(관리자·역할·제한·내보내기) ✅ | `MemberDialog` |
 | `AddMember`/`AddSubscriber`, `ChannelInviteViaLink` "Invite via Link" | ✅ 멤버 초대(@아이디) / 링크 | `InviteDialog`, `AdminCard` |
 | `EventLog` "Recent Actions" | ✅ | |
@@ -832,8 +832,8 @@
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
 | 기본 링크(공개면 `PublicLink`, 아니면 `ChannelInviteLinkTitle`) + 복사·공유·QR + `PrimaryLinkHelp` | 🟡 만들기 시 대화상자로 링크 표시·복사 | `AdminCard` "초대 링크 만들기", `ChatInfoScreen` link |
-| `CreateNewLink` "Create a New Link" → 링크 편집: 이름 `LinkNameHelp`, `LimitByPeriod` "Limit by time period" (1시간·1일·1주·직접), `LimitNumberOfUses` "Limit number of uses" (1·10·100·무제한·직접), `ApproveNewMembers2` "Approve New Members" (링크별), `RequireMonthlyFee` 💰, `CreateLink`/`SaveLink`, `RevokeLink` | 🟡 24시간·10명 고정, 이름·기간·횟수·링크별 승인 🔴 | `AppModel.inviteLink` (24h, 10) |
-| 링크 목록(사용 수·남은 시간), 메뉴 `CopyLink`, `ShareLink`, `Delete` | 🔴 | |
+| `CreateNewLink` "Create a New Link" → 링크 편집: 이름 `LinkNameHelp`, `LimitByPeriod` "Limit by time period" (1시간·1일·1주·직접), `LimitNumberOfUses` "Limit number of uses" (1·10·100·무제한·직접), `ApproveNewMembers2` "Approve New Members" (링크별), `RequireMonthlyFee` 💰, `CreateLink`/`SaveLink`, `RevokeLink` | 🟡 이름·기간(1시간·1일·1주·30일)·횟수(1·10·100·무제한)·링크 하나 취소 ✅, 직접 입력·링크별 승인 🔴 | `LinksPage` |
+| 링크 목록(사용 수·남은 시간), 메뉴 `CopyLink`, `ShareLink`, `Delete` | 🟡 남은 시간·한도·복사·취소 ✅, 사용 수 🔴 | `LinksPage` |
 | `LinksCreatedByOtherAdmins`, `PermanentLinkForThisAdmin` | 🔴 | |
 | `RevokedLinks` "Revoked Links" + `DeleteAllRevokedLinks` | 🟡 모두 취소만 | `AdminCard` "초대 링크 모두 취소" |
 | 링크 시트: 들어온 사람 목록, 요청 수 | 🔴 | |
@@ -850,7 +850,7 @@
 | 기록 메시지 길게: `Copy`, 저장, `Restrict`, `Ban`, `ReportFalsePositive` | 🔴 | |
 
 ## 37. 반응 설정 `ChatReactionsEditActivity` (+ `ChatCustomReactionsEditActivity`)
-| `AvailableReactions` 머리: `AllReactions` "All reactions" / `SomeReactions` "Some reactions" / `NoReactions` "No reactions" + 설명 `EnableAllReactionsInfo` 등, `OnlyAllowThisReactions` 격자(커스텀 이모지 포함, 부스트 수준) | 🟡 켬/끔 |
+| `AvailableReactions` 머리: `AllReactions` "All reactions" / `SomeReactions` "Some reactions" / `NoReactions` "No reactions" + 설명 `EnableAllReactionsInfo` 등, `OnlyAllowThisReactions` 격자(커스텀 이모지 포함, 부스트 수준) | ✅ 모두/일부(최대 100, 보낼 때·받을 때 검사)/없음 |
 |---|---|
 
 ## 38. 가입 요청 `MemberRequestsActivity`

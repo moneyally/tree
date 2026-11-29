@@ -172,7 +172,9 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
         is Route.Gardener -> GardenerScreen(model, platform, nav)
         is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
         is Route.NewGroup -> NewGroupScreen(model, nav, state)
-        is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let { GroupAdminScreen(model, nav, state, it, top.page) }
+        is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let {
+            if (top.page in MANAGE_PAGES) GroupManageScreen(model, platform, nav, state, it, top.page) else GroupAdminScreen(model, nav, state, it, top.page)
+        }
             ?: LaunchedEffect(top) { nav.pop() }
         is Route.Safety -> SafetyScreen(model, platform, nav, state, top.account, state.chats.firstOrNull { it.id == top.chat }?.title ?: "")
         is Route.ChatSearch -> state.chats.firstOrNull { it.id == top.id }?.let { ChatSearchScreen(model, nav, state, it) }

@@ -155,7 +155,7 @@ import kotlinx.coroutines.launch
 import uniffi.tree_ffi.Message
 import kotlin.math.roundToInt
 
-private val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+internal val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @Composable
 fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, chat: Chat) {

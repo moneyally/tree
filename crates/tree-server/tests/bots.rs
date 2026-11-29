@@ -119,6 +119,10 @@ async fn the_platform_flag_refuses_every_bot_endpoint_while_released() {
     assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "LOCKED_BY_SERVER"));
     let (st, v) = api.call(&dev, Method::GET, "/v1/messages", None).await;
     assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "LOCKED_BY_SERVER"));
+    let (st, v) = api.call(&dev, Method::PUT, "/v1/bots/gateway/profile", Some(json!({ "name": "x" }))).await;
+    assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "LOCKED_BY_SERVER"));
+    let (st, v) = api.call(&owner, Method::GET, &format!("/v1/bots/{bot}/chats/ab01"), None).await;
+    assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "LOCKED_BY_SERVER"));
     let (st, v) = api.claim(&owner, &bot).await;
     assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "LOCKED_BY_SERVER"));
     // Nothing is kept for the bot meanwhile, to be read once it is back.
@@ -674,5 +678,105 @@ async fn profile_fields_apps_and_transfer() {
     assert_eq!((v["owner"].as_str(), v["token_active"].as_bool()), (Some(user.account_id.as_str()), Some(false)));
     let (st, _) = bearer(api, Method::GET, "/v1/bots/gateway/me", &token, None).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED, "the old token stopped");
+    ts.stop().await;
+}
+
+/// Bot API 10.5 "bot itself" (setMy*, deleteMyCommands, setChatMenuButton,
+/// setMySettings) through the bot's own gateway device: the same store as
+/// BotFather (`apply_profile`), per language, per command scope and per
+/// chat (migration 0019). People see the per-language texts and the lists
+/// that name no chat; chat-bound settings only members of that chat.
+#[tokio::test]
+async fn bot_api_profile_by_the_gateway_device() {
+    let ts = boot_bots(|_| {}).await;
+    let api = &ts.api;
+    let owner = api.signup().await;
+    let user = api.signup().await;
+    let (bot, token) = create(api, &owner, "lang_bot").await;
+    let dev = register(api, &token, &new_key()).await;
+    let gp = "/v1/bots/gateway/profile";
+    // Only a bot's gateway device.
+    let (st, v) = api.call(&user, Method::GET, gp, None).await;
+    assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "ONLY_BOTS"));
+    assert_eq!(api.call(&user, Method::PUT, gp, Some(json!({ "name": "x" }))).await.0, StatusCode::FORBIDDEN);
+
+    // Default and per-language texts.
+    let d = &dev;
+    let put = |body: Value| async move { api.call(d, Method::PUT, gp, Some(body)).await };
+    let (st, v) = put(json!({ "name": "Lang", "about": "Short", "description": "Long" })).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (_, v) = put(json!({ "name": "Sprache", "about": "Kurz", "description": "Lang", "language_code": "DE" })).await;
+    assert_eq!((v["name"].clone(), v["texts"]["name"]["de"].clone(), v["texts"]["about"]["de"].clone()), (json!("Lang"), json!("Sprache"), json!("Kurz")));
+    // An empty string removes the dedicated text for that language.
+    let (_, v) = put(json!({ "about": "", "language_code": "de" })).await;
+    assert_eq!(v["texts"]["about"], json!({}));
+    assert_eq!(v["texts"]["description"]["de"], json!("Lang"));
+
+    // Commands per scope and language; the default list stays where BotFather keeps it.
+    let cmds = |n: &str| json!([{ "command": n, "description": format!("{n} it") }]);
+    put(json!({ "commands": cmds("start") })).await;
+    put(json!({ "commands": cmds("hilfe"), "language_code": "de" })).await;
+    put(json!({ "commands": cmds("admin"), "scope": { "type": "all_chat_administrators" } })).await;
+    put(json!({ "commands": [{ "command": "secret", "description": "s", "is_ephemeral": true }], "scope": { "type": "chat", "chat_id": "AB01" } })).await;
+    let (_, v) = put(json!({ "commands": cmds("you"), "scope": { "type": "chat_member", "chat_id": "ab01", "user_id": "ff00" } })).await;
+    assert_eq!(v["commands"], cmds("start"));
+    let lists = v["command_lists"].as_array().unwrap().clone();
+    assert_eq!(lists.len(), 4, "{lists:?}");
+    let chat_list = lists.iter().find(|l| l["scope"] == json!({ "type": "chat", "chat_id": "ab01" })).unwrap();
+    assert_eq!(chat_list["commands"][0]["is_ephemeral"], json!(true));
+    assert!(lists.iter().any(|l| l["language_code"] == json!("de") && l["commands"] == cmds("hilfe")));
+    // People see what names no chat.
+    let (_, pv) = api.call(&user, Method::GET, &format!("/v1/bots/{bot}"), None).await;
+    assert_eq!(pv["texts"]["name"]["de"], json!("Sprache"));
+    let public: Vec<String> = pv["command_lists"].as_array().unwrap().iter().map(|l| l["scope"]["type"].as_str().unwrap().to_string()).collect();
+    assert_eq!(public, vec!["all_chat_administrators", "default"], "{pv}");
+    assert!(pv.get("chat_menu_buttons").is_none());
+    // deleteMyCommands: the scoped list goes; for the default scope the list empties.
+    let (_, v) = put(json!({ "delete_commands": true, "scope": { "type": "all_chat_administrators" } })).await;
+    assert_eq!(v["command_lists"].as_array().unwrap().len(), 3);
+    let (_, v) = put(json!({ "delete_commands": true })).await;
+    assert_eq!(v["commands"], json!([]));
+    for bad in [
+        json!({ "commands": cmds("x"), "delete_commands": true }),
+        json!({ "commands": cmds("x"), "scope": { "type": "chat" } }),
+        json!({ "commands": cmds("x"), "scope": { "type": "everyone" } }),
+        json!({ "name": "x", "language_code": "deu" }),
+        json!({ "chat_menu_button": { "chat": "@nope" } }),
+        json!({ "settings": { "callback_query_mode": "sometimes" } }),
+    ] {
+        assert_eq!(put(bad.clone()).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    // Menu buttons: the default one and one chat's own.
+    let web = json!({ "type": "web_app", "text": "Open", "web_app": { "url": "https://app.example.com/" } });
+    let (_, v) = put(json!({ "menu_button": { "type": "commands" }, "chat_menu_button": { "chat": "ab01", "menu_button": web } })).await;
+    assert_eq!(v["menu_button"], json!({ "type": "commands" }));
+    assert_eq!(v["chat_menu_buttons"]["ab01"], web);
+    let (_, v) = put(json!({ "chat_menu_button": { "chat": "ab01", "menu_button": { "type": "default" } } })).await;
+    assert_eq!(v["chat_menu_buttons"], json!({}));
+    // A chat's settings only for a device in that chat.
+    let (st, _) = api.call(&user, Method::GET, &format!("/v1/bots/{bot}/chats/ab01"), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // setMySettings: the bot switches, the flags, the callback mode; business stays refused.
+    let (st, v) = put(json!({ "inline": true, "join_groups": false, "privacy_mode": false, "inline_placeholder": "Search", "inline_geo": true, "inline_feedback": 10,
+        "settings": { "callback_query_mode": "inline", "has_topics_enabled": true } })).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!((v["inline"].clone(), v["join_groups"].clone(), v["privacy_mode"].clone()), (json!(true), json!(false), json!(false)));
+    assert_eq!(v["settings"], json!({ "callback_query_mode": "inline", "has_topics_enabled": true }));
+    let (st, v) = put(json!({ "settings": { "can_connect_to_business": true } })).await;
+    assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "NOT_DECIDED"));
+    // The default administrator rights, with the 10.5 fields.
+    let (_, v) = put(json!({ "admin_rights_channels": { "can_post_messages": true, "can_send_welcome_messages": true } })).await;
+    assert_eq!(v["admin_rights_channels"], json!({ "can_post_messages": true, "can_send_welcome_messages": true }));
+    let (_, v) = put(json!({ "admin_rights_channels": null })).await;
+    assert_eq!(v["admin_rights_channels"], Value::Null);
+    // The owner sees the same store.
+    let (_, ov) = api.call(&owner, Method::GET, &format!("/v1/bots/{bot}"), None).await;
+    assert_eq!((ov["texts"]["description"]["de"].clone(), ov["inline"].clone()), (json!("Lang"), json!(true)));
+    assert_eq!(api.call(&dev, Method::GET, gp, None).await.1["texts"], ov["texts"]);
+    // A rotated token cuts the gateway device off here too.
+    api.call(&owner, Method::POST, &format!("/v1/bots/{bot}/token/rotate"), None).await;
+    assert_eq!(api.call(&dev, Method::GET, gp, None).await.0, StatusCode::UNAUTHORIZED);
     ts.stop().await;
 }

@@ -19,9 +19,10 @@ commands:
                                receive for the bot and serve its local API (default 127.0.0.1:8081)
 
 The local API is authenticated with the bot token: Authorization: Bearer <token>
-on /v1/<method>, or the path /bot<token>/<method>. Methods: getMe, getUpdates,
-sendMessage, answerCallbackQuery, leaveChat, setWebhook, deleteWebhook,
-getWebhookInfo.
+on /v1/<method>, or the path /bot<token>/<method>; parameters as JSON, a form
+or multipart/form-data. Methods: docs/BOT_GATEWAY.md (getMe, getUpdates,
+sendMessage, editMessageText, deleteMessage(s), sendPoll, sendLocation,
+setMyCommands, setMyName, setChatMenuButton, setMySettings, logOut, close, ...).
 
 Whoever runs the gateway reads everything the bot is sent.";
 
@@ -69,10 +70,19 @@ fn run() -> Result<(), String> {
             }
             let g = Gateway::start(s, cfg).map_err(|e| e.to_string())?;
             println!("bot gateway listening on {}", g.addr);
+            let mut n = 0u64;
             loop {
-                std::thread::sleep(std::time::Duration::from_secs(60));
-                if let Some(e) = g.last_error() {
-                    eprintln!("receiving: {e}");
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                if g.is_closed() {
+                    g.stop();
+                    println!("closed (logOut or close); the profile is kept");
+                    break;
+                }
+                n += 1;
+                if n.is_multiple_of(60) {
+                    if let Some(e) = g.last_error() {
+                        eprintln!("receiving: {e}");
+                    }
                 }
             }
         }

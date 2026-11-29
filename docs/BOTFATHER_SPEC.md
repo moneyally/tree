@@ -77,11 +77,15 @@
 
 서버에 없는 봇 정보 칸: 표시 이름(name), 짧은 소개(about), 프로필 사진, 소개 그림, 언어별 문구, 명령 범위(scope), 메뉴 버튼, 미니앱, 도메인, 인라인 자리표시 글·위치·피드백, 주인 넘기기.
 
-### 1.3 텔레그램식 Bot API로 지금 되는 메서드: **8 / 194**
+### 1.3 텔레그램식 Bot API로 지금 되는 메서드: **39 / 194** (2026-11-29 W-botapi, 전에는 8)
 
-`crates/tree-bot-gateway/src/lib.rs` (`/bot<token>/<method>` 또는 `/v1/<method>` + Bearer):
-`getUpdates`, `setWebhook`, `deleteWebhook`, `getWebhookInfo`, `getMe`, `sendMessage`(text, reply_to_message_id, `inline_keyboard`의 `callback_data` 버튼만), `answerCallbackQuery`, `leaveChat`.
-`docs/PARITY.md` 13절의 ✅ 표시와 같다. 미니앱 관련 메서드(`answerWebAppQuery`, `setChatMenuButton`, `getChatMenuButton`, `savePreparedInlineMessage`, `savePreparedKeyboardButton`, `sendChatJoinRequestWebApp`, `answerChatJoinRequestQuery`)는 **하나도 없다**. 버튼도 `callback_data`만 되고 `web_app`/`url`/`switch_inline_query` 버튼은 없다.
+`crates/tree-bot-gateway/src/lib.rs`·`myself.rs`·`messages.rs` (`/bot<token>/<method>` 또는 `/v1/<method>` + Bearer; JSON·폼·multipart):
+- 처음 8개: `getUpdates`, `setWebhook`, `deleteWebhook`, `getWebhookInfo`, `getMe`(이제 BotFullInfo 전부), `sendMessage`(text, reply_to_message_id·reply_parameters, `inline_keyboard`의 `callback_data` 버튼만), `answerCallbackQuery`, `leaveChat`.
+- 봇 자신 14: `setMyCommands`·`deleteMyCommands`·`getMyCommands`(범위 7종 + 언어), `setMyName`·`getMyName`, `setMyDescription`·`getMyDescription`, `setMyShortDescription`·`getMyShortDescription`(언어별), `setMyProfilePhoto`·`removeMyProfilePhoto`, `setMyDefaultAdministratorRights`·`getMyDefaultAdministratorRights`, `setMySettings`. BotFather와 **같은 저장소**(서버 `bots::apply_profile`, 게이트웨이 기기 서명 `PUT /v1/bots/gateway/profile`, 언어·범위·대화별은 `migrations/0019_bot_api.sql`).
+- 대화 관리 2: `setChatMenuButton`·`getChatMenuButton`(기본 버튼 + 1:1 대화별; 사람 앱은 `GET /v1/bots/{id}/chats/{chat}`로 읽음).
+- 연결 2: `logOut`, `close`(게이트웨이를 멈춤, close는 시작 후 10분 안엔 429).
+- 메시지 13: `editMessageText`, `deleteMessage`, `deleteMessages`, `sendChatAction`(typing), `pinChatMessage`, `unpinChatMessage`, `unpinAllChatMessages`, `sendPoll`, `stopPoll`, `sendLocation`, `editMessageLiveLocation`, `stopMessageLiveLocation`, `setMessageReaction`.
+`docs/PARITY.md` 13절의 ✅ 표시와 같고, 기준과 다른 점(엔진 한도)도 거기 적었다. 미니앱 메서드(`answerWebAppQuery`, `savePreparedInlineMessage`, `savePreparedKeyboardButton`, `sendChatJoinRequestWebApp`, `answerChatJoinRequestQuery`)는 아직 없다. 버튼도 `callback_data`만 되고 `web_app`/`url`/`switch_inline_query` 버튼은 없다(엔진 `Button`이 글+데이터뿐).
 
 ---
 
@@ -615,7 +619,7 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 | 무엇 | 개수 | 근거 |
 |---|---|---|
 | BotFather 관리 명령 | **29** (+ `/start` `/help` = **31**) | 2.8 표 (문서 22 + /help 7) |
-| Bot API 메서드 | **194** | api 페이지 h4 중 소문자로 시작하는 이름 전부 (Bot API 10.5, 2026-11-22). `docs/PARITY.md` 13절 194와 같음. 그중 우리 것 **8** |
+| Bot API 메서드 | **194** | api 페이지 h4 중 소문자로 시작하는 이름 전부 (Bot API 10.5, 2026-11-22). `docs/PARITY.md` 13절 194와 같음. 그중 우리 것 **39** (전에는 8) |
 | └ 구역별 | 업데이트 받기 4 · 일반 138 · 메시지 고치기 21 · 스티커 16 · 리치 메시지 2 · 인라인 1 · 결제 8 · 패스포트 1 · 게임 3 | |
 | Bot API 형(type) | 424 (Available types 259 + 각 절의 형) | 같은 방식으로 셈 |
 | WebApp 최상위 멤버 | **72** (필드 33 + 메서드 39) | 3.3 |
@@ -691,16 +695,16 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 
 | 묶음 | 우리 / 텔레그램 | 우리 것 |
 |---|---|---|
-| 메시지·미디어 (업데이트 받기 포함) | 7 / 56 | getUpdates, setWebhook, deleteWebhook, getWebhookInfo, getMe, sendMessage(일부 인자), answerCallbackQuery |
-| 연결 | 0 / 2 | |
+| 메시지·미디어 (업데이트 받기 포함) | 20 / 56 | getUpdates, setWebhook, deleteWebhook, getWebhookInfo, getMe, sendMessage(일부 인자), answerCallbackQuery, editMessageText, deleteMessage, deleteMessages, sendChatAction, pinChatMessage, unpinChatMessage, unpinAllChatMessages, sendPoll, stopPoll, sendLocation, editMessageLiveLocation, stopMessageLiveLocation, setMessageReaction |
+| 연결 | 2 / 2 | logOut, close |
 | 인라인·미니앱 | 0 / 11 | |
-| 대화 관리 (메뉴 버튼 포함) | 1 / 28 | leaveChat |
+| 대화 관리 (메뉴 버튼 포함) | 3 / 28 | leaveChat, setChatMenuButton, getChatMenuButton |
 | 스티커 | 0 / 19 | |
 | 주제 | 0 / 12 | |
-| 봇 자신 (setMy*, getMy*, setMySettings, 관리 봇) | 0 / 18 | |
+| 봇 자신 (setMy*, getMy*, setMySettings, 관리 봇) | 14 / 18 | setMySettings, setMyCommands, deleteMyCommands, getMyCommands, setMyName, getMyName, setMyDescription, getMyDescription, setMyShortDescription, getMyShortDescription, setMyProfilePhoto, removeMyProfilePhoto, setMyDefaultAdministratorRights, getMyDefaultAdministratorRights (관리 봇 4개는 안 만듦: 사람만 봇을 만듦) |
 | 스토리 | 0 / 4 | |
 | 💰/범위 밖 (결제·선물·비즈니스·인증·패스포트·게임) | ⛔ 0 / 44 | |
-| **합계** | **8 / 194** | |
+| **합계** | **39 / 194** | |
 
 ---
 
@@ -796,7 +800,7 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 
 ## 8. 요약
 
-**숫자:** BotFather 관리 명령 **29개**(+/start /help = 31; 공식 문서 22 + /help 화면 7), Bot API **194개 메서드**(Bot API 10.5, 2026-11-22; 우리 **8개**), 미니앱 `WebApp` **최상위 72개**(필드 33 + 메서드 39), 하위 객체 87개, 이벤트 44개 → JS 전체 **203개**(우리 0). "300"에 가장 가까운 것: **31 + 194 + 72 = 297**.
+**숫자:** BotFather 관리 명령 **29개**(+/start /help = 31; 공식 문서 22 + /help 화면 7), Bot API **194개 메서드**(Bot API 10.5, 2026-11-22; 우리 **39개**), 미니앱 `WebApp` **최상위 72개**(필드 33 + 메서드 39), 하위 객체 87개, 이벤트 44개 → JS 전체 **203개**(우리 0). "300"에 가장 가까운 것: **31 + 194 + 72 = 297**.
 
 **지금 우리:** BotFather 관리 명령 29개 중 ✅ 7 (`/token` `/revoke` `/setdescription` `/deletebot` `/setjoingroups` `/setprivacy` `/cancel`), 🟡 4 (`/newbot` `/mybots` `/setcommands` `/setinline`), 🔴 18. 미니앱 0/203, 관련 Bot API 0/10.
 

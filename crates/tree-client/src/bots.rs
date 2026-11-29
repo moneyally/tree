@@ -155,6 +155,15 @@ pub struct BotInfo {
     /// setMySettings flags.
     #[serde(default)]
     pub settings: Value,
+    /// Bot API per-language texts: `{"name"|"description"|"about": {language: text}}`
+    /// (setMyName etc. with language_code; server bot_api.rs).
+    #[serde(default)]
+    pub texts: Value,
+    /// Bot API command lists that name no chat:
+    /// `[{"scope": BotCommandScope, "language_code", "commands"}]`; the
+    /// default list is `commands`. Chat-bound ones: [`Session::bot_chat_settings`].
+    #[serde(default)]
+    pub command_lists: Value,
 }
 
 impl BotInfo {

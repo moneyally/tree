@@ -373,6 +373,7 @@ async fn owner_json(state: &AppState, b: &Bot) -> ApiResult<Value> {
     v["domain"] = json!(b.domain);
     v["admin_rights_groups"] = json!(b.admin_rights_groups);
     v["admin_rights_channels"] = json!(b.admin_rights_channels);
+    crate::bot_api::add_owner_extras(&state.db, &b.account, &mut v).await?;
     Ok(v)
 }
 
@@ -495,7 +496,7 @@ pub async fn get(State(state): State<AppState>, Path(id): Path<String>, req: Sig
     if b.owner == req.device.account_id {
         return Ok(Json(owner_json(&state, &b).await?));
     }
-    Ok(Json(public_json(&b)))
+    Ok(Json(crate::bot_api::public_view(&state.db, &b).await?))
 }
 
 /// `DELETE /v1/bots/{id}` — the owner deletes the bot: its account, gateway
@@ -520,6 +521,9 @@ pub struct Command {
     pub command: String,
     #[serde(default)]
     pub description: String,
+    /// BotCommand.is_ephemeral (Bot API 10.5, api.html 8283).
+    #[serde(default)]
+    pub is_ephemeral: bool,
 }
 
 #[derive(Deserialize)]
@@ -554,8 +558,32 @@ pub struct ProfileReq {
     pub admin_rights_channels: Option<Option<Value>>,
     /// setMySettings flags (merged into the stored ones).
     pub settings: Option<serde_json::Map<String, Value>>,
+    /// Bot API `language_code` for `name`, `description`, `about` and
+    /// `commands` (bot_api.rs; "" or absent: the default ones).
+    pub language_code: Option<String>,
+    /// BotCommandScope for `commands` / `delete_commands` (absent: default).
+    pub scope: Option<Value>,
+    /// deleteMyCommands for `scope` and `language_code`.
+    pub delete_commands: Option<bool>,
+    /// setChatMenuButton with chat_id: `{chat, menu_button}` (none or
+    /// MenuButtonDefault removes the chat's own button).
+    pub chat_menu_button: Option<ChatMenuButton>,
+    /// setMySettings supports_inline_queries, can_join_groups and
+    /// can_read_all_group_messages (= privacy mode released): the
+    /// `bot.inline`, `bot.join_groups` and `bot.privacy_mode` switches.
+    pub inline: Option<bool>,
+    pub join_groups: Option<bool>,
+    pub privacy_mode: Option<bool>,
 }
 json_body!(ProfileReq, |_cfg| 64 * 1024);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatMenuButton {
+    /// The private chat (group id, hex).
+    pub chat: String,
+    pub menu_button: Option<Value>,
+}
 
 /// A present field, even `null` (`Some(None)`), apart from an absent one (`None`).
 fn some<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Value>>, D::Error> {
@@ -608,7 +636,13 @@ pub const ADMIN_RIGHTS: &[&str] = &[
     "can_pin_messages",
     "can_manage_topics",
     "can_manage_direct_messages",
+    // Bot API 10.5 (api.html ChatAdministratorRights 5937).
+    "can_manage_tags",
+    "can_send_welcome_messages",
 ];
+
+/// setMySettings callback_query_mode values (api.html 14633).
+pub const CALLBACK_QUERY_MODES: &[&str] = &["default", "auto", "inline"];
 
 fn printable(s: &str, max: usize, lines: bool) -> bool {
     s.chars().count() <= max && !s.chars().any(|c| c.is_control() && !(lines && c == '\n'))
@@ -707,11 +741,33 @@ fn main_app_ok(v: &Value) -> Result<Value, String> {
 pub async fn apply_profile(db: &SqlitePool, account: &str, r: &ProfileReq) -> ApiResult<()> {
     let bad = |m: String| ApiError::bad_request(m);
     let mut sets: Vec<(&str, Option<String>)> = Vec::new();
+    // Bot API language_code: a dedicated text for one language goes to
+    // bot_texts (0019); "" is the default one in the bots columns.
+    let lang = crate::bot_api::language(r.language_code.as_deref()).map_err(bad)?;
+    let mut texts: Vec<(&str, String)> = Vec::new();
     if let Some(d) = &r.description {
         if !printable(d, MAX_DESCRIPTION, true) {
             return Err(bad(format!("a description has at most {MAX_DESCRIPTION} characters")));
         }
-        sets.push(("description", Some(d.trim().to_string())));
+        if lang.is_empty() {
+            sets.push(("description", Some(d.trim().to_string())));
+        } else {
+            texts.push(("description", d.trim().to_string()));
+        }
+    }
+    let scope = crate::bot_api::scope_key(r.scope.as_ref()).map_err(bad)?;
+    let scoped = scope != "default" || !lang.is_empty();
+    if r.commands.is_some() && r.delete_commands == Some(true) {
+        return Err(bad("commands and delete_commands together".into()));
+    }
+    // Some(Some(list)): set the scoped list; Some(None): delete it.
+    let mut list_write: Option<Option<String>> = None;
+    if r.delete_commands == Some(true) {
+        if scoped {
+            list_write = Some(None);
+        } else {
+            sets.push(("commands", Some("[]".into())));
+        }
     }
     if let Some(cs) = &r.commands {
         if cs.len() > MAX_COMMANDS {
@@ -726,21 +782,55 @@ pub async fn apply_profile(db: &SqlitePool, account: &str, r: &ProfileReq) -> Ap
                     "a command is 1 to {MAX_COMMAND} of a-z, 0-9, _ with a description of at most {MAX_COMMAND_DESCRIPTION} characters"
                 )));
             }
-            list.push(json!({ "command": name, "description": c.description.trim() }));
+            let mut item = json!({ "command": name, "description": c.description.trim() });
+            if c.is_ephemeral {
+                item["is_ephemeral"] = json!(true);
+            }
+            list.push(item);
         }
-        sets.push(("commands", Some(Value::Array(list).to_string())));
+        if scoped {
+            list_write = Some(Some(Value::Array(list).to_string()));
+        } else {
+            sets.push(("commands", Some(Value::Array(list).to_string())));
+        }
     }
     if let Some(n) = &r.name {
         if !printable(n, MAX_NAME, false) {
             return Err(bad(format!("a name has at most {MAX_NAME} characters")));
         }
-        sets.push(("name", Some(n.trim().to_string())));
+        if lang.is_empty() {
+            sets.push(("name", Some(n.trim().to_string())));
+        } else {
+            texts.push(("name", n.trim().to_string()));
+        }
     }
     if let Some(a) = &r.about {
         if !printable(a, MAX_ABOUT, true) {
             return Err(bad(format!("an about text has at most {MAX_ABOUT} characters")));
         }
-        sets.push(("about", Some(a.trim().to_string())));
+        if lang.is_empty() {
+            sets.push(("about", Some(a.trim().to_string())));
+        } else {
+            texts.push(("about", a.trim().to_string()));
+        }
+    }
+    for (col, v) in [("inline", r.inline), ("join_groups", r.join_groups), ("privacy_mode", r.privacy_mode)] {
+        if let Some(on) = v {
+            sets.push((col, Some(if on { "1" } else { "0" }.into())));
+        }
+    }
+    // setChatMenuButton with chat_id: (chat, None) removes its own button.
+    let mut chat_menu: Option<(String, Option<String>)> = None;
+    if let Some(c) = &r.chat_menu_button {
+        let chat = c.chat.trim().to_ascii_lowercase();
+        if !crate::bot_api::chat_ok(&chat) {
+            return Err(bad("chat not found".into()));
+        }
+        let b = match &c.menu_button {
+            None => None,
+            Some(v) => Some(menu_button_ok(v).map_err(bad)?).filter(|b| b["type"] != "default").map(|b| b.to_string()),
+        };
+        chat_menu = Some((chat, b));
     }
     for (col, v) in [("userpic", &r.userpic), ("description_pic", &r.description_pic)] {
         if let Some(u) = v {
@@ -784,7 +874,16 @@ pub async fn apply_profile(db: &SqlitePool, account: &str, r: &ProfileReq) -> Ap
         }
     }
     if let Some(m) = &r.settings {
-        let new = flags(&Value::Object(m.clone()), SETTINGS, "settings").map_err(bad)?;
+        let mut m = m.clone();
+        // The one setMySettings value that is not a flag.
+        let mode = match m.remove("callback_query_mode") {
+            None => None,
+            Some(v) => Some(v.as_str().filter(|s| CALLBACK_QUERY_MODES.contains(s)).map(str::to_string).ok_or_else(|| bad("callback_query_mode is default, auto or inline".into()))?),
+        };
+        let mut new = flags(&Value::Object(m), SETTINGS, "settings").map_err(bad)?;
+        if let Some(mode) = mode {
+            new["callback_query_mode"] = json!(mode);
+        }
         if new.get("can_connect_to_business").and_then(Value::as_bool) == Some(true) {
             return Err(ApiError::forbidden("NOT_DECIDED", "business (Secretary) mode is not available"));
         }
@@ -800,6 +899,48 @@ pub async fn apply_profile(db: &SqlitePool, account: &str, r: &ProfileReq) -> Ap
         // `col` is one of the fixed names above.
         let q = sqlx::AssertSqlSafe(format!("UPDATE bots SET {col} = ? WHERE account_id = ?"));
         sqlx::query(q).bind(v).bind(account).execute(&mut *tx).await?;
+    }
+    for (field, v) in texts {
+        if v.is_empty() {
+            sqlx::query("DELETE FROM bot_texts WHERE bot_account = ? AND field = ? AND language = ?").bind(account).bind(field).bind(&lang).execute(&mut *tx).await?;
+        } else {
+            sqlx::query("INSERT INTO bot_texts (bot_account, field, language, value) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (bot_account, field, language) DO UPDATE SET value = ?4")
+                .bind(account)
+                .bind(field)
+                .bind(&lang)
+                .bind(&v)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    match list_write {
+        Some(Some(list)) => {
+            sqlx::query("INSERT INTO bot_command_lists (bot_account, scope, language, commands) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (bot_account, scope, language) DO UPDATE SET commands = ?4")
+                .bind(account)
+                .bind(&scope)
+                .bind(&lang)
+                .bind(&list)
+                .execute(&mut *tx)
+                .await?;
+        }
+        Some(None) => {
+            sqlx::query("DELETE FROM bot_command_lists WHERE bot_account = ? AND scope = ? AND language = ?").bind(account).bind(&scope).bind(&lang).execute(&mut *tx).await?;
+        }
+        None => {}
+    }
+    match chat_menu {
+        Some((chat, Some(b))) => {
+            sqlx::query("INSERT INTO bot_chat_menu_buttons (bot_account, chat, button) VALUES (?1, ?2, ?3) ON CONFLICT (bot_account, chat) DO UPDATE SET button = ?3")
+                .bind(account)
+                .bind(&chat)
+                .bind(&b)
+                .execute(&mut *tx)
+                .await?;
+        }
+        Some((chat, None)) => {
+            sqlx::query("DELETE FROM bot_chat_menu_buttons WHERE bot_account = ? AND chat = ?").bind(account).bind(&chat).execute(&mut *tx).await?;
+        }
+        None => {}
     }
     tx.commit().await?;
     Ok(())
@@ -1148,7 +1289,10 @@ pub async fn lookup(State(state): State<AppState>, req: Signed<LookupReq>) -> Ap
         .bind(serde_json::to_string(&accounts).map_err(|_| ApiError::internal())?)
         .fetch_all(&state.db)
         .await?;
-    let bots = rows.iter().map(|r| bot_of(r).map(|b| public_json(&b))).collect::<Result<Vec<_>, _>>()?;
+    let mut bots = Vec::new();
+    for r in &rows {
+        bots.push(crate::bot_api::public_view(&state.db, &bot_of(r)?).await?);
+    }
     Ok(Json(json!({ "bots": bots, "devices": by_device })))
 }
 
@@ -1178,7 +1322,10 @@ pub async fn directory(State(state): State<AppState>, Query(q): Query<DirectoryQ
         .bind(DIRECTORY_MAX)
         .fetch_all(&state.db)
         .await?;
-    let bots = rows.iter().map(|r| bot_of(r).map(|b| public_json(&b))).collect::<Result<Vec<_>, _>>()?;
+    let mut bots = Vec::new();
+    for r in &rows {
+        bots.push(crate::bot_api::public_view(&state.db, &bot_of(r)?).await?);
+    }
     Ok(Json(json!({ "bots": bots })))
 }
 
@@ -1190,7 +1337,7 @@ pub async fn by_username(State(state): State<AppState>, Path(name): Path<String>
     let n = normalise_username(&name).map_err(ApiError::bad_request)?;
     let q = sqlx::AssertSqlSafe(format!("SELECT {BOT_COLS} FROM bots WHERE username = ?"));
     let row = sqlx::query(q).bind(&n).fetch_optional(&state.db).await?.ok_or_else(|| ApiError::not_found("no such bot"))?;
-    Ok(Json(public_json(&bot_of(&row)?)))
+    Ok(Json(crate::bot_api::public_view(&state.db, &bot_of(&row)?).await?))
 }
 
 // ---------------------------------------------------------------------------
@@ -1326,7 +1473,7 @@ pub async fn gateway_register(State(state): State<AppState>, headers: HeaderMap,
 /// `GET /v1/bots/gateway/me` (bot token) — the bot's public view.
 pub async fn gateway_me(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let b = bearer(&state, &headers).await?;
-    Ok(Json(public_json(&b)))
+    Ok(Json(crate::bot_api::public_view(&state.db, &b).await?))
 }
 
 // ---------------------------------------------------------------------------

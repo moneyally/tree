@@ -8,6 +8,7 @@
 
 pub mod admin_log;
 pub mod api;
+pub mod bot_api;
 pub mod bots;
 pub mod channel;
 pub mod checklist;

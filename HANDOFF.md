@@ -70,7 +70,7 @@ UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·
   `GET /v1/bots/{id}/apps`, `PUT|DELETE /v1/bots/{id}/apps/{kind}/{short}`, `POST /v1/bots/{id}/transfer`.
   봇 사진은 암호화 첨부로 올리고 참조(`id.key.size.sha.v`)를 공개 프로필에 저장 (`upload_bot_picture`/`bot_picture`). 첨부 보관 기간이 지나면 사라짐(스티커 팩과 같음).
 - 테스트: 서버 `tests/bots.rs` `profile_fields_apps_and_transfer`, PC `BotsModelTest.botFatherFollowsTheReferenceSteps`.
-- 다음: Bot API `setMy*`/`getMy*`/`setChatMenuButton` 등 18개를 게이트웨이에 (같은 저장소), 미니앱 화면(WebView+다리, 사양 6.3), 답장 키보드 버튼.
+- 됨(W-botapi): Bot API 봇 자신 14개·메뉴 버튼 2·logOut/close·메시지 13개 → 게이트웨이 39/194 (`docs/PARITY.md` 13절). 다음: 미니앱 화면(WebView+다리, 사양 6.3), 답장 키보드 버튼, url 버튼(엔진 `Button`에 칸 필요), editMessageReplyMarkup(엔진 `Edit`에 버튼 필요).
 - 알려진 실패(이번 작업 전부터, 51a5584에서도 실패): `tree-bot-gateway` `a_bot_still_reads_commands_after_many_messages_it_was_not_sent` — 원인 미확인.
 
 **배경화면(2026-11-29, 정원 요청 "텔레그램 배경 전부, 프리미엄이면 상대에게도"):** 사양 `docs/WALLPAPER_PREMIUM_SPEC.md` A, 상태 `docs/PARITY_SCREENS.md` 4.2.

@@ -6,7 +6,10 @@
 //! decrypts what members send to the bot, and offers the bot's own code a
 //! small HTTP API in a widely used bot HTTP API style: long-poll
 //! `getUpdates` (or a webhook), `sendMessage` with inline buttons,
-//! `answerCallbackQuery`, `getMe`, `leaveChat`.
+//! `answerCallbackQuery`, `getMe`, `leaveChat`; the Bot API 10.5 "bot
+//! itself" methods (`myself.rs`), the message methods the engine carries
+//! (`messages.rs`), `logOut` and `close`. Bodies as JSON, forms or
+//! multipart (`form.rs`).
 //!
 //! **What the gateway's operator sees.** Everything the bot is sent, in
 //! plaintext: that is what a bot is. With `bot.privacy_mode` applied (the
@@ -38,6 +41,10 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tree_client::{BotInfo, Button, Error, Event, GroupStatus, MemberId, Session, TextOptions};
 
+mod form;
+mod messages;
+mod myself;
+
 /// Longest `getUpdates` wait (seconds).
 pub const MAX_TIMEOUT: u64 = 50;
 /// Updates kept at most; the oldest go first.
@@ -55,11 +62,14 @@ pub struct Config {
     pub poll_secs: u64,
     /// How often the bot's settings are read again from the server.
     pub settings_every: Duration,
+    /// `close` is refused this long after the gateway started (api.html
+    /// close: "error 429 in the first 10 minutes after the bot is launched").
+    pub close_after: Duration,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { listen: "127.0.0.1:8081".parse().expect("address"), allow_remote: false, poll_secs: 20, settings_every: Duration::from_secs(300) }
+        Self { listen: "127.0.0.1:8081".parse().expect("address"), allow_remote: false, poll_secs: 20, settings_every: Duration::from_secs(300), close_after: Duration::from_secs(600) }
     }
 }
 
@@ -86,6 +96,11 @@ struct Shared {
     me: Mutex<Option<BotInfo>>,
     /// The last error of the receive loop (shown by `getWebhookInfo`).
     last_error: Mutex<Option<String>>,
+    /// `logOut` or `close` was called: the receive loop has stopped and
+    /// the local API answers nothing more (the process should exit).
+    closed: AtomicBool,
+    started: Instant,
+    close_after: Duration,
 }
 
 impl Shared {
@@ -136,6 +151,9 @@ impl Gateway {
             stop: AtomicBool::new(false),
             me: Mutex::new(me),
             last_error: Mutex::new(None),
+            closed: AtomicBool::new(false),
+            started: Instant::now(),
+            close_after: cfg.close_after,
         });
         let listener = std::net::TcpListener::bind(cfg.listen).map_err(|e| StartError(format!("{}: {e}", cfg.listen)))?;
         listener.set_nonblocking(true).map_err(|e| StartError(e.to_string()))?;
@@ -186,6 +204,11 @@ impl Gateway {
         }
     }
 
+    /// `logOut` or `close` was called: stop the gateway (`stop`) and exit.
+    pub fn is_closed(&self) -> bool {
+        self.shared.closed.load(Ordering::SeqCst)
+    }
+
     /// The receive loop's last error, if any (e.g. the token was rotated:
     /// register again).
     pub fn last_error(&self) -> Option<String> {
@@ -213,7 +236,8 @@ fn receive_loop(shared: Arc<Shared>, cfg: Config) {
         }
         let r = {
             let mut s = shared.s();
-            s.sync(0).and_then(|events| queue_events(&mut s, events))
+            let mode = callback_mode(&shared);
+            s.sync(0).and_then(|events| queue_events(&mut s, events, &mode))
         };
         match r {
             Ok(n) => {
@@ -287,9 +311,15 @@ fn chat_json(s: &mut Session, gid: &[u8]) -> Result<Value, Error> {
     Ok(json!({ "id": hex::encode(gid), "type": if direct { "private" } else { "group" }, "title": title }))
 }
 
+/// setMySettings `callback_query_mode` ("default", "auto", "inline").
+fn callback_mode(shared: &Shared) -> String {
+    let me = shared.me.lock().unwrap_or_else(|e| e.into_inner());
+    me.as_ref().and_then(|i| i.settings["callback_query_mode"].as_str().map(str::to_string)).unwrap_or_else(|| "default".into())
+}
+
 /// Turns what the bot received into updates. Only chats the bot's device
 /// accepted; never its own messages.
-fn queue_events(s: &mut Session, events: Vec<Event>) -> Result<usize, Error> {
+fn queue_events(s: &mut Session, events: Vec<Event>, callback_mode: &str) -> Result<usize, Error> {
     let me = s.member_id();
     let mut n = 0;
     for e in events {
@@ -313,12 +343,15 @@ fn queue_events(s: &mut Session, events: Vec<Event>) -> Result<usize, Error> {
                     continue;
                 }
                 s.gateway_set(&format!("q/{id}"), Some(hex::encode(&group).as_bytes()))?;
-                let q = json!({
-                    "id": id,
-                    "from": user_json(s, &group, &from)?,
-                    "message": { "message_id": msg, "chat": chat_json(s, &group)? },
-                    "data": data,
-                });
+                let mut q = json!({ "id": id, "from": user_json(s, &group, &from)?, "data": data });
+                // "inline": inline_message_id always instead of message;
+                // "auto" and "default": message (every message of the bot
+                // is accessible to it here). api.html setMySettings 14633.
+                if callback_mode == "inline" {
+                    q["inline_message_id"] = json!(msg);
+                } else {
+                    q["message"] = json!({ "message_id": msg, "chat": chat_json(s, &group)? });
+                }
                 push_update(s, json!({ "callback_query": q }))?;
                 n += 1;
             }
@@ -406,7 +439,8 @@ fn deliver_webhook(shared: &Shared) {
 // The local HTTP API
 
 fn router(shared: Arc<Shared>) -> Router {
-    Router::new().route("/{scope}/{method}", post(call).get(call)).with_state(shared)
+    // Room for a 5 MB profile photo in a multipart body (setMyProfilePhoto).
+    Router::new().route("/{scope}/{method}", post(call).get(call)).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)).with_state(shared)
 }
 
 struct ApiError(u16, String);
@@ -426,7 +460,12 @@ impl From<Error> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let st = StatusCode::from_u16(self.0).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        (st, Json(json!({ "ok": false, "error_code": self.0, "description": self.1 }))).into_response()
+        let mut v = json!({ "ok": false, "error_code": self.0, "description": self.1 });
+        // ResponseParameters.retry_after for "Too Many Requests: retry after N".
+        if let Some(n) = self.1.strip_prefix("Too Many Requests: retry after ").and_then(|n| n.parse::<u64>().ok()) {
+            v["parameters"] = json!({ "retry_after": n });
+        }
+        (st, Json(v)).into_response()
     }
 }
 
@@ -459,21 +498,38 @@ async fn call(
     if !shared.token_ok(&token) {
         return ApiError(401, "Unauthorized".into()).into_response();
     }
+    if shared.closed.load(Ordering::SeqCst) {
+        return ApiError(401, "Unauthorized: this gateway was closed (logOut or close); start it again".into()).into_response();
+    }
     let mut params = serde_json::Map::new();
     for (k, v) in query {
         params.insert(k, Value::String(v));
     }
+    let mut files = form::Files::new();
     if !body.is_empty() {
-        match serde_json::from_slice::<Value>(&body) {
-            Ok(Value::Object(m)) => params.extend(m),
-            _ => return bad("the body must be a JSON object").into_response(),
+        let ct = headers.get(axum::http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        let parsed = if let Some(b) = form::boundary(&ct) {
+            form::multipart(&body, &b, &mut params, &mut files)
+        } else if ct.to_ascii_lowercase().starts_with("application/x-www-form-urlencoded") {
+            form::urlencoded(&body, &mut params)
+        } else {
+            match serde_json::from_slice::<Value>(&body) {
+                Ok(Value::Object(m)) => {
+                    params.extend(m);
+                    Ok(())
+                }
+                _ => Err("the body must be a JSON object".to_string()),
+            }
+        };
+        if let Err(e) = parsed {
+            return bad(&e).into_response();
         }
     }
     let params = Value::Object(params);
     if method == "getUpdates" {
         return get_updates(shared, params).await.unwrap_or_else(IntoResponse::into_response);
     }
-    match tokio::task::spawn_blocking(move || dispatch(&shared, &method, &params)).await {
+    match tokio::task::spawn_blocking(move || dispatch(&shared, &method, &params, &files)).await {
         Ok(Ok(v)) => ok(v),
         Ok(Err(e)) => e.into_response(),
         Err(_) => ApiError(500, "internal error".into()).into_response(),
@@ -482,6 +538,16 @@ async fn call(
 
 fn str_param<'a>(p: &'a Value, k: &str) -> Option<&'a str> {
     p.get(k).and_then(Value::as_str)
+}
+
+/// An object or array parameter: as JSON, or as a JSON string (forms).
+fn json_param(p: &Value, k: &str) -> Result<Option<Value>, ApiError> {
+    match p.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
+        Some(Value::String(s)) => serde_json::from_str(s).map(Some).map_err(|_| bad(&format!("{k} is not JSON"))),
+        Some(v) => Ok(Some(v.clone())),
+    }
 }
 
 fn u64_param(p: &Value, k: &str) -> Option<u64> {
@@ -531,35 +597,91 @@ fn keyboard(p: &Value) -> Result<Vec<Vec<Button>>, ApiError> {
     Ok(out)
 }
 
-fn dispatch(shared: &Shared, method: &str, p: &Value) -> Result<Value, ApiError> {
+/// Stops receiving for good (logOut, close); the local API answers nothing more.
+fn close_gateway(shared: &Shared) {
+    shared.closed.store(true, Ordering::SeqCst);
+    shared.stop.store(true, Ordering::SeqCst);
+    shared.notify();
+}
+
+fn dispatch(shared: &Shared, method: &str, p: &Value, files: &form::Files) -> Result<Value, ApiError> {
+    if let Some(r) = myself::dispatch(shared, method, p, files).or_else(|| messages::dispatch(shared, method, p)) {
+        return r;
+    }
     match method {
+        // BotFullInfo (api.html 594): getMe is where the setMySettings values are read.
         "getMe" => {
             let cached = shared.me.lock().unwrap_or_else(|e| e.into_inner()).clone();
             let info = match cached {
                 Some(i) => i,
                 None => shared.s().bot_info_fresh()?,
             };
-            Ok(json!({
+            let flag = |k: &str| info.settings[k].as_bool().unwrap_or(false);
+            let mut v = json!({
                 "id": info.account,
                 "is_bot": true,
-                "first_name": info.username,
+                "first_name": info.display_name(),
                 "username": info.username,
                 "can_join_groups": info.join_groups,
                 "can_read_all_group_messages": !info.privacy_mode,
+                "supports_guest_queries": flag("supports_guest_queries"),
                 "supports_inline_queries": info.inline,
-            }))
+                "needs_inline_query_location": info.inline_geo,
+                "can_connect_to_business": flag("can_connect_to_business"),
+                "has_main_web_app": info.main_app.is_some(),
+                "has_topics_enabled": flag("has_topics_enabled"),
+                "allows_users_to_create_topics": flag("allows_users_to_create_topics"),
+                "has_topic_sidebar": flag("has_topic_sidebar"),
+                "can_manage_bots": flag("can_manage_bots"),
+                "supports_join_request_queries": flag("supports_join_request_queries"),
+            });
+            if !info.inline_placeholder.is_empty() {
+                v["inline_query_placeholder"] = json!(info.inline_placeholder);
+            }
+            Ok(v)
+        }
+        // There is no cloud server to leave: both stop this gateway, which
+        // keeps its profile (and waiting messages) to run again.
+        "logOut" => {
+            close_gateway(shared);
+            Ok(json!(true))
+        }
+        "close" => {
+            let up = shared.started.elapsed();
+            if up < shared.close_after {
+                return Err(ApiError(429, format!("Too Many Requests: retry after {}", (shared.close_after - up).as_secs().max(1))));
+            }
+            close_gateway(shared);
+            Ok(json!(true))
         }
         "sendMessage" => {
             let mut s = shared.s();
             let gid = chat(&mut s, p)?;
             let text = str_param(p, "text").filter(|t| !t.is_empty()).ok_or_else(|| bad("text is required"))?;
-            let reply = str_param(p, "reply_to_message_id").map(str::to_string);
+            // ReplyParameters (message_id, quote), or the older reply_to_message_id.
+            let rp = json_param(p, "reply_parameters")?;
+            let reply = match rp.as_ref().and_then(|r| r.get("message_id")) {
+                Some(_) => Some(messages::msg_id(rp.as_ref().expect("present"), "message_id")?),
+                None => str_param(p, "reply_to_message_id").map(str::to_string),
+            };
+            let quote = rp.as_ref().and_then(|r| r["quote"].as_str()).filter(|q| !q.is_empty()).map(str::to_string);
             let kb = keyboard(p)?;
+            if quote.is_some() && !kb.is_empty() {
+                return Err(bad("a quote together with inline buttons is not supported yet"));
+            }
             let id = if kb.is_empty() {
-                s.send_text_with(&gid, text, &TextOptions { reply_to: reply, ..Default::default() })?
+                s.send_text_with(&gid, text, &TextOptions { reply_to: reply.clone(), quote, ..Default::default() })?
             } else {
                 s.send_buttons(&gid, text, kb.clone(), reply.as_deref())?
             };
+            // The Message as stored (from, chat, date, text, buttons).
+            if s.stored_message(&gid, &id)?.is_some() {
+                let mut v = messages::message_json(shared, &mut s, &gid, &id)?;
+                if let Some(r) = &reply {
+                    v["reply_to_message"] = json!({ "message_id": r });
+                }
+                return Ok(v);
+            }
             let mut v = json!({ "message_id": id, "chat": chat_json(&mut s, &gid)?, "date": now(), "text": text });
             if !kb.is_empty() {
                 v["reply_markup"] = json!({ "inline_keyboard": kb.iter().map(|r| r.iter().map(|b| json!({ "text": b.text, "callback_data": b.data })).collect::<Vec<_>>()).collect::<Vec<_>>() });

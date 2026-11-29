@@ -31,6 +31,7 @@
 pub mod accounts;
 pub mod attachments;
 pub mod auth;
+pub mod bot_api;
 pub mod bots;
 pub mod commits;
 pub mod config;
@@ -319,6 +320,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/bots/gateway/challenge", post(bots::gateway_challenge))
         .route("/v1/bots/gateway/register", post(bots::gateway_register))
         .route("/v1/bots/gateway/me", get(bots::gateway_me))
+        .route("/v1/bots/gateway/profile", get(bot_api::gateway_profile).put(bot_api::gateway_set_profile))
         .route("/v1/bots/{id}", get(bots::get).delete(bots::delete))
         .route("/v1/bots/{id}/profile", put(bots::profile))
         .route("/v1/bots/{id}/apps", get(bots::apps))
@@ -327,6 +329,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/bots/{id}/features/{key}/{action}", post(bots::feature))
         .route("/v1/bots/{id}/token/{action}", post(bots::token))
         .route("/v1/bots/{id}/stop", post(bots::stop))
+        .route("/v1/bots/{id}/chats/{chat}", get(bot_api::chat_view))
         .route("/v1/relay", get(relay::status))
         .route("/v1/relay/gif/search", post(relay::gif_search))
         .route("/v1/relay/gif/media/{id}", get(relay::gif_media))

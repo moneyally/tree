@@ -52,7 +52,9 @@ TREE_BOT_TOKEN='<new token>' tree-bot-gateway reregister --profile bot.db
 
 Every call carries the token: `Authorization: Bearer <token>` on
 `/v1/<method>`, or the path `/bot<token>/<method>` (keep such URLs out of
-logs). Parameters as a JSON body or a query string. Answers are
+logs). Parameters as a JSON body, a query string, an
+`application/x-www-form-urlencoded` form or `multipart/form-data` (objects
+such as `reply_markup` or `scope` then as JSON strings). Answers are
 `{"ok": true, "result": …}` or `{"ok": false, "error_code": …, "description": …}`.
 Ids are strings: a chat id is the group id in hex, a user id the member id
 in hex, a message id the message's hex id.
@@ -66,6 +68,40 @@ in hex, a message id the message's hex id.
 | `leaveChat` | `chat_id` | `true` |
 | `setWebhook` | `url` (`https://`, or `http://` to this machine), `secret_token` | `true`; updates are then posted there with `X-Tree-Bot-Api-Secret-Token` |
 | `deleteWebhook`, `getWebhookInfo` | — | `true`; `url`, `pending_update_count`, `last_error_message` |
+| `logOut`, `close` | — | `true`; the gateway stops (receiving and the local API; `run` exits) and keeps its profile. `close` answers `429` with `parameters.retry_after` in the first 10 minutes after the start |
+
+`getMe` answers a BotFullInfo: also `supports_guest_queries`,
+`inline_query_placeholder`, `needs_inline_query_location`,
+`can_connect_to_business`, `has_main_web_app`, `has_topics_enabled`,
+`allows_users_to_create_topics`, `has_topic_sidebar`, `can_manage_bots`,
+`supports_join_request_queries`. `sendMessage` also takes
+`reply_parameters` (`message_id`, `quote`) and answers the stored Message
+(with `from`).
+
+The bot itself (Bot API 10.5 names, parameters and limits; the same store
+BotFather writes, server `PUT /v1/bots/gateway/profile`, signed by the
+gateway device):
+
+| Method | Notes |
+| --- | --- |
+| `setMyCommands`, `deleteMyCommands`, `getMyCommands` | `commands` (≤ 100; 1-32 of a-z 0-9 _; description 1-256; `is_ephemeral`), `scope` (all 7 BotCommandScope types; chat scopes only for the bot's chats), `language_code`. `getMyCommands` returns the list of exactly that scope and language, `[]` if none |
+| `setMyName`/`getMyName`, `setMyDescription`/`getMyDescription`, `setMyShortDescription`/`getMyShortDescription` | 0-64 / 0-512 / 0-120 characters, per `language_code`; `""` removes the dedicated text; a get falls back to the default text |
+| `setMyProfilePhoto`, `removeMyProfilePhoto` | `photo`: InputProfilePhotoStatic, a .JPG sent as `attach://<name>` in `multipart/form-data` (≤ 5 MB); encrypted and uploaded like BotFather's /setuserpic. Animated photos are refused |
+| `setChatMenuButton`, `getChatMenuButton` | without `chat_id` the default button; with it one private chat's own (MenuButtonDefault removes it). People's apps read their chat's with `GET /v1/bots/{id}/chats/{chat}` |
+| `setMyDefaultAdministratorRights`, `getMyDefaultAdministratorRights` | `rights`, `for_channels`; without `rights` cleared |
+| `setMySettings` | every 10.5 field; `can_connect_to_business` true is refused (`403 NOT_DECIDED`); `callback_query_mode` `inline` sends presses with `inline_message_id` instead of `message`. Read back with `getMe` (10.5 has no getMySettings) |
+
+Messages (each onto an engine call; `crates/tree-bot-gateway/src/messages.rs`):
+
+| Method | Engine | Limits here |
+| --- | --- | --- |
+| `editMessageText` | `edit` (`Edit` payload) | text only; the buttons stay (a different `reply_markup` is refused); no inline messages |
+| `deleteMessage`, `deleteMessages` (1-100, unknown ids skipped) | `delete_for_all`, `delete_as_moderator` | another member's message only with the `delete` permission (also in a 1:1 chat) |
+| `sendChatAction` | `bot_typing` (`Typing`) | `typing` only |
+| `pinChatMessage`, `unpinChatMessage` (none: the last sent pinned one), `unpinAllChatMessages` | `pin_message`, `unpin_message`, `pins` | |
+| `sendPoll`, `stopPoll` | `create_poll`, `close_poll` | 2-10 options, one correct answer, open 5 s to 30 days; no description, media, buttons or reply |
+| `sendLocation`, `editMessageLiveLocation`, `stopMessageLiveLocation` | `send_location`, `start_live_location`, `update_live_location`, `stop_live_location` | `live_period` 900, 3600 or 28800; no buttons or reply |
+| `setMessageReaction` | `react` | one emoji reaction; no custom emoji, no paid ones |
 
 Updates:
 
@@ -81,7 +117,12 @@ start with it, and groups while `bot.join_groups` is applied.
 ## Limits
 
 - No inline queries yet (`bot.inline` is a switch only), no files from the
-  gateway, no edits or deletions of the bot's messages through the API.
+  gateway (except the profile photo).
+- Not yet, for want of an engine payload: `editMessageReplyMarkup` (an edit
+  carries no buttons), `sendDice`, `sendVenue`, `sendContact` (Secretgram
+  has no phone numbers), `url`/`web_app` inline buttons (a button is text
+  and callback data only), `parse_mode`/`entities`.
+- Not built: the managed-bot methods (only people create bots here).
 - Bot payments and tips are locked off (`AlwaysOff`) until identity
   verification and legal review (stage 4, 변호사 확인 필요). Bots never pay
   out points.

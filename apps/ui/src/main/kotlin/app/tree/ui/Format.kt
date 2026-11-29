@@ -82,9 +82,15 @@ object Format {
         Instant.ofEpochSecond(a).atZone(zone).toLocalDate() == Instant.ofEpochSecond(b).atZone(zone).toLocalDate()
 
     /** One line about a message for the chat list. */
+    /** Tree markup (**bold**, _italic_, ~~strike~~, ||spoiler||, `code`, "> " quotes, "- " lists) as plain text for one-line previews; spoilers stay hidden. */
+    fun stripMarkup(s: String): String = s.lines().joinToString("\n") { l -> l.removePrefix("> ").removePrefix("- ") }
+        .replace(Regex("\\|\\|(.+?)\\|\\|")) { "▒".repeat(it.groupValues[1].length.coerceAtMost(8)) }
+        .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1").replace(Regex("~~(.+?)~~"), "$1")
+        .replace(Regex("(?<![A-Za-z0-9])_(.+?)_(?![A-Za-z0-9])"), "$1").replace(Regex("`(.+?)`"), "$1")
+
     fun preview(m: Message): String = when {
         m.deleted -> "삭제된 메시지"
-        m.kind == "text" -> (m.text ?: "").replace('\n', ' ')
+        m.kind == "text" -> (if (m.formatted) stripMarkup(m.text ?: "") else (m.text ?: "")).replace('\n', ' ')
         m.kind == "file" -> when {
             m.file?.voice == true -> "🎤 음성 메시지"
             m.file?.videoNote == true -> "🎥 영상 메시지"

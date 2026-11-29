@@ -285,6 +285,8 @@ pub enum TreeEvent {
     Rsvp { group: String, id: String, from: String, answer: String },
     /// A member's photo changed (`member_photo`).
     ProfilePhoto { group: String, member: String, removed: bool },
+    /// A member's premium look changed (`member_premium`).
+    Premium { group: String, member: String },
     /// Another device of this account changed these settings: reload them.
     SettingsSynced { keys: Vec<String> },
     /// This device just joined; the admins' welcome text (`chat.welcome`).
@@ -384,6 +386,7 @@ impl From<Event> for TreeEvent {
             }
             Event::Rsvp { group, id, from, answer } => TreeEvent::Rsvp { group: h(group), id, from: from.to_hex(), answer },
             Event::ProfilePhoto { group, member, removed } => TreeEvent::ProfilePhoto { group: h(group), member: member.to_hex(), removed },
+            Event::Premium { group, member } => TreeEvent::Premium { group: h(group), member: member.to_hex() },
             Event::SettingsSynced { keys } => TreeEvent::SettingsSynced { keys },
             Event::Welcome { group, text } => TreeEvent::Welcome { group: h(group), text },
             Event::HistoryShared { group, by, count } => TreeEvent::HistoryShared { group: h(group), by: by.to_hex(), count },
@@ -395,6 +398,29 @@ impl From<Event> for TreeEvent {
             }
         }
     }
+}
+
+/// Secretgram Premium look (`tree_client::premium::PremiumLook`).
+#[derive(Debug, Clone, Default, uniffi::Record)]
+pub struct PremiumLook {
+    /// Name and reply colour slot 0..6 (red, orange, violet, green, cyan, blue, pink).
+    pub color: Option<u8>,
+    pub reply_emoji: Option<String>,
+    pub status_emoji: Option<String>,
+    pub status_until: Option<i64>,
+}
+
+impl From<tree_client::premium::PremiumLook> for PremiumLook {
+    fn from(l: tree_client::premium::PremiumLook) -> Self {
+        PremiumLook { color: l.color, reply_emoji: l.reply_emoji, status_emoji: l.status_emoji, status_until: l.status_until }
+    }
+}
+
+/// This account's premium.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PremiumStatus {
+    pub until: i64,
+    pub active: bool,
 }
 
 /// Ghost mode: what a message said before someone else deleted ("deleted")
@@ -1451,6 +1477,34 @@ impl TreeSession {
 
     pub fn release_recovery(&self, current: Option<String>) -> R<Recovery> {
         Ok(self.s().release_recovery(current.as_deref())?.into())
+    }
+
+    /// Asks the server for this account's premium (shared with chats at the next sync).
+    pub fn refresh_premium(&self) -> R<PremiumStatus> {
+        let st = self.s().refresh_premium()?;
+        Ok(PremiumStatus { until: st.until, active: st.active() })
+    }
+
+    /// Premium as last refreshed (no network).
+    pub fn premium(&self) -> R<PremiumStatus> {
+        let st = self.s().premium()?;
+        Ok(PremiumStatus { until: st.until, active: st.active() })
+    }
+
+    pub fn premium_look(&self) -> R<PremiumLook> {
+        Ok(self.s().premium_look()?.into())
+    }
+
+    /// Premium only: the name/reply colour, reply logo emoji and status emoji.
+    pub fn set_premium_look(&self, look: PremiumLook) -> R<()> {
+        Ok(self.s().set_premium_look(tree_client::premium::PremiumLook {
+            color: look.color, reply_emoji: look.reply_emoji, status_emoji: look.status_emoji, status_until: look.status_until,
+        })?)
+    }
+
+    /// A member's premium look in a chat, checked against the server's signature; none if not premium.
+    pub fn member_premium(&self, group: String, member_id: String) -> R<Option<PremiumLook>> {
+        Ok(self.s().member_premium(&unhex(&group, "group")?, &member(&member_id)?)?.map(Into::into))
     }
 
     /// Warn the user if `pending` is set and they did not ask for it.

@@ -106,12 +106,27 @@ class ScreenshotTest {
         carol.syncNow(); carol.react(g, first.id, "👍")
         alice.syncNow()
         alice.reply(g, "10시에 구파발역 2번 출구에서 만나요", bobsQuestion.id)
+        val carolsLine = alice.state.value.messages.first { it.text?.startsWith("저도 갈게요") == true }
+        bob.syncNow(); bob.openChat(g)
+        bob.reply(g, "김밥 최고예요", carolsLine.id)
+        alice.syncNow()
         alice.send(g, "날씨 좋대요 ☀️ 물 꼭 챙기세요")
         bob.syncNow(); carol.syncNow()
         bob.send(g, "넵 ㅎㅎ")
         val voice = ByteArray(app.tree.shared.media.Wav.RATE * 2 * 4) { i -> ((kotlin.math.sin(i / 40.0) * (i % 9000) / 60).toInt()).toByte() }
         bob.sendMedia(g, app.tree.shared.media.Wav.encode(voice), "voice.wav", "audio/wav", AppModel.plainFile().copy(voice = true, durationMs = 4000u))
         val created = carol.createPoll(g, "몇 시에 만날까요?", listOf("9시", "10시", "11시"))
+        // Carol has Secretgram Premium: her name colour, reply emoji and status show to the others.
+        System.getenv("TREE_ADMIN")?.let { admin ->
+            val c = java.net.URI("$url/v1/accounts/${carol.state.value.account}/premium").toURL().openConnection() as java.net.HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("X-Tree-Admin", admin); c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write("""{"until": ${System.currentTimeMillis() / 1000 + 30 * 86400}}""".toByteArray()) }
+            assertTrue(c.responseCode == 200)
+            carol.refreshPremium()
+            assertTrue(carol.setPremiumLook(uniffi.tree_ffi.PremiumLook(4u, "🌲", "⛰️", null)))
+            carol.syncNow()
+        }
         // Notes to self.
         alice.openNotes()
         alice.send(alice.state.value.notes!!, "등산화 끈 바꾸기")
@@ -190,6 +205,8 @@ class ScreenshotTest {
         shot("34-desktop-settings", alice, DesktopPlatform(alice, scope), TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("privacy")) }, dark = true, phone = false)
         shot("35-privacy-security", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("privacy")) }, dark = false)
         shot("36-chat-settings-full", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("chats")) }, dark = true)
+        carol.syncNow(); carol.openChat(g); carol.clearMessages()
+        shot("38-premium-carol", carol, phone(carol), TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("premium")) }, dark = true)
         shot("37-faq", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("faq")) }, dark = true)
         alice.openChat(null)
 

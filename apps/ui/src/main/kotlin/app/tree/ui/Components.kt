@@ -64,9 +64,10 @@ fun Avatar(name: String, seed: String, size: Dp = 54.dp, modifier: Modifier = Mo
         androidx.compose.foundation.Image(image, name, modifier.size(size).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         return
     }
-    val color = TreeColors.Avatars[(seed.hashCode() and 0x7fffffff) % TreeColors.Avatars.size]
+    val i = TreeColors.slot(seed)
     Box(
-        modifier.size(size).clip(CircleShape).background(color),
+        modifier.size(size).clip(CircleShape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(TreeColors.Avatars[i], TreeColors.Avatars2[i]))),
         contentAlignment = Alignment.Center,
     ) {
         Text(

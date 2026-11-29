@@ -156,6 +156,7 @@ impl Session {
     pub(crate) fn rich_sync(&mut self) -> Result<(), Error> {
         let _ = self.flush_live_locations();
         let _ = self.share_profiles();
+        let _ = self.share_premium();
         Ok(())
     }
 }

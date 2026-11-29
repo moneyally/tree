@@ -53,11 +53,32 @@ object TreeColors {
     /** The gradient's bottom colour for a tile colour (a darker shade for any other). */
     fun tileBottom(top: Color): Color = bottoms[top] ?: top.copy(red = top.red * 0.85f, green = top.green * 0.85f, blue = top.blue * 0.85f)
 
-    /** Avatars without a photo: the reference theme's seven avatar colours. */
+    /**
+     * Avatars without a photo: the reference theme's seven avatar gradients
+     * (avatar_background* top, avatar_background2* bottom), in its order:
+     * red, orange, violet, green, cyan, blue, pink.
+     */
     val Avatars = listOf(
         Color(0xFFFF845E), Color(0xFFFEBB5B), Color(0xFFB694F9), Color(0xFF9AD164),
         Color(0xFF5BCBE3), Color(0xFF5CAFFA), Color(0xFFFF8AAC),
     )
+    val Avatars2 = listOf(
+        Color(0xFFD45246), Color(0xFFF68136), Color(0xFF6C61DF), Color(0xFF46BA43),
+        Color(0xFF359AD4), Color(0xFF408ACF), Color(0xFFD95574),
+    )
+
+    /** Sender names in groups (avatar_nameInMessage*), same order; day and night. */
+    val NamesDay = listOf(
+        Color(0xFFCC5049), Color(0xFFD67722), Color(0xFF955CDB), Color(0xFF40A920),
+        Color(0xFF309EBA), Color(0xFF368AD1), Color(0xFFC7508B),
+    )
+    val NamesNight = listOf(
+        Color(0xFFE88878), Color(0xFFE8AB5A), Color(0xFF8C8DEA), Color(0xFF7DD071),
+        Color(0xFF53CCC6), Color(0xFF5CADEA), Color(0xFFE8749A),
+    )
+
+    /** The colour slot (0..6) of an id, as the reference picks one by id. */
+    fun slot(seed: String): Int = (seed.hashCode() and 0x7fffffff) % 7
 }
 
 /** Colours the Material scheme does not name. */
@@ -94,6 +115,8 @@ data class TreeExtra(
     val replyMineText: Color = Color(0xFFFFFFFF),
     /** Reply quote text inside others' bubbles. */
     val replyTheirsText: Color = Color(0xFFFFFFFF),
+    /** Sender name colours (7 slots). */
+    val names: List<Color> = TreeColors.NamesNight,
 )
 
 private val DarkScheme: ColorScheme = darkColorScheme(
@@ -180,6 +203,7 @@ private val LightExtra = TreeExtra(
     replyMineName = Color(0xFF55AB4F),
     replyMineText = Color(0xFF000000),
     replyTheirsText = Color(0xFF000000),
+    names = TreeColors.NamesDay,
 )
 
 /**

@@ -190,6 +190,15 @@ pub enum Payload {
     /// In a community root group: the sender asks to be added to chat
     /// `chat` (group id, hex) as account `account` (`community.rs`).
     JoinChat { chat: String, account: String },
+    /// The sender's Secretgram Premium look (premium.rs): the server's
+    /// signed status (`until`, `sig`) and the look; `until` 0: none.
+    Premium {
+        until: i64,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        sig: String,
+        #[serde(default)]
+        look: crate::premium::PremiumLook,
+    },
     /// The sender's profile photo (an encrypted attachment), or none:
     /// removed. `chat`: for this chat only (`user.per_chat_profile`).
     ProfilePhoto {

@@ -46,3 +46,12 @@ class LookTest {
         assertEquals("dark", Looks.state.value.theme)
     }
 }
+
+class MarkupPreviewTest {
+    @Test
+    fun stripsMarkupForPreviews() {
+        assertEquals("저도 갈게요. 김밥 싸 갈게요 @정원 참치로요", app.tree.ui.Format.stripMarkup("저도 갈게요. **김밥** 싸 갈게요 @정원 _참치로요_"))
+        assertEquals("a ▒▒▒ c code", app.tree.ui.Format.stripMarkup("a ||abc|| ~~c~~ `code`"))
+        assertEquals("snake_case_name", app.tree.ui.Format.stripMarkup("snake_case_name"))
+    }
+}

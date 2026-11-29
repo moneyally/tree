@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -158,6 +159,7 @@ private fun title(p: String) = when (p) {
     "features" -> t("Secretgram 기능", "Secretgram Features")
     "policy" -> t("개인정보 처리방침", "Privacy Policy")
     "ghost" -> t("고스트 모드", "Ghost mode")
+    "premium" -> "Secretgram Premium"
     "advanced" -> t("고급: 모든 설정", "Advanced: all settings")
     else -> p
 }
@@ -190,6 +192,11 @@ fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
             SettingsRow(t("절전", "Power Saving"), t("배터리가 적을 때 전력 사용 줄이기", "Reduce power usage on low charge"), Icons.Rounded.BatterySaver, TreeColors.TileOrange, onClick = { nav.push(Route.Settings("power")) })
             SettingsRow(t("언어", "Language"), if (Strings.lang == Lang.KO) "한국어" else "English", Icons.Rounded.Language, TreeColors.TileViolet, onClick = { nav.push(Route.Settings("language")) })
         }
+        // The reference app's premium row comes next (SettingsActivity: 0xFFB659FF → 0xFF617CFF).
+        CardGroup {
+            SettingsRow("Secretgram Premium", if (state.premium?.active == true) t("이용 중", "Active") else t("이름 색, 답장 꾸미기, 이모지 상태", "Name colour, reply style, emoji status"),
+                Icons.Rounded.Star, TreeColors.TilePink, onClick = { nav.push(Route.Settings("premium")) })
+        }
         // Secretgram's own, added after the reference rows.
         CardGroup {
             SettingsRow(t("고스트 모드", "Ghost Mode"), t("읽음·입력 중·접속 숨기기, 지운 메시지 보기", "Hide reads, typing, online; keep deleted"), Icons.Rounded.VisibilityOff, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("ghost")) })
@@ -220,6 +227,7 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                 "language" -> LanguagePage(model)
                 "look" -> LookPage()
                 "ghost" -> GhostPage(model, state)
+                "premium" -> PremiumPage(model, state)
                 "advanced" -> CardGroup {
                     state.features.filter { it.key.startsWith("user.") }.forEach { f -> FeatureRow(model, f) }
                 }

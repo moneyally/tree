@@ -386,6 +386,23 @@ impl Api {
         self.call(c, Method::POST, "/v1/recovery/release", Some(&body))?.ok()
     }
 
+    /// The server's premium public key (no sign-in), base64.
+    pub fn premium_key(&self) -> Result<String, Error> {
+        self.assert_not_receiving("/v1/premium/key");
+        let resp = self.http.get(format!("{}/v1/premium/key", self.base)).send().map_err(|e| Error::Network(e.to_string()))?;
+        let status = resp.status();
+        let v: Value = resp.json().map_err(|e| Error::Network(e.to_string()))?;
+        if !status.is_success() {
+            return Err(Error::Server { status: status.as_u16(), code: v["code"].as_str().unwrap_or("").to_string() });
+        }
+        field(&v, "key")
+    }
+
+    /// This account's premium: `until` (0: none) and the server's signature.
+    pub fn premium_status(&self, c: &Creds) -> Result<Value, Error> {
+        self.call(c, Method::GET, "/v1/premium", None)?.ok()
+    }
+
     pub fn recovery_status(&self, c: &Creds) -> Result<Value, Error> {
         self.call(c, Method::GET, "/v1/recovery", None)?.ok()
     }

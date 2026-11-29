@@ -203,6 +203,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     var showDay by remember { mutableStateOf(false) }
     LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) showDay = true else { delay(1200); showDay = false } }
     val topDay by remember(msgs) { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { msgs.asReversed().getOrNull(it)?.receivedAt } } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalLooks provides state.looks) {
     Box(Modifier.fillMaxSize().let { if (look.wallpaper) it.treeWallpaper(extra.chatBackground, extra.wallpaperInk) else it.background(extra.chatBackground) }) {
         LazyColumn(
             Modifier.fillMaxSize(), state = listState, reverseLayout = true,
@@ -324,6 +325,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
         PhotoEditor(model, platform, chat.id, r, n, viewOnceAllowed = state.chatFeatures.none { it.key == "chat.view_once" && !it.applied }, startOnce = once) { editing = null }
     }
     forwarding?.let { ids -> ForwardDialog(model, platform, state, chat.id, ids) { forwarding = null; selected = emptySet() } }
+    }
 }
 
 private fun isSystem(m: Message) = m.kind == "left" || m.kind == "removed" || m.kind == "welcome"
@@ -368,6 +370,7 @@ private fun ChatTopBar(platform: TreePlatform, nav: TreeNav, state: UiState, med
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(chat.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (!group) PremiumMark(state.looks.entries.firstOrNull { state.names[it.key] != "" }?.value, 16.dp)
                     if (chat.muted) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.NotificationsOff, t("알림 꺼짐", "Muted"), tint = extra.muted, modifier = Modifier.size(15.dp)) }
                 }
                 if (typers.isNotEmpty() && !isNotes) {
@@ -450,7 +453,12 @@ private fun UnreadLine() {
 }
 
 /** A colour per member for names in groups. */
-private fun nameColor(id: String): Color = TreeColors.Avatars[(id.hashCode() and 0x7fffffff) % TreeColors.Avatars.size]
+/** A sender's name colour: their premium pick, or the slot of their id (reference avatar_nameInMessage*). */
+@Composable
+private fun nameColor(id: String): Color {
+    val pick = LocalLooks.current[id]?.color?.toInt()
+    return extra.names[pick ?: TreeColors.slot(id)]
+}
 
 private fun roleColor(hex: String, fallback: Color): Color =
     runCatching { Color(("FF" + hex.removePrefix("#")).toLong(16)) }.getOrDefault(fallback)
@@ -554,6 +562,7 @@ private fun MessageBubble(
                     if (group && !mine && firstOfRun) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(senderName, color = nameColor(m.sender), style = TgText.messageSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            PremiumMark(LocalLooks.current[m.sender], 14.dp)
                             val role = member?.roles?.firstOrNull()
                             val tag = role?.name ?: if (member?.admin == true) t("관리자", "Admin") else null
                             if (member?.bot != null) { Spacer(Modifier.width(6.dp)); RoleTag(t("봇", "Bot"), extra.botBadge) }
@@ -701,16 +710,20 @@ private fun ReplyQuote(original: Message?, state: UiState, mine: Boolean, onClic
     // As in the reference theme: in my bubble one fixed colour (chat_outReply*), in others' the sender's colour.
     val accent = if (mine) extra.replyMineLine else if (original != null) nameColor(original.sender) else extra.bubbleMeta
     val nameInk = if (mine) extra.replyMineName else accent
-    Row(
+    val quoted = original?.let { LocalLooks.current[it.sender] }
+    Box(
         Modifier.padding(top = 2.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.14f))
             .clickable(enabled = original != null, onClick = onClick),
     ) {
+    QuotePattern(quoted?.replyEmoji, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
+    Row {
         Box(Modifier.width(3.dp).height(40.dp).background(accent))
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Text(original?.let { state.names[it.sender] ?: it.sender.take(6) } ?: t("메시지", "Message"), color = nameInk, style = TgText.messageSmall, maxLines = 1)
             Text(original?.let { if (it.deleted) t("삭제된 메시지", "Deleted message") else Format.preview(it) } ?: t("이전 메시지", "Earlier message"),
                 style = TgText.messageSmall.copy(fontWeight = FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
         }
+    }
     }
 }
 

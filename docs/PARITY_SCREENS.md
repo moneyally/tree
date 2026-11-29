@@ -1,0 +1,1058 @@
+# 기준 앱 화면별 대조표 (PARITY_SCREENS)
+
+기준 앱(오픈소스 GPL 메신저, Android `TMessagesProj/src/main/java/org/telegram/ui/`)의 화면을
+하나씩 열어 행·버튼·메뉴를 모두 적고, Secretgram 코드와 맞춰 본 표.
+`docs/PARITY.md`(기능 단위 표)를 화면 단위로 쪼갠 짝 문서다.
+
+- 근거: 기준 앱 소스(2026-11-29 받은 HEAD)와 `res/values/strings.xml`. 키는 `R.string.<키>`,
+  영어 문구는 strings.xml 값 그대로(길면 줄임). 치수는 코드의 `dp(..)`, `setTextSize(..)`,
+  `LayoutHelper.create*(..)` 값을 읽은 것.
+- 우리 상태는 `apps/ui/src/main/kotlin/app/tree/ui/*.kt`, `apps/shared/src/main/kotlin/app/tree/shared/*.kt`,
+  `apps/android/app/src/main/kotlin/app/tree/android/*.kt`, `crates/tree-ffi/src`, `crates/tree-core/src`를
+  grep 해서 정했다(추측 안 함). 파일은 `ui/` 아래면 파일명만 적는다.
+- 표시: ✅ 있음 · 🟡 일부/엔진에만 · 🔴 없음 · ⛔ 구조상 다르게(이유) · 💰 돈 관련(정원 결정, 변호사 확인 필요)
+- 이 문서는 읽기 전용 조사 결과다. 기준 앱 코드를 옮겨 오면 GPL이 된다(CLAUDE.md 규칙 2):
+  문구 키·치수·색 값은 사실(값)로 참고하고, 코드는 우리 것으로 새로 쓴다.
+
+---
+
+## 0. 공통 셀·치수 (모든 설정 화면이 쓰는 것)
+
+| 기준 앱 셀 | 치수(코드) | 우리 대응 | 상태 |
+|---|---|---|---|
+| `SettingsActivity.SettingCell` (설정 첫 화면 행) | 높이 50dp(부제 있으면 60, mini 44). 아이콘 타일 28×28, 왼쪽 18dp, 모서리 10dp, 위→아래 그라데이션, 어두운 테마에서 테두리 1dp(`0x4dffffff→0→0x1affffff`). 흰 아이콘 24dp. 글자 16sp, 부제 13sp(위 4dp), 값 16sp 파란색, 오른쪽 20dp | `Components.kt` `SettingsRow`(50/60dp, 18dp, 16/13sp) + `IconTile`(28dp, r=10, 그라데이션, 테두리) | ✅ (아이콘 크기만 우리 20dp vs 24dp) |
+| `IconBackgroundColors` | BLUE 1CA5ED→1488E1, BLUE_ALT 1CA5ED→1387E1, BLUE_DEEP 4F85F6→3568E8, BLUE_LIGHT 1BA4ED→1488E1, ORANGE F09F1B→E18A11, ORANGE_DEEP F28B31→E26314, GREEN 55CA47→27B434, RED F45255→DF3955, CYAN 32C0CE→1D9CC6, PURPLE C46EF4→9F55DF, GRAY 8699AA→6E8397. 프리미엄 B659FF→617CFF | `Theme.kt` `TreeColors.Tile*` + `tileBottom` | ✅ (폴더 타일: 기준 BLUE_ALT 1CA5ED, 우리 TileSky 1BA4ED — 1단계 차이) |
+| `TextCell` (아이콘+글자 행) | 50dp(설정마다 48/60), 글자 16sp, 부제 13sp, 값 16sp, 글자 시작 71dp | `SettingsRow` | ✅ |
+| `TextCheckCell` (스위치 행) | 50dp(설명 있으면 64), 16sp, 설명 13sp, 왼쪽 21dp | `SwitchRow` | 🟡 높이 50/60 고정 |
+| `TextSettingsCell` | 50dp + 구분선 1px, 16sp, 값 16sp 오른쪽 | `SettingsRow(trailing)` | ✅ |
+| `HeaderCell` (구역 제목) | 14sp 굵게, 파란색 `windowBackgroundWhiteBlueHeader`, 왼쪽 21dp, 위 7dp, 높이 ~40dp | `CardGroup(title)` titleSmall 15sp, 왼쪽 20dp | 🟡 1sp 차이 |
+| `ShadowSectionCell` (구역 틈) | 12dp | `CardGroup` 바깥 6dp+6dp | ✅ |
+| `TextInfoPrivacyCell` (구역 아래 설명) | 14sp, 회색, 위 10dp/아래 17dp, 왼쪽 21dp | `Caption` | 🟡 크기 확인 필요 |
+| 메인 화면 바깥 배경 | 기준 앱 최신판은 둥근 유리(glass) 카드 묶음 + 둥근 하단 탭 | `CardGroup`(r=22dp, 가로 16dp) | ✅ 모양 같음 |
+
+---
+
+## 1. 하단 탭 `MainTabsActivity` / `MainTabsLayout`
+
+| 항목 (키 = English) | 치수·동작 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 탭 1 `MainTabsChats` = "Chats" (안 읽음 수 배지) | 탭 막대 높이 `MAIN_TABS_HEIGHT`=56dp, 바깥 여백 8dp, 최대 폭 328+16dp, 모서리 28dp, 유리 배경 | ✅ (우리 높이 66dp, 좌우 22dp, 모서리 33dp → 🟡 치수 다름) | `AppRoot.kt` `FloatingTabBar`, `Tab.CHATS` |
+| 탭 2 `MainTabsContacts` = "Contacts" | | ✅ | `Tab.CONTACTS` |
+| 탭 3 `Settings` 또는 `MainTabsCalls` = "Calls" (사용자가 통화 탭을 켜면 3번 자리가 통화) | `GroupCallShowInMainTabs` "Show Calls Tab", `HideCallTab` "Hide Call Tab" | 🟡 설정만 있음, 통화 탭 🔴 | `Tab.SETTINGS` |
+| 탭 4 `MainTabsProfile` = "Profile" (내 사진 동그라미 32dp, 선택 시 테두리 1.33dp) | | 🟡 아이콘만(사진 아님) | `Tab.PROFILE` |
+| 대화 탭 길게 누르기 → 폴더 목록(`FilterAllChats` "All Chats" + 폴더) | 팝업 모서리 28dp, 그림자 6dp | 🔴 | |
+| 연락처 탭 길게 → `NewContact` "New Contact", `VoipChatRecentCalls` "Recent calls" | | 🔴 | |
+| 통화 탭 길게 → `GroupCallCreate2` "Create New Call", `HideCallTab` | | 🔴 | |
+| 프로필 탭 길게 → 계정 목록 + `AddAccount` "Add Account" | | 🔴 (여러 계정 없음) | |
+
+---
+
+## 2. 설정 첫 화면 `SettingsActivity`
+
+머리: 사진 90dp(동그라미, 누르면 크게), 카메라 버튼 32dp(안쪽 30dp 파란 원), 이름 22sp, 아래 줄 13sp(전화번호·@아이디),
+위쪽 영역 188dp. 액션바: 검색 `Search`, QR(`QrCode`), 더보기 → `LogOut` "Log out". 맨 아래 버전 14sp(`TelegramVersion`).
+
+| 순서 | 항목 (키 = English) / 부제 키 | 타일 색 | 우리 상태 | 우리 위치 |
+|---|---|---|---|---|
+| 머리 | 사진·이름·전화·아이디, 카메라 버튼, 이모지 상태 | — | 🟡 48dp 카드 행(사진·이름만, 카메라·큰 머리 없음) | `Settings.kt` `SettingsHome` |
+| 액션바 | 설정 검색(`SettingsFaqSearchTitle`, `SettingsRecent` "Recent searches", `SettingsNoResults`) | — | 🔴 | |
+| 액션바 | QR 코드 / 로그아웃 | — | 🟡 QR은 프로필 탭에, 로그아웃 🔴(계정 삭제만) | `People.kt` `ProfileScreen` |
+| 제안 카드 | `GraceSuggestionTitle`, `CheckPhoneNumber`, `YourPasswordHeader` | — | ⛔ 전화·비밀번호 없음 | |
+| 계정 목록 | `SettingsAccounts` "Accounts" | — | 🔴 | |
+| 1 | `SettingsAccount` "Account" / `SettingsAccountInfo` | BLUE | ✅ | `AccountPage` |
+| 2 | `SettingsChat` "Chat Settings" / `SettingsChatInfo` | ORANGE | ✅ | `"chats"` → `LookPage` |
+| 3 | `SettingsPrivacySecurity` "Privacy and Security" | GREEN | ✅ | `"privacy"` |
+| 4 | `SettingsNotifications` "Notifications and Sounds" | RED | ✅(내용 빈약, 21장) | `"notifications"` |
+| 5 | `SettingsData` "Data and Storage" | BLUE_DEEP | ✅(내용 빈약, 25장) | `"data"` |
+| 6 | `SettingsFolders` "Chat Folders" | BLUE_ALT | ✅ | `"folders"` |
+| 7 | `SettingsDevices` "Devices" | CYAN | ✅ | `DevicesPage` |
+| 8 | `SettingsPowerSaving` "Power Saving" | ORANGE_DEEP | 🟡 스위치 1개 | `LookSettings.kt` `PowerPage` |
+| 9 | `SettingsLanguage` "Language" / 현재 언어 이름 | PURPLE | ✅ | `LanguagePage` |
+| 돈 | `TelegramPremium` (B659FF→617CFF), `TelegramStars` (EFA612→E77512), `GramEarnings`, `TelegramBusiness` (F45255), `SendAGift` (F38B31), `WalletAttachMoney` | — | 💰 | |
+| 도움말 머리 | `SettingsHelp` "Help" | — | ✅ | |
+| 도움 1 | `AskAQuestion` "Ask a Question" | ORANGE | ✅ 정원사로 | |
+| 도움 2 | `TelegramFAQ` "… FAQ" (웹) | BLUE_LIGHT | ✅ 앱 안 | `HelpPage("faq")` |
+| 도움 3 | `TelegramFeatures` "… Features" (웹) | PURPLE | ✅ 앱 안 | `HelpPage("features")` |
+| 도움 4 | `PrivacyPolicy` "Privacy Policy" | GREEN | 🟡 초안(변호사 확인 필요) | `HelpPage("policy")` |
+| 실험 | `RoundVideoSettings`, `AudioRecorderSettings`, `HeaderSettings` (베타만) | — | 🔴(베타 전용이라 낮음) | |
+| 우리만 | 고스트 모드, 공개 공간, 정원사, 고급: 모든 설정 | — | ✅ 추가 | `SettingsHome` |
+
+---
+
+## 3. 계정 화면 `UserInfoActivity` (+ `ChangeNameActivity`, `ChangeBioActivity`, `ChangeUsernameActivity`)
+
+| 항목 (키 = English) | 메모 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 머리 `EditProfileName` "Your name" + 입력 `EditProfileFirstName` "First name", `EditProfileLastName` "Last name" | `ChangeNameActivity`: `EditName`, `FirstName` "First name (required)", `LastName` "Last name (optional)" | 🔴 이름 바꾸는 화면 없음(`People.kt` `editName` 변수만 있고 안 씀) | |
+| 소개 `EditProfileBioHint2` "Bio", 설명 `EditProfileBioInfo2` "A few words about you." + 공개 범위 링크 `EditProfileBioInfoEveryone/Contacts/Nobody…` | 길이 한도 `aboutLengthLimitDefault`=70 (프리미엄 140) | 🔴 | |
+| 머리 `EditAccountInfoHeader` "Your Info" | | | |
+| 전화 (GREEN) `TapToChangePhone` | | ⛔ 전화번호 없음 | |
+| 아이디 (ORANGE) `Username` / `AddUsername` "Add Username" | `ChangeUsernameActivity`: `SetUsernameHeader`, `UsernameHelp`, `UsernameHelpLink` "This link opens a chat with you", 검사 문구 `UsernameInvalid*`, `UsernameAvailable`, `UsernameChecking`, `UsernameInUse`, 여러 아이디 순서 `UsernamesProfileHeader`, 켬/끔 `UsernameActivateLink`/`UsernameDeactivateLink` | 🟡 하나만, 실시간 검사 문구 없음 | `AccountPage` |
+| 생일 (BLUE) `ContactBirthday` / `AddBirthday`, `EditProfileBirthdayTitle` "Date of Birth" | | 🔴 | |
+| 개인 채널 `EditProfileChannelTitle` "Personal channel" | | 🔴 | |
+| 영업시간·위치 `EditProfileHours`, `EditProfileLocation` | 비즈니스 | 💰 | |
+| 자동 응답 봇 `EditProfileChatAutomation` | | 🔴(봇 게이트웨이로 가능) | |
+| `AddAccount` "Add Account", `SettingsAccounts` 목록 | | 🔴 | |
+| `LogOut` "Log out" (빨강) | `LogoutActivity`: `AlternativeOptions`, `AddAnotherAccount`, `SetPasscode`, `ClearCache`, `ChangePhoneNumber`, `AreYouSureLogout` | 🔴 로그아웃 없음, `계정 삭제`만 | `AccountPage` |
+| (우리만) 복구 문구 만들기·끄기, 계정 ID, 계정 삭제 | | ✅ | `AccountPage` |
+
+---
+
+## 4. 대화 설정 `ThemeActivity(THEME_TYPE_BASIC)`
+
+행 순서(updateRows): 글자 크기 → 배경 → 내 색 → 테마 → 말풍선 모서리 → 대화 목록 모양 → 앱 아이콘 → 밀기 동작 → 밤 모드 → 브라우저 → 애니메이션 → 스티커 → 미디어와 소리 → 기타.
+
+| 항목 (키 = English) | 치수·값 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| `TextSizeHeader` "Message text size" + 미리보기 + 슬라이더(값 숫자 16sp, 오른쪽 39dp) | 12~30, 기본 16 | 🟡 5단계(0.85~1.4배) 알약 버튼, 미리보기 ✅ | `LookSettings.kt` `LookPage` |
+| `ChangeChatBackground` "Change Chat Background" (파란 글자, 48dp) → `WallpapersListActivity` | | 🟡 무늬 켬/끔만 | `LookPage` "배경 무늬" |
+| `ChangeUserNameColor` "Change Your Color" → `PeerColorActivity` | | 🔴 | |
+| `ColorTheme` "Color theme" / `SelectTheme` 가로 목록(미리보기 카드, 높이 148dp) + 강조색 원(62dp) | 테마: Classic/Day/Dark/Night(+tinted), 강조색 | 🟡 시스템/어둡게/밝게 3개, 강조색 🔴 | `LookPage` "테마" |
+| `BuildMyOwnTheme`, `EditCurrentTheme`, `CreateNewTheme`, 메뉴 `ShareTheme`, `EditThemeColors`, `CreateNewThemeMenu`, `ThemeResetToDefaults` | | 🔴 | |
+| `BubbleRadius` "Message corners" 슬라이더 | 0~17, 기본 17 | 🔴 (17dp 고정 `Dims.bubbleRadius`) | |
+| `ChatList` "Chat list view": `ChatListDefault` "Two lines" / `ChatListExpanded` "Three lines" | 행 70dp / 76dp | 🔴 | |
+| `AppIcon` "App Icon" 선택 | | 🔴 | |
+| `ChatListSwipeGesture` "Chat list swipe gesture": `SwipeSettingsPin` Pin / `SwipeSettingsRead` Read / `SwipeSettingsArchive` Archive / `SwipeSettingsMute` Mute / `SwipeSettingsDelete` Delete / `SwipeSettingsFolders` "Change Folder" + `ChatListSwipeGestureInfo` | | 🔴 | |
+| `AutoNightTheme` "Auto-Night Mode" → 밤 모드 화면(5장) | | 🟡 "기기 설정" 테마만 | `LookPage` |
+| `InappBrowser` "In-App Browser" | | 🔴 | |
+| `LiteMode` "Animations" / `LiteModeInfo` (60dp) → 절전 화면 | | 🟡 | `PowerPage` |
+| `StickersName` "Stickers" / `StickersNameInfo2` "Manage stickers, emoji and reactions" → `StickersActivity` | | 🔴 (정원사 안내만) | `ChatScreen.kt` `StickerPanel` "+" 탭 |
+| 머리 `MediaAndSoundSettings`: `NextMediaTap` "Show next media on Tap", `RaiseToListen`, `RaiseToSpeak`, `PauseMusicOnRecord`, `PauseMusicOnMedia`, `MicrophoneForVoiceMessages` (Headset/Built-In) | | 🔴 | |
+| 머리 `OtherSettings`: `DirectShare` "Direct Share", `ShowSensitiveContent` "Show 18+ Content", `SendByEnter` "Send by Enter", `DistanceUnits` "Distance Units" | | 🟡 Enter로 보내기(PC만) ✅, 나머지 🔴 | `ChatHandlingCard` |
+| (우리만) 촘촘하게 보기, 이모지 크게 보기, 밀어서 답장 | 기준 앱: 이모지 크게 = `StickersActivity` `LargeEmoji`, 밀어서 답장은 항상 켜짐 | ✅ | `LookPage`, `ChatHandlingCard` |
+
+### 4.1 밤 모드 `ThemeActivity(THEME_TYPE_NIGHT)`
+| 항목 | 우리 상태 |
+|---|---|
+| `AutoNightDisabled` Disabled / `AutoNightScheduled` Scheduled / `AutoNightAdaptive` Adaptive / `AutoNightSystemDefault` System Default | 🟡 System만(`theme=system`) |
+| 예약: `AutoNightSchedule`, `AutoNightLocation` "Use Local Sunset & Sunrise", `AutoNightFrom`, `AutoNightTo`, `AutoNightUpdateLocation` | 🔴 |
+| 밝기: `AutoNightBrightness` "Brightness threshold", `AutoNightBrightnessInfo` | 🔴 |
+| `AutoNightPreferred` "Preferred night theme" | 🔴 |
+
+### 4.2 배경 `WallpapersListActivity` / 대화별 테마 `ChatThemeBottomSheet`
+| 항목 | 우리 상태 |
+|---|---|
+| `SelectFromGallery` "Select from gallery", `SetColor` "Set a color", 무늬 목록, `SearchByColor`, `ResetChatBackgrounds` | 🔴 (우리 무늬는 `Media.kt` `treeWallpaper` 직접 그림) |
+| 대화 안 테마 시트: `SelectTheme`, 낮/밤 전환, `ChooseBackgroundFromGallery`, `ChooseANewWallpaper`, `SetColorAsBackground`, `RestToDefaultBackground`, `ChatApplyTheme`/`ChatResetTheme`, "상대에게도 적용" `ChatThemeApplyHint` | 🔴 |
+
+### 4.3 내 색 `PeerColorActivity` (이름 색·프로필 색)
+| 항목 | 값 | 우리 상태 |
+|---|---|---|
+| 탭 `UserColorTabName` Name / `UserColorTabProfile` Profile | | 🔴 |
+| 이름 색 7개 기본(`avatar_nameInMessage*`: Red CC5049, Orange D67722, Violet 955CDB, Green 40A920, Cyan 309EBA, Blue 368AD1, Pink C7508B) + 2·3색 줄무늬(프리미엄) | | 🔴 (그룹 이름 색은 아바타 바탕색 `TreeColors.Avatars`로 칠함 → 기준 앱 이름 색과 다름) |
+| `UserReplyIcon` "Add Icons to Replies" (커스텀 이모지 무늬) / `UserProfileIcon` "Add Icons to Profile" | 프리미엄 | 🔴 |
+| `UserColorApply` "Apply Style", `UserProfileColorReset` "Reset Profile Color", 선물 모양 `UserProfileCollectibleHeader` | 💰 일부 | 🔴 |
+
+---
+
+## 5. 개인정보와 보안 `PrivacySettingsActivity`
+
+| 구역 / 순서 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
+|---|---|---|---|---|
+| 보안 `SecurityTitle` | `TwoStepVerification` "Two-Step Verification" | msg2_permissions | ⛔ 전화 로그인 없음(복구 문구로 대신 ✅) | `AccountPage` |
+| | `AutoDeleteMessages` "Auto-Delete Messages" → 9장 | msg2_autodelete | 🔴 (대화별 사라지는 메시지만 ✅) | `ChatInfoScreen` 대화방 설정 |
+| | `Passcode` "Passcode Lock" → 6장 | | ✅ 앱 잠금 | `SecurityBlock`, android `DeviceScreens.kt` `AppLockSettings` |
+| | `Passkey` "Passkeys" → `PasskeysActivity` (`PasskeyAdd`, `PasskeyTopInfo`, `PasskeyDeleteTitle`) | | 🔴 | |
+| | 로그인 이메일 `EmailLogin…` | | ⛔ | |
+| | `BlockedUsers` "Blocked Users" → `PrivacyUsersActivity` | msg2_block2 | 🟡 연락처 탭 아래 "차단한 사람" 목록, 설정 안 행 없음 | `People.kt` `ContactsScreen` |
+| | `SessionsTitle` "Active Sessions" (+ `SessionsSettingsInfo`) | msg2_devices | ✅ 기기 화면 | `DevicesPage` |
+| 개인정보 `PrivacyTitle` | `PrivacyPhone` "Phone Number" | | ⛔ | |
+| | `PrivacyLastSeen` "Last Seen & Online" | | 🟡 켬/끔(대칭) | `FeatureRow` `user.last_seen` |
+| | `PrivacyProfilePhoto` "Profile Photo" | | ✅ 대화상대/연락처/아무도 | `user.profile_photo_visibility` |
+| | `PrivacyForwards` "Forwarded Messages" | | 🔴 | |
+| | `Calls` "Calls" | | 🔴 통화 없음 | |
+| | `PrivacyVoiceMessages` "Voice Messages" | | 🔴 | |
+| | `PrivacyMessages` "Messages" | | 🟡 메시지 요청함·모르는 사람 막기 | `user.message_requests`, `user.stranger_block` |
+| | `PrivacyBirthday` "Date of Birth" | | 🔴 | |
+| | `PrivacyGifts` "Gifts" | | 💰 | |
+| | `PrivacyBio` "Bio" | | 🔴 | |
+| | `PrivacyMusic` "Saved Music" | | 🔴 | |
+| | `PrivacyInvites` "Invites" (그룹·채널 초대) | | ✅ 연락처만/아무도 | `user.group_add` |
+| 새 대화 | `NewChatsFromNonContacts` "New chats from unknown users" / `ArchiveAndMute` "Archive and Mute" | | 🟡 요청함으로 대신 | `user.message_requests` |
+| 고급 | `DeleteMyAccount` "Delete my account" / `DeleteAccountIfAwayFor3` "If away for" (1·3·6·12개월) | | 🟡 바로 삭제 ✅, 기간 자동 삭제 🔴 | `AccountPage` |
+| 봇·웹 | `PrivacyBots` "Bots and websites": `TelegramPassport`, `PrivacyPaymentsClear`, `PrivacyBiometryBotsButton`, `WebSessionsTitle` "Logged in with Telegram" | | ⛔/💰 | |
+| 연락처 | `SyncContactsDelete`, `SyncContacts` "Sync Contacts", `SuggestContacts` "Suggest Frequent Contacts" | | ⛔ 전화번호부 안 올림 | |
+| 비밀 대화 | `SecretChat` "Secret chats": `MapPreviewProvider` "Map Preview Provider", `SecretWebPage` "Link Previews" | | 🟡 링크 미리보기 ✅, 지도 제공자 🔴(지도 중계 `server.map_relay` 있음) | `user.link_preview` |
+| (우리만) | 읽음 표시, 입력 중 표시, 아이디로 찾기, 낯선 상대 표시, 모르는 그룹 안내, 아이디 링크·QR, 고스트 모드, 화면 캡처·키보드·PC 화면 보호, 키 새로 고침 | | ✅ | `Settings.kt` `META`, `PAGES["privacy"]`, `SecurityBlock` |
+
+---
+
+## 6. 공개 범위 한 화면 `PrivacyControlActivity` (모든 종류)
+
+공통 행: `sectionRow` 제목 → `LastSeenEverybody` "Everybody" / `LastSeenContacts` "My Contacts" / `LastSeenNobody` "Nobody"
+→ 설명 → 예외 `AlwaysShareWith` "Always Share With" / `NeverShareWith` "Never Share With" (또는 `AlwaysAllow`/`NeverAllow`) → `CustomShareSettingsHelp`.
+위에 미리보기 말풍선(예: 전달 미리보기)이 있는 종류도 있다.
+
+| 종류 (`PRIVACY_RULES_TYPE_*`) | 제목 키 = English | 추가 행 | 우리 상태 |
+|---|---|---|---|
+| LASTSEEN (0) | `LastSeenTitle` "Who can see your Last Seen time?" | `HideReadTime` "Hide Read Time" + `HideReadTimeInfo`; `PrivacyLastSeenPremium` "Subscribe to … Premium"; `CustomHelp` | 🟡 켬/끔만, 예외 🔴. 읽은 시간 숨기기 ≈ 고스트 `user.ghost_no_read` ✅ |
+| INVITE (1) | `WhoCanAddMe` "Who can add me to group chats?" | `WhoCanAddMeInfo`, `CustomShareInfo` | 🟡 연락처만/아무도, 예외 🔴 |
+| CALLS (2) | `WhoCanCallMe` "Who can call me?" | P2P 하위 화면(3) | 🔴 |
+| P2P (3) | `P2PEnabledWith` "Use peer-to-peer with" (`P2PEverybody`/`P2PContacts`/`P2PNobody`) | `PrivacyCallsP2PHelp`, `CustomP2PInfo` | 🔴 |
+| PHOTO (4) | `PrivacyProfilePhotoTitle` "Who can see my profile photo?" | `SetPhotoForRest` "Set Public Photo" / `UpdatePhotoForRest` / `RemovePublicPhoto` + `PhotoForRestDescription` | 🟡 범위 3단계 ✅, 예외·공개용 다른 사진 🔴 |
+| FORWARDS (5) | `PrivacyForwardsTitle` "Who can add a link to my account when forwarding my messages?" | 미리보기 말풍선, `PrivacyForwardsInfo` | 🔴 |
+| PHONE (6) / ADDED_BY_PHONE (7) | `PrivacyPhoneTitle`, `PrivacyPhoneTitle2` "Who can find me by my number?" | | ⛔ |
+| VOICE_MESSAGES (8) | `PrivacyVoiceMessagesTitle` "Who can send me voice messages?" | 프리미엄 | 🔴 |
+| BIO (9) | `PrivacyBioTitle` "Who can see my bio?" | | 🔴 |
+| MESSAGES (10) | `PrivacyMessagesTitle` "Who can send me messages?" | `PrivacyMessagesContactsAndPremium` "My Contacts and Premium users", `PrivateMessagesChargePrice` "Charge for Messages", 가격 슬라이더 `PrivateMessagesPriceHeader` | 🟡 요청함/막기, 유료 💰 |
+| BIRTHDAY (11) | `PrivacyBirthdayTitle` "Who can see my birthday?" | `PrivacyBirthdaySet` "Add my birthday >" | 🔴 |
+| GIFTS (12) | `PrivacyGiftsTitle` "Automatically display gifts from" | `PrivacyGiftsShowIcon`, 종류 `PrivacyGiftsTypeUnlimited/Limited/Unique/FromChannels/Premium` | 💰 |
+| MUSIC (14) | `PrivacyMusicTitle` "Who can see my saved music in profile?" | | 🔴 |
+| 예외 사람 고르기 `GroupCreateActivity` (모드: `AlwaysShareWithTitle`/`NeverShareWithTitle`) + `PrivacyUsersActivity` (목록·삭제) | | | 🔴 |
+
+---
+
+## 7. 암호 잠금 `PasscodeActivity`
+
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 만들기: `CreatePasscode`, `CreatePasscodeInfoPIN` "Please enter any 4 digits…", `ConfirmCreatePasscode`, PIN/비밀번호 전환 `PasscodeSwitchToPassword`/`PasscodeSwitchToPIN`, `PasscodeReinstallNotice` | 🟡 PIN·생체·잠금 문장 ✅, 화면 모양 다름(입력란 + 버튼) | android `DeviceScreens.kt` `AppLockSettings`, `UnlockOptions` |
+| `ChangePasscode` "Change Passcode" | 🟡 끄고 다시 켜기 | |
+| `UnlockFingerprint` "Unlock with Fingerprint" | ✅ | `bio_enable` |
+| `AutoLock` "Auto-lock" (끔/1분/5분/1시간/5시간) + `AutoLockInfo` | 🔴 (나가면 바로 잠김 고정) | `AppModel.lockIfEnabled` |
+| `ScreenCaptureHeader` "App Content in Task Switcher" / `ScreenCaptureShowContent` "Show Content" + `ScreenCaptureInfo` | ✅ | `user.app_switcher_blur` |
+| `DisablePasscode` "Turn Passcode Off" (빨강) | ✅ | `pin_disable` |
+| `PasscodeScreenHint` "Tap a lock icon on the chats page…" (대화 목록 머리에 자물쇠 아이콘) | 🔴 | |
+| `ForgotPasscode` "Forgot passcode?" | 🔴 | |
+
+## 8. 2단계 인증 `TwoStepVerificationActivity` / 패스키 `PasskeysActivity`
+| 항목 | 우리 상태 |
+|---|---|
+| `YourPassword`, `EnterPassword`, `ForgotPassword`, `YourEmailInfo`, `CancelReset` | ⛔ 대신 복구 문구(`AccountPage`) ✅ |
+| `PasskeyAdd` "Add Passkey", `PasskeyInfo`, 삭제 | 🔴 (`docs/PARITY.md` W9) |
+
+## 9. 메시지 자동 삭제 기본값 `AutoDeleteMessagesActivity`
+| 항목 | 우리 상태 |
+|---|---|
+| `MessageLifetime` 머리, `ShortMessageLifetimeForever` "Off", `AutoDeleteAfter1Day` "After 1 day", `AutoDeleteAfter1Week`, `AutoDeleteAfter1Month`, `SetCustomTime` "Set Custom Time" | 🔴 (엔진 `chat.disappearing`은 대화별) |
+| 대화 안 팝업 `AutoDeletePopupWrapper`: `AutoDelete1Day` "1 day", `AutoDelete7Days` "1 week", `AutoDelete1Month` "1 month", `AutoDeleteDisable` "Disable", `AutoDeletePopupDescription` | 🟡 대화방 설정 스위치(기간 고르기 없음) | `People.kt` `ChatInfoScreen` "대화방 설정" |
+
+---
+
+## 10. 기기(세션) `SessionsActivity` + `SessionBottomSheet`
+
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 위 그림 + `AuthAnotherClient` "Scan QR Code" (msg_qrcode) | ✅ "기기 연결 (QR 찍기)" | `DevicesPage` |
+| `CurrentSession` "Current session" (기기 이름·앱·위치·시각) | 🟡 "이 기기" + ID 앞 10자 | `DevicesPage` |
+| `TerminateAllSessions` "Terminate All Other Sessions" (빨강) + `ClearOtherSessionsHelp` | 🔴 | |
+| `OtherSessions` "Active sessions" 목록(기기 아이콘·이름·앱 버전·IP 위치·마지막 활동) | 🟡 목록·연결 해제 ✅, 이름·마지막 활동 🔴 | `DevicesPage` |
+| `LoginAttempts` "Incomplete login attempts" + `LoginAttemptsInfo` | 🔴 | |
+| `TerminateOldSessionHeader` "Automatically terminate old sessions" / `IfInactiveFor` | 🔴 | |
+| 세션 상세 시트: `Application`, `Location`, `IpAddress`, `AcceptSecretChats`, `AcceptCalls`, `TerminateSession` | 🔴 | |
+| 웹 로그인 `OtherWebSessions`, `TerminateAllWebSessions` | ⛔ | |
+| (우리만) 6자리 확인 숫자 안내 | ✅ | `DevicesPage` Caption |
+
+---
+
+## 11. 알림과 소리 `NotificationsSettingsActivity`
+
+| 구역 | 항목 (키 = English) | 우리 상태 |
+|---|---|---|
+| 계정 | `AllAccounts` "All Accounts" / `ShowNotificationsForInfo` | 🔴 |
+| `NotificationsForChats` | `NotificationsPrivateChats` "Private Chats" (msg_openprofile) → 12장 | 🔴 |
+| | `NotificationsGroups` "Groups" (msg_groups) | 🔴 |
+| | `NotificationsChannels` "Channels" (msg_channel) | 🔴 |
+| | `NotificationStories` "Stories" (msg_menu_stories) | 🔴 |
+| | `NotificationReactions` "Reactions" (`NotificationReactionsMessages`/`…Stories`) | 🔴 |
+| 통화 `VoipNotificationSettings` | `Vibrate`, `VoipSettingsRingtone` "Ringtone" | 🔴 |
+| 배지 `BadgeNumber` "Badge Counter" | `BadgeNumberShow` "Enabled", `BadgeNumberMutedChats` "Include Muted Chats", `BadgeNumberUnread` "Count Unread Messages" | 🟡 탭 배지는 알림 끈 대화 빼고 셈(설정 없음) — `AppRoot.kt` `FloatingTabBar` |
+| 앱 안 `InAppNotifications` | `InAppSounds`, `InAppVibrate`, `InAppPreview`, `InChatSound` "In-Chat Sounds", `InAppPopup` (구판 Android) | 🔴 |
+| 이벤트 `Events` | `ContactJoined` "Contact joined …", `PinnedMessages` "Pinned Messages" | 🔴 |
+| 기타 `NotificationsOther` | `NotificationsService` "Keep-Alive Service", `NotificationsServiceConnection` "Background Connection", `RepeatNotifications` | 🟡 UnifiedPush로 대신(`Push.kt`) |
+| 초기화 `Reset` | `ResetAllNotifications` "Reset All Notifications" / `UndoAllCustom` | 🔴 |
+| (우리) | 알림에 내용 보이기 `user.notification_content` | ✅ (≈ 12장 `MessagePreview`) |
+
+## 12. 종류별 알림 `NotificationsCustomSettingsActivity`
+| 항목 | 우리 상태 |
+|---|---|
+| 켬 스위치, `MessagePreview` "Message Preview", `NotificationShowSenderNames` "Show Senders Name" | 🟡 미리보기만 전체 설정으로 |
+| `Sound`, `Vibrate`, `NotificationsImportance` "Importance"(High/Urgent/Low/Medium), `PopupNotification` | 🔴 |
+| 스토리: `NotifyMeAboutNewStories`, `NotifyMeAboutImportantStories` | 🔴 |
+| 반응: `NotifyAboutReactionsFromEveryone`/`…Contacts` | 🔴 |
+| 예외 `NotificationsAddAnException` "Add an Exception", `NotificationsDeleteAllException`, 빈 화면 `NoExceptions` | 🔴 |
+
+## 13. 대화 하나의 알림 `ProfileNotificationsActivity` + 대화 안 알림 팝업 `ChatNotificationsPopupWrapper`
+| 항목 | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 팝업: `SoundOff` "Disable sound"/`SoundOn`, `MuteFor1h` "Mute for 1 hour", `MuteForPopup` "Mute for..."(날짜 고르기), `NotificationsCustomize` "Customize", `MuteNotifications` "Mute forever", `UnmuteNotifications` "Unmute" | 🟡 1시간/8시간/1주/계속 대화상자, 소리만 끄기·직접 기간 🔴 | `ChatExtras.kt` `MuteDialog`, `muteLabel` |
+| 화면: `Notifications`, `MessagePreview`, `Sound`, `Vibrate`, `NotificationsImportance`, `SmartNotifications`, `ProfilePopupNotification`, `NotificationsLed`, `VoipSettingsRingtone`, `StoriesSoundEnabled`, `ResetCustomNotifications` | 🔴 | |
+| 소리 고르기 `NotificationsSoundActivity` (기본·시스템·올린 소리, 5초 이하 `ringtoneDurationMax`=5) | 🔴 | |
+
+---
+
+## 14. 데이터와 저장공간 `DataSettingsActivity`
+
+| 구역 | 항목 (키 = English) | 타일 | 우리 상태 | 우리 위치 |
+|---|---|---|---|---|
+| 사용량 `DataUsage` "Disk and network usage" | `StorageUsage` "Storage Usage" → 15장 | 4F85F6→3568E8 | 🔴 ("지금 정리하기"만) | `SettingsPage("data")` |
+| | `NetworkUsage` "Data Usage" → 16장 | 55CA47→27B434 | 🔴 | |
+| | `StoragePath` "Storage Path" (SD카드 있을 때) | F09F1B→E18A11 | 🔴 | |
+| `AutomaticMediaDownload` | `WhenUsingMobileData`, `WhenConnectedOnWiFi`, `WhenRoaming` → 17장, `ResetAutomaticMediaDownload` | | 🟡 하나의 선택(와이파이/와이파이+모바일/안 함) | `user.auto_download` |
+| `SaveToGallerySettings` "Save to Gallery" | `SaveToGalleryPrivate`, `SaveToGalleryGroups`, `SaveToGalleryChannels` → 18장 | | 🔴 | |
+| `Streaming` | `EnableStreaming` "Stream Videos and Audio Files" | | 🔴 | |
+| `Calls` | `VoipUseLessData` "Use less data for calls" | | 🔴 | |
+| `Proxy` | `ProxySettings` "Proxy Settings" → 19장 | | 🔴 | |
+| | `PrivacyDeleteCloudDrafts` "Delete All Cloud Drafts" | | ⛔ 초안은 기기에만 | |
+| (우리) | 저장 공간 자동 정리, 지금 정리하기 | | ✅ | `user.storage_clean` |
+
+## 15. 저장공간 사용량 `CacheControlActivity` (+ `KeepMediaPopupView`, `CacheChatsExceptionsFragment`)
+| 항목 | 우리 상태 |
+|---|---|
+| 원형 그래프 + `StorageUsageTelegram` "… uses %s of your device storage." | 🔴 |
+| 종류별 체크: `LocalPhotoCache`, `LocalVideoCache`, `LocalDocumentCache`, `LocalMusicCache`, `LocalAudioCache` "Voice messages", `LocalStoriesCache`, `LocalStickersCache` "Stickers & Emoji", `LocalProfilePhotosCache`, `LocalMiscellaneousCache`, `LocalLogsCache`, `LocalOther` → `ClearCache` "Clear Cache" | 🔴 |
+| `AutoDeleteCachedMedia` "Auto-remove cached media": `PrivateChats`/`GroupChats`/`CacheChannels`/`CacheStories` 각각 기간(`KeepMediaForever`…) + 예외 `AddAnException` | 🟡 전체 자동 정리 하나 | 
+| `MaxCacheSize` "Maximum cache size" 슬라이더 + `MaxCacheSizeInfo` | 🔴 |
+| `ClearLocalDatabase` "Clear Local Database" | 🔴 |
+
+## 16. 데이터 사용량 `DataUsage2Activity`
+| 항목 | 우리 상태 |
+|---|---|
+| 탭 `NetworkUsageAllTab` All / `NetworkUsageMobileTab` Mobile / `NetworkUsageWiFiTab` Wi-Fi / `NetworkUsageRoamingTab` Roaming, 원형 그래프, 종류별(사진·영상·파일·음악·음성·메시지·통화) `BytesSent`/`BytesReceived`, `ResetStatistics` | 🔴 |
+
+## 17. 자동 다운로드 한 종류 `DataAutoDownloadActivity`
+| 항목 | 우리 상태 |
+|---|---|
+| `AutoDownloadMedia` 켬, 프리셋 `AutoDownloadDataUsage` (낮음/보통/높음), `AutoDownloadTypes` | 🔴 |
+| `AutoDownloadPhotosTitle`/`…VideosTitle`/`…FilesTitle` → 각각 `AutodownloadContacts`, `AutodownloadPrivateChats`, `AutodownloadGroupChats`, `AutodownloadChannels` + 최대 크기 `AutoDownloadMaxVideoSize`/`AutoDownloadMaxFileSize` + `AutoDownloadPreloadVideo`, `AutoDownloadPreloadMusic` | 🟡 "연락처가 보낸 파일만"으로 고정 |
+| `AutoDownloadAudioInfo` "Voice messages are tiny, so they're always downloaded automatically." | ✅ 같은 동작 여부 확인 필요 |
+
+## 18. 갤러리 저장 `SaveToGallerySettingsActivity`
+| `SaveToGalleryPhotos` Photos, `SaveToGalleryVideos` Videos + 최대 크기, 예외 `AddException`/`EditException`/`DeleteException` | 🔴 |
+|---|---|
+
+## 19. 프록시 `ProxyListActivity` / `ProxySettingsActivity`
+| `UseProxySettings` "Use Proxy", `UseProxyRotation` "Auto-switch proxies", `ProxyConnections` 목록(상태 `Connected`/`Checking`/`Available`/`Unavailable`, `Ping`), `AddProxy`, `DeleteAllProxies` | 🔴 (검열 우회용. 우리 서버 하나라 낮음 — 단 국가 차단 대비 필요성은 정원 결정) |
+|---|---|
+
+---
+
+## 20. 대화 폴더 `FiltersSetupActivity` / `FilterCreateActivity` / `FilterChatlistActivity`
+
+| 항목 (키 = English) | 메모 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 위 그림 + `CreateNewFilterInfo` | Lottie `filters` | 🔴 | |
+| 머리 `Filters` "Folders": 폴더 행(이름 + 포함 요약 `FilterAllChats`/`FilterContacts`/…, 끌어서 순서 `FilterReorder`, 공유 아이콘 `FilterShare`, 더보기 `FilterEditItem` Edit / `FilterDeleteItem` Delete) | 첫 행 "All Chats"는 프리미엄이면 이동 가능 | 🟡 이름·대화 수·삭제 ✅, 순서·편집·요약 🔴 | `Organize.kt` `FoldersCard` |
+| `CreateNewFilter` "Create New Folder" | | ✅ | `FoldersCard` "새 폴더" |
+| 추천 `FilterRecommended` (안 읽음·개인·…) | | 🟡 기본 폴더 켬/끔 | `user.default_folders` |
+| `FolderShowTags` "Show Folder Tags" + `FolderShowTagsInfo(Premium)` | 대화 행에 폴더 색 태그 | 🔴 | |
+| 폴더 만들기: 이름 입력(이모지 이름, `FilterNameAnimationsDisable`) | | ✅ 이름 | `FoldersCard` 대화상자 |
+| `FilterInclude`: `FilterAddChats` "Add Chats" + 종류 `FilterContacts` Contacts / `FilterNonContacts` Non Contacts / `FilterGroups` Groups / `FilterChannels` Channels / `FilterBots` Bots | | 🟡 대화 고르기만, 종류 규칙 🔴 | |
+| `FilterExclude`: `FilterRemoveChats` + `FilterMuted` Muted / `FilterRead` Read / `FilterArchived` Archived | | 🔴 | |
+| `FolderTagColor` "Folder color in chat list" (색 7개 + `FolderTagNoColor`) | 프리미엄 | 🔴 | |
+| `FilterShareFolder` → `FilterShareFolderButton` "Create an Invite Link", 링크 목록(`CopyLink`, `GetQRCode`, `DeleteLink`), 공유할 대화 고르기 `FilterChatlistActivity` (`FilterInviteHint`, `EditName`, `RevokeLink`) | 한도 `chatlistInvitesLimitDefault`=3 | 🔴 | |
+| `FilterDelete` "Delete Folder" (빨강) | | ✅ | |
+| 한도: 폴더 `dialogFiltersLimitDefault`=10(프리미엄 20), 폴더 안 대화 100(200), 폴더 안 고정 5(10) | `LimitReachedFolders`, `LimitReachedChatInFolders` | 🔴 한도 안내 | |
+| 대화 → 폴더 넣기 | | ✅ | `FolderPickDialog` |
+
+---
+
+## 21. 절전 `LiteModeSettingsActivity`
+
+| 항목 (키 = English) | 아이콘 | 우리 상태 |
+|---|---|---|
+| `LiteBatteryTitle` "Low power mode" 슬라이더: `LiteBatteryAlwaysDisabled` / `LiteBatteryWhenBelow` "When below %s" / `LiteBatteryAlwaysEnabled` + `LiteBatteryInfo*` | | 🔴 |
+| `LiteOptionsTitle` "Power saving options": `LiteOptionsStickers` "Animated Stickers" (하위: `LiteOptionsAutoplayKeyboard`, `LiteOptionsAutoplayChat`) | msg2_sticker | 🔴 (움직이는 스티커 없음) |
+| `LiteOptionsEmoji` "Animated Emoji" (하위: 키보드·반응 메뉴·대화) | msg2_smile_status | 🔴 |
+| `LiteOptionsChat` "Animations in Chats" | msg2_ask_question | 🟡 "애니메이션 줄이기" 하나로 | 
+| `LiteOptionsCalls` "Animations in Calls" | | 🔴 |
+| `LiteOptionsAutoplayVideo` "Autoplay Videos", `LiteOptionsAutoplayGifs` "Autoplay GIFs" | | 🔴 |
+| `LiteOptionsParticles` "Particles", `LiteSmoothTransitions` "Enable Smooth Transitions" | | 🔴 |
+| (우리) "애니메이션 줄이기"(입력 중 점·부드러운 스크롤) | | ✅ `LookSettings.kt` `PowerPage` |
+
+## 22. 언어 `LanguageSelectActivity`
+| 항목 | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 언어 목록(이름 + 자국어 이름, 검색, `LanguageCustom` "Custom") | 🟡 한국어·영어 2개 | `LanguagePage` |
+| `TranslateMessages` 머리: `ShowTranslateButton` "Show Translate Button", `ShowTranslateChatButton` "Translate Entire Chat", 번역 안 할 언어 `RestrictedLanguagesSelectActivity` | 🔴 (기기 안 번역만 가능 — PARITY.md W6) | |
+
+---
+
+## 23. 스티커와 이모지 `StickersActivity` (+ `ArchivedStickersActivity`, `FeaturedStickersActivity`, `ReactionsDoubleTapManageActivity`)
+
+| 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| `FeaturedStickers` "Trending Stickers" (수) | msg2_trending | 🔴 | |
+| `ArchivedStickers` "Archived Stickers" (수) | msg2_archived_stickers | 🔴 | |
+| `Emoji` "Emoji" (이모지 팩 수) → 이모지 팩 화면(`SuggestAnimatedEmoji` "Suggest Animated Emoji", `ChooseStickerMyEmojiPacks`, `FeaturedEmojiPacks`, `ShowMoreEmojiPacks`, `ArchivedEmojiPacks`) | msg2_smile_status | 🔴 (엔진에 이모지 팩 `emoji_pack` 있음, 화면은 숨김) | `ChatScreen.kt` `StickerPanel` (`!it.emojiPack` 거름) |
+| `DoubleTapSetting` "Quick Reactions" → 빠른 반응 고르기 (`DoubleTapPreviewRational`) | msg2_reactions2 | 🔴 (두 번 누르면 답장) | `MessageBubble` `onDoubleClick = onReply` |
+| `StickersBotInfo` "Artists are welcome to add their own sticker sets using our @stickers bot." | | ✅ 정원사로 | `StickerPanel` "+" |
+| 머리 `StickersSettings` "Settings": `SuggestStickers` "Suggest stickers by emoji" (All/Installed/None) | | 🔴 | |
+| `LargeEmoji` "Large Emoji" | | ✅ | `LookPage` "이모지 크게 보기" |
+| `DynamicPackOrder` "Dynamic Pack Order" + `DynamicPackOrderInfo` | | 🔴 | |
+| `ChooseStickerMyStickerSets` "My sticker sets": 팩 행(미리보기·이름·개수, 끌어서 순서, 메뉴 `StickersHide` "Archive", `StickersReorder`, 공유, 링크 복사, 삭제) | | 🟡 패널 탭으로만 보임, 관리 화면 🔴 | `StickerPanel` |
+| 마스크 `ArchivedMasks`, `MasksInfo` | | 🔴 | |
+| 한도 `ArchivedStickersInfo` "You can add up to 200 sticker sets." | | 🔴 | |
+
+---
+
+## 24. 프리미엄 `PremiumPreviewFragment` (+ `PremiumFeatureBottomSheet`, `LimitReachedBottomSheet`, `DoubledLimitsBottomSheet`)
+
+전부 💰(정원 결정, 변호사 확인 필요). 다만 "무엇을 열어 주는지"는 우리 무료 기능 설계에 쓸모 있어 모두 적는다.
+
+| 기능 (키 = English / 설명 키) | 우리에서 같은 기능 | 상태 |
+|---|---|---|
+| `PremiumPreviewLimits` "Doubled limits" — 채널 500→1000, 폴더 10→20, 폴더 안 대화 100→200, 고정 5→10, 공개 링크 10→20, 저장 GIF 200→400, 즐겨찾기 스티커 5→200, 캡션 1024→4096자, 소개 70→140자, 폴더 초대 링크 3→20, 가입 폴더 2→20, 저장 메시지 고정 4→6, 반응 1→3개 | 한도 자체가 거의 없음 | 🟡 |
+| `PremiumPreviewStories` "Upgraded Stories" (우선 순서, 몰래 보기 `StealthModeTitle`, 조회 기록 영구, 만료 시간 고르기, 갤러리 저장, 링크·서식, 긴 캡션 2048) | 스토리 없음 | 🔴 |
+| `PremiumPreviewUploads` "4Gb Upload Size" | 2 GiB(`attachment.rs` MAX_FILE) | 🟡 |
+| `PremiumPreviewDownloadSpeed` | 해당 없음 | ⛔ |
+| `PremiumPreviewVoiceToText` "Voice-to-Text Conversion" | 기기 안에서만 | 🔴 |
+| `PremiumPreviewNoAds` | 광고 없음 | ✅ |
+| `PremiumPreviewReactions2` "Infinite Reactions" (모든 이모지, 메시지당 3개) | 아무 이모지 반응 ✅ (메시지당 개수 제한 확인 필요) | ✅ |
+| `PremiumPreviewStickers` "Premium Stickers" (전체 화면 효과) | | 🔴 |
+| `PremiumPreviewEmoji` "Animated Emoji" (커스텀 이모지를 글에 넣기) | 엔진 이모지 팩만 | 🟡 |
+| `PremiumPreviewAdvancedChatManagement` (기본 폴더, 자동 보관, 모르는 사람 숨기기) | 메시지 요청함 | 🟡 |
+| `PremiumPreviewProfileBadge` "Profile Badge" | | 🔴 |
+| `PremiumPreviewPaidMessages` | | 💰 |
+| `PremiumPreviewAnimatedProfiles` "Animated Profile Pictures" | | 🔴 |
+| `PremiumPreviewTags2` "Tags in Saved Messages" | | 🔴 |
+| `PremiumPreviewAppIcon` "Premium App Icon" | | 🔴 |
+| `PremiumPreviewEmojiStatus` "Emoji Status" (이름 옆 이모지) | | 🔴 |
+| `PremiumPreviewTranslations` "Real-Time Translation" | | 🔴 |
+| `PremiumPreviewWallpaper` "Wallpaper for Both Sides" | | 🔴 |
+| `PremiumPreviewProfileColor` "Name and Profile Colors" (색 + 답장·프로필 무늬 이모지) | | 🔴 |
+| `PremiumPreviewLastSeen` "Last Seen Times" (숨겨도 남의 것 보기) | 고스트 모드가 비대칭(내 것 숨기고 남의 것 봄) | ✅ |
+| `TelegramBusiness` (위치, 영업시간, 빠른 답장, 인사 메시지, 부재 메시지, 챗봇, 대화 링크, 소개) | 봇 게이트웨이 일부 | 💰 |
+| `PremiumPreviewEffects` "Message Effects" | | 🔴 |
+| `PremiumPreviewTodo` "Checklists" | | 🔴 |
+| `PremiumPreviewSharingDisable` "Disable Sharing" (1:1에서 캡처·저장·전달 막기) | `chat.screenshot_block`, `chat.forwarding` | ✅ |
+| `PremiumPreviewAIEditor` "AI Tools" / `PremiumPreviewRichEditor` "Rich Formatting" (머리글·표·목록) | | 🔴 |
+| 폴더 태그 `PremiumPreviewFolderTags` | | 🔴 |
+| 한도 시트 `LimitReached*` (폴더·폴더 안 대화·고정·공개 링크·가입 그룹) | | 🔴 |
+
+---
+
+## 25. 대화 목록 `DialogsActivity`
+
+### 25.1 머리·버튼
+| 항목 (키 = English) | 치수·메모 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 제목(앱 이름) / 보관함 안에서 `ArchivedChats` "Archived Chats" | | ✅ "Secretgram" 큰 제목 | `ChatList.kt` `ChatListScreen` `BigHeader` |
+| 암호 잠금 자물쇠 아이콘 | 잠금 켜면 보임 | 🔴 | |
+| 다운로드 아이콘 `DownloadsTabs` | 받는 중일 때 | 🔴 | |
+| 검색 | | ✅ | |
+| 스토리 줄(`DialogStoriesCell`), 내 스토리 `AddStory`, 메뉴 `ArchivedStories`, `SavedStories`, `StoryCameraHint` | | 🔴 | |
+| "+"/더보기 메뉴: `SwitchThemeToDay`/`SwitchThemeToNight`, `NewGroup` "New Group", `SavedMessages` "Saved Messages", `WalletAttachMoney`, 봇 메뉴, `Settings`, 프록시 `MenuProxyTitle` | | 🟡 연필 단추 메뉴에 새 그룹·QR 친구·새 채널·링크 참여·나에게 메모 | `ChatListScreen` FAB 메뉴 |
+| 새 메시지 둥근 단추(연필) `NewMessageTitle` → 연락처 고르기(새 그룹·새 채널·연락처) + 위에 카메라(스토리) 단추 | FAB 56dp | 🟡 연필 → 메뉴(연락처 고르기 화면 없음) | |
+| 상단 알림 카드: `PasskeyPopupTitle`, `GraceTitle`, `BirthdaySetupTitle` "Add your birthday!" | | 🔴 | |
+| (우리만) QR로 친구 추가 아이콘, 메시지 요청 카드, 정원사 행 | | ✅ | `RequestsBanner`, `GardenerRow` |
+
+### 25.2 폴더 탭 `FilterTabsView`
+| 항목 | 치수 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 탭(`FilterAllChats` "All Chats", 좁으면 `FilterAllChatsShort`) + 폴더 이름 + 안 읽음 수(둥근 11.5dp) + 밑줄 표시 | 높이 `FILTER_TABS_HEIGHT`=36dp | 🟡 알약 칩(채움 색), 안 읽음 수 🔴 | `FolderChips` |
+| 탭 길게: `FilterEdit` "Edit folder"/`FilterEditAll` "Edit folders", `LinkActionShare` Share, `MarkAllAsRead` "Mark all as read", `FilterMuteAll`/`FilterUnmuteAll`, `FilterReorder` Reorder, `FilterDeleteItem` Delete | | 🔴 | |
+| 탭 끌어서 순서 | | 🔴 | |
+| 옆으로 밀어 폴더 넘기기 | | 🔴 | |
+
+### 25.3 대화 행 `DialogCell`
+| 항목 | 치수 | 우리 상태 |
+|---|---|---|
+| 두 줄 70dp(사진 52dp, x=11 y=9) / 세 줄 76dp(사진 56dp, y=11), 사이 구분선 | 이름 16~17sp 굵게, 글 15~16sp, 시간 12sp, 안 읽음 수 12sp | ✅ 두 줄(70dp, 52dp, 11dp), 세 줄 🔴 — `ChatRow`, `Dims.dialogRow` |
+| 이름 옆 표시: 확인 배지, 프리미엄 별/이모지 상태, 음소거 아이콘, 비밀 대화 자물쇠, 봇·채널 아이콘 | | 🟡 음소거·"채널" 태그 |
+| 보낸 사람 이름 "나:"/이름: (`dialogs_messageNamePaint` 14sp) | | ✅ |
+| 글 미리보기 안 사진·영상 작은 그림(최대 3개, thumbSize) | | 🔴 |
+| 입력 중/녹음 중/사진 보내는 중 표시 | | 🟡 입력 중만 |
+| 임시 저장 "Draft:" 빨강 | | ✅ |
+| 시간 + 보냄/읽음 체크 | | ✅ |
+| 안 읽음 수(음소거면 회색), @멘션 표시, 반응 표시(하트), 고정 핀, 안 읽음 표시 점 | | 🟡 수·핀·점 ✅, 멘션·반응 표시 🔴 |
+| 폴더 태그(색 이름표) | | 🔴 |
+| 온라인 점(사진 오른쪽 아래) | | 🔴 목록에선 없음 |
+| 스토리 고리(사진 둘레) | | 🔴 |
+
+### 25.4 밀기 `SwipeGestureSettingsView` (기본: 왼쪽으로 밀면 보관, 폴더 안이면 폴더 바꾸기)
+| `SwipeSettingsPin`, `SwipeSettingsRead`, `SwipeSettingsArchive`, `SwipeSettingsMute`, `SwipeSettingsDelete`, `SwipeSettingsFolders` | 🔴 (`docs/PARITY.md` W5) |
+|---|---|
+
+### 25.5 길게 누르기 → 고르기 모드 액션바 + 미리보기 메뉴
+| 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 고르기 모드(여러 개): 액션바 `PinMessage`/`UnpinMessage` Pin, `Mute`/`Unmute`, `Archive`, `Delete`; 더보기 `DialogPin`, `FilterAddTo` "Add to folder", `FilterRemoveFrom` "Remove from folder", `MarkAsRead`/`MarkAsUnread`, `ClearHistory` "Clear history", `BlockUser` "Block user" | msg_pin, msg_mute, msg_archive, msg_delete, msg_addfolder… | 🔴 여러 개 고르기 없음 | |
+| 한 대화 길게(미리보기 + 메뉴): `MarkAsRead`/`MarkAsUnread`, `DialogPin`/`DialogUnpin`, `Mute`/`Unmute`, `Delete` | | 🟡 드롭다운: 고정, 알림 끄기, 폴더에 넣기, 위로 올리기, 보관, 읽음 표시 ✅ / 미리보기·삭제·기록 지우기 🔴 | `ChatRow` `DropdownMenu` |
+| 삭제 확인: `ClearHistory`, `ClearHistoryCache` "Delete from cache", 상대에게서도 지우기 체크 | | 🔴 | |
+| 보관하면 알림(`ArchiveHidden` 등)·되돌리기 막대 `UndoView` | | 🔴 | |
+
+### 25.6 보관함
+| 항목 | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 목록 맨 위 "Archived Chats" 행(보관 아이콘 사진, 안 읽은 수), 당겨 내리면 보이는 숨김 보관함, 길게: `PinInTheList`/`HideAboveTheList`, `ArchiveSettings`, `HowDoesItWork` | 🟡 행 ✅, 숨김·메뉴 🔴 | `ChatListScreen` |
+| 보관함 설정 `ArchiveSettingsActivity`: `ArchiveSettingUnmutedFolders` "Unmuted chats" → "Always keep archived", `ArchiveSettingUnmutedChats` "Chats from folders" → "Always keep archived", `NewChatsFromNonContacts` → `NewChatsFromNonContactsCheck` "Automatically archive" | 🟡 새 메시지 오면 보관 해제 `user.unarchive_on_message`(엔진) | 
+| 보관된 스토리 `ArchivedStories` | 🔴 |
+
+### 25.7 검색 `SearchViewPager` / `FiltersView`
+| 탭 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| `SearchAllChatsShort` "Chats" (대화·사람·최근 검색·전체 검색) | 🟡 메시지 검색 결과만(대화 이름·사람 섹션 없음) | `SearchResults` |
+| `ChannelsTab` "Channels" (추천 채널, `NoChannelsTitle`) | 🟡 공개 공간 화면 따로 | `Spaces.kt` `PublicScreen` |
+| `AppsTab` "Apps" (미니앱 봇) | 🔴 | |
+| `SearchPosts` "Posts" / `PublicPostsTabs` "Public Posts" (해시태그) | 🔴 | |
+| `SharedMediaTab2` Media / `SharedLinksTab2` Links / `SharedFilesTab2` Files / `SharedMusicTab2` Music / `SharedVoiceTab2` Voice | 🔴 | |
+| `DownloadsTabs` "Downloads" (받는 중·받은 것) | 🔴 | |
+| 날짜·대화 필터 칩(`ArchiveSearchFilter` 등), 고르기 모드(`Forward`, `Delete`, 메시지로 가기) | 🔴 | |
+| 최근 찾은 사람 줄(가로 사진), `ClearSearch` | 🔴 | |
+
+---
+
+## 26. 대화방 `ChatActivity`
+
+### 26.1 위 막대 `ChatAvatarContainer` + 더보기 메뉴
+| 항목 (키 = English) | 치수 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 뒤로, 사진 42dp(r=21, 주제 그룹은 r=16), 이름 18sp(유리 17.5), 아래 줄 14sp(유리 13.5): 접속/입력 중/멤버 수 | | ✅ 사진 42dp, 이름 17sp, 아래 13sp (🟡 1sp 차이) | `ChatScreen.kt` `ChatTopBar` |
+| 통화 단추(1:1) `Call`, `VideoCall` | | 🔴 | |
+| 더보기: 알림 하위 메뉴(13장 팝업) | | 🟡 대화 정보에서 | `ChatInfoScreen` |
+| `Search` "Search" | | ✅ 둥근 검색 단추 | `ChatTopBar` |
+| `TranslateMessage` "Translate" | | 🔴 | |
+| `ReportChat` "Report" | | 🟡 메시지 신고만 | |
+| `AddToContacts` / `ShareMyContactInfo` | | 🔴 | |
+| `SetTimer` (비밀 대화 자동 삭제) | | 🟡 대화방 설정 | |
+| `TopicViewAsTopics` / `SavedViewAsChats` | | 🔴 | |
+| `SetWallpapers` "Set Wallpaper" (대화별) | | 🔴 | |
+| `AddShortcut` "Add to Home screen" | | 🔴 | |
+| `ClearHistory` "Clear history" | | 🔴 | |
+| `LeaveConversationMenu`/`LeaveMegaMenu`/`LeaveChannelMenu`/`DeleteAndExit`, `DeleteChatUser` "Delete chat", `DeleteAndBlock` | | 🟡 나가기·조용히 나가기 | `ChatInfoScreen` |
+| 봇: `BotSettings`, `BotHelp`, `ReportBot` | | 🔴 | |
+| `Boost…`, 유료 `DirectRemoveFee`/`DirectChargeFee` | | 💰 | |
+| 주제: `OpenAllTopics`, `CloseTopic` | | 🟡 주제 칩 | `GroupAdmin.kt` `TopicBar` |
+
+### 26.2 위에 떠 있는 막대들
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 고정 메시지 막대: `PinnedMessage` "Pinned Message"/`PreviousPinnedMessage`, 왼쪽 세로 구간 표시, 미리보기 그림, 누르면 다음, 목록 단추(전체 고정 보기 → `UnpinAllMessages`/`HidePinnedMessages`) | 🟡 막대·구간·다음 ✅, 미리보기 그림·전체 목록·숨기기 🔴 | `PinnedBar` |
+| 모르는 사람 막대: `ReportSpamAndLeave`/`ReportSpam`, `AddContact`, `BlockContact`, `ShareMyContactInfo` | 🟡 메시지 요청 카드(수락/거절/차단) | `RequestBanner` |
+| 실시간 위치 막대 | ✅ | `MediaCompose.kt` `LiveShareBar` |
+| 예약 메시지 막대/화면 `ScheduledMessages` | ✅ | `Organize.kt` `ScheduledBar` |
+| 그룹 통화 막대 | 🔴 | |
+| 번역 막대 | 🔴 | |
+| 주제 막대 | ✅ | `TopicBar` |
+
+### 26.3 메시지 영역
+| 항목 | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 날짜 줄(떠 있음), 안 읽은 메시지 줄 `UnreadMessages` | ✅ | `DaySeparator`, `DayChip`, `UnreadLine` |
+| 말풍선 모서리 17dp(`SharedConfig.bubbleRadius`), 꼬리, 글 16sp | ✅ | `Bubble.kt`, `Dims.bubbleRadius` |
+| 그룹: 보낸 사람 이름(이름 색 7종), 직함/관리자 표시, 사진 | 🟡 이름 색이 아바타 색 | `MessageBubble`, `nameColor` |
+| 빈 대화 `NoMessages` / 인사 스티커 `NoMessagesGreetingsDescription` | 🟡 암호화 안내 카드 | `EmptyChat` |
+| 아래로 단추(남은 수), @멘션 단추 `AccDescrMentionDown`, 반응 단추 `AccDescrReactionMentionDown` | 🟡 아래로 ✅, 멘션·반응 🔴 | `ChatScreen` |
+| 밀어서 답장 | ✅ | `MessageBubble` draggable |
+| 두 번 눌러 빠른 반응 | 🔴(우리는 답장) | |
+| 대화 안 검색: 위아래, 사람으로 `SearchFrom`/`AccDescrSearchByUser`, 날짜로 `JumpToDate`, 목록/대화 `SearchAsList`/`SearchAsChat` | 🟡 글자 검색 ✅, 사람·날짜 🔴 | `ChatExtras.kt` `ChatSearchScreen` |
+| 저장한 메시지 태그 `SavedTag*` (반응으로 태그, 태그로 거르기) | 🔴 | |
+| 큰 이모지(1~3개) | ✅ | `bigEmoji` |
+| 움직이는 이모지(누르면 전체 화면 효과 `EmojiAnimationsOverlay`) | 🔴 | |
+
+### 26.4 메시지 길게 누르기 메뉴 (`OPTION_*`)
+위에 빠른 반응 줄(`ReactionsContainerLayout`, 반경 72dp, 기본은 서버의 top reactions, 펼치면 전체 이모지·커스텀 이모지), 그 아래 "본 사람" 줄(`MessageSeenView`, `NobodyViewed`), 그 아래 메뉴.
+
+| 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 빠른 반응 줄 + 펼치기 | | ✅ 최근+6개, "+" → 이모지 그리드 | `MessageBubble` DropdownMenu, `QUICK_REACTIONS` |
+| 본 사람/읽은 시각 | | 🔴 (반응한 사람 보기는 ✅ `WhoReactedDialog`) | |
+| `Reply` "Reply" | menu_reply | ✅ | |
+| `ViewThread` "View Thread" / `ViewInTopic` | msg_viewreplies | 🟡 채널 댓글 ✅ | `Spaces.kt` `CommentsLink` |
+| `Copy` "Copy" | msg_copy | ✅ | |
+| `CopyLink` "Copy Link" (공개 메시지) | msg_link | 🔴 | |
+| `TranslateMessage` "Translate" | msg_translate | 🔴 | |
+| `Edit` "Edit" | msg_edit | ✅ | `EditDialog` |
+| `PinMessage`/`UnpinMessage` | msg_pin | ✅ | |
+| `Forward` "Forward" | msg_forward | ✅ | `ForwardDialog` |
+| `Select` "Select" | | ✅ | |
+| `SaveToGallery` / `SaveToDownloads` / `SaveToMusic` / `ShareFile` "Share" | msg_gallery, msg_download | 🟡 파일 저장(누르면) | `FileContent` |
+| `SaveToGIFs` "Save to GIFs" | msg_gif | 🔴 | |
+| `AddToStickers` / `AddToMasks` | msg_sticker | 🔴 | |
+| `AddToFavorites` / `DeleteFromFavorites` (스티커) | msg_fave | 🔴 | |
+| `Unvote` "Retract Vote", `StopPoll` "Stop Poll", `PollV2MenuViewStats` | msg_unvote | 🔴 | |
+| `EditToDo`, `AddTasks` (할 일) | | 🔴 | |
+| `MessageScheduleSend` "Send Now", `MessageScheduleEditTime` "Reschedule" (예약 화면) | msg_send, msg_calendar2 | 🟡 확인 필요 | `ScheduledBar` |
+| `StopLiveLocation` "Stop Sharing Location" | | ✅ 막대에서 | `LiveShareBar` |
+| `AddContactTitle`, `Call` (연락처·전화 메시지) | | 🔴 | |
+| `CallBack`, `CallMessageReportProblem` (통화 기록 메시지) | | 🔴 | |
+| `Retry` "Retry", `CancelSending` "Cancel sending" | msg_retry | ✅ | |
+| `Delete` "Delete" (대화상자: 나만/모두에게, 그룹 관리자는 `BanUser`, `ReportSpam`, 해당 사람 메시지 모두 지우기) | msg_delete | 🟡 모두에게서 삭제·관리자 삭제 ✅, 나만 지우기·한꺼번에 처리 🔴 | |
+| `ReportChat` "Report" (사유 고르기 `ReportBottomSheet`) | msg_report | 🟡 사유 없이 신고 | |
+| `OpenProfile` | msg_user_search | 🔴 | |
+| `AddFactCheck`, `PremiumSpeedPromo`, 광고 `HideAd`/`ReportAd`/`RemoveAds`, 선물·유료 | | 💰/⛔ | |
+| (우리만) 내 메모에 저장, 나중에 알림 | | ✅ | `onSaveToNotes`, `RemindDialog` |
+| 글자 일부 고르기 → `QuoteSelectedPart` "Quote Selected Part" 등 | | 🔴 | |
+
+### 26.5 고르기 모드 액션바(여러 메시지)
+| `SaveToMusic`, `Edit`, `AccDescrTagMessage` "Edit Message Tag", `AddToFavorites`, `Copy`, `Forward`, `ShareFile`, `Delete` (48dp 단추) | 🟡 복사·전달·삭제 | `ChatExtras.kt` `SelectionBar` |
+|---|---|---|
+
+### 26.6 답장·인용·전달·링크 미리보기 시트 `MessagePreviewView`
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 입력창 위 답장 줄(이름·글, 닫기) | ✅ | `Composer` replyTo |
+| 답장 줄 누르면 시트: `MessageOptionsReplyTitle` "Reply to Message", `QuoteSelectedPart`/`SelectSpecificQuote`, `ClearQuote`, `ReplyToAnotherChat` "Reply in Another Chat", `DoNotReply`/`DoNotQuote`, `ApplyChanges` | 🔴 인용 답장 없음 | |
+| 인용 표시(말풍선 안 `QuoteSpan`, 세로 줄 + 따옴표 아이콘) | 🟡 `> ` 인용 서식만 | `ChatExtras.kt` `messageText` |
+| 답장 미리보기 줄 `ReplyMessageLine` (색 막대, 이름 색, 무늬 이모지) | 🟡 단색 막대 | `ReplyQuote` |
+| 전달 시트: `ShowSendersName`/`HideSendersName`, `ShowSenderNames`/`HideSenderNames`, `ShowCaption`/`HideCaption`, `ChangeRecipient`, `DoNotForward` | 🔴 | |
+| 링크 미리보기 시트: `MessageOptionsLinkTitle` "Link Preview", `LinkAbove`/`LinkBelow`, `LinkMediaLarger`/`LinkMediaSmaller`, `DoNotLinkPreview` | 🔴 (엔진 `user.link_preview` 있음, 만들기 🔴) | |
+| 전달된 메시지 표시 "Forwarded from …" | 🟡 "전달된 메시지"(누구에게서인지 없음) | `MessageBubble` |
+
+### 26.7 입력창 `ChatActivityEnterView`
+| 항목 (키 = English) | 치수 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 이모지 단추 `AccDescrEmojiButton` (키보드↔이모지 바뀜) | 48dp | ✅ | `Composer` |
+| 입력란 18sp, 안내 `TypeMessage` "Message", 채널 `ChannelBroadcast` "Broadcast"/`ChannelSilentBroadcast`, 주제 `TypeMessageIn`, 댓글 `Comment`, 캡션 `Caption` | 18sp | 🟡 16sp, "메시지"만 | `Composer` BasicTextField |
+| 첨부 단추 `AccDescrAttachButton` | | ✅ | |
+| 마이크/동그란 영상 전환 단추 `AccDescrVoiceMessage`/`AccDescrVideoMessage` (눌러서 바꿈, 길게 녹음, 위로 밀어 고정, 왼쪽 밀어 취소, 일시정지·자르기 `VoicePauseHint`, 한 번 듣기 `AccActionOnceActivate`) | | 🟡 눌러서 녹음·보내기·취소 ✅, 영상 모드·밀기·고정·한 번 듣기 🔴 | `Voice.kt` `RecordingBar` |
+| 보내기 단추 길게: `SendWithoutSound` "Send without sound", `ScheduleMessage` "Schedule message"/`SetReminder` (저장한 메시지), `SendWhenOnline` "Send When Online" | | 🟡 조용히·예약 ✅, 접속하면 보내기 🔴 | `Composer` sendMenu |
+| 보내기 전 미리보기 + 메시지 효과 `MessageSendPreview` | | 🔴 | |
+| 채널 알림 끄고 보내기 종 단추 `notifyButton` (`AccDescrChanSilentOn/Off`) | | 🔴 | |
+| 예약 메시지 단추 `ScheduledMessages` (시계) | | 🟡 막대로 | `ScheduledBar` |
+| 봇 키보드/명령 단추 `AccDescrBotKeyboard`/`AccDescrBotCommands`, 봇 메뉴 단추 | | 🟡 메시지 아래 버튼만 | `Spaces.kt` `BotButtons` |
+| 보내는 사람 고르기 `AccDescrSendAs` (채널로 보내기) | | 🔴 | |
+| 선물 단추 `GiftPremium`, 제안 단추, AI 단추 `AIEditor`, 글 편집기 `ArticleEditor` | | 💰/🔴 | |
+| 수정 중 `EditMessage` 완료 단추 | | 🟡 대화상자로 수정 | `EditDialog` |
+| 서식 메뉴(글 고르면): 굵게·기울임·고정폭·취소선·밑줄·가림·인용·링크·날짜 | | 🟡 표기 문법(`**`, `_`, `` ` ``, `||`, `> `)은 ✅, 고르고 메뉴 🔴, 밑줄·링크 🔴 | `ChatExtras.kt` `hasMarkup` |
+| @멘션 고르기, /명령, 해시태그 제안, 이모지 제안 `SuggestEmojiView` | | 🟡 @멘션만 | `MentionBar` |
+| 제한 안내 `SendPlainTextRestrictionHint`, 느린 모드 남은 시간 | | 🟡 채널 "관리자만" 안내 | `Composer` |
+
+### 26.8 첨부 메뉴 `ChatAttachAlert` (아래 시트, 단추 줄)
+순서(일반 대화): Gallery → File → (Money) → Location → (Article) → Poll → Contact → Music → Checklist → Replies(1:1 비즈니스) → 미니앱 봇들.
+색: `chat_attachGalleryBackground` 459DF5, `AudioBackground` EB6060, `ContactBackground` F2C04B, `LocationBackground` 60C255, `PollBackground` F2C04B.
+
+| 단추 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| `ChatGallery` "Gallery" — 사진 격자(카메라 칸 맨 앞, `TapForVideo` "Tap for photo, hold for video"), 여러 장 고르기·번호, 더보기 메뉴: `AttachMediaPreviewButton`, `OpenInExternalApp`, `SendWithoutCompression`/`SendAsFile(s)`, `SendWithoutGrouping`, `EnablePhotoSpoiler`/`DisablePhotoSpoiler` "Hide with spoiler", `SendInHighQuality`/`SendInStandardQuality`, 유료 `PaidMediaButton` | 🟡 사진 한 장 고르고 편집해서 보내기 ✅, 격자·카메라·여러 장·앨범·영상·원본·가림 🔴 | `MediaCompose.kt` `AttachSheet` "사진", `PhotoEditor.kt` |
+| (우리만) 한 번 보기 | ✅ | `AttachSheet` "한 번 보기" |
+| `ChatDocument` "File" — `RecentFiles` "Recent files", 갤러리에서, 내부 저장소, 음악, 정렬 `RecentFilesAZ` | 🟡 시스템 파일 고르기 | `AttachSheet` "파일" |
+| `ChatLocation` "Location" — 지도(종류 `Map`/`Satellite`/`Hybrid`), 현재 위치 보내기, 실시간 위치(15분/1시간/8시간), 근처 장소 `NoPlacesFound`, 검색 | 🟡 현재 위치·실시간 ✅, 지도 고르기·장소 🔴 | `PlaceDialog` |
+| `Poll` "Poll" — 질문·선택지 + `PollV2ShowWhoVoted` "Show Who Voted"(익명 반대), `PollV2AllowMultipleAnswers`, `PollV2AllowRevoting`, `PollV2AllowAddingOptions`, `PollV2ShuffleOptions`, `PollV2SetCorrectAnswer`(퀴즈) + `AddAnExplanationHeader`, `PollV2HideResults`, `PollV2PollDuration`/`PollV2PollEnds`, `PollV2LimitByCountry` | 🟡 질문·선택지·여러 개·익명 ✅, 나머지 🔴 | `PollDialog` |
+| `AttachContact` "Contact" | 🔴 | |
+| `AttachMusic` "Music" — `AudioSearchLocal`, `AudioSearchChats`, `AudioSearchGlobal` | 🔴 | |
+| `Todo` "Checklist" — `TodoTitle`, `TodoNewTask`, `TodoAllowAddingTasks`, `TodoAllowMarkingDone` | 🔴 | |
+| `AttachQuickReplies` "Replies" | 💰(비즈니스) | |
+| `AttachArticle` "Article" | 🔴 | |
+| `ChatSticker` / `ChatEmoji` / `ChatLink` (스토리·특수 모드) | 🔴 | |
+| (우리만) 일정 `EventDialog` | ✅ | `AttachSheet` "일정" |
+| 캡션 입력(사진 아래), 캡션 위/아래 | 🔴 | |
+
+### 26.9 이모지·스티커·GIF 패널 `EmojiView`
+아래 탭 3개(이모지 / GIF / 스티커), 위에 팩 줄(`EmojiTabsStrip`), 검색칸.
+
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 이모지 탭: 최근(`RecentlyUsed`, 최대 48개 `MAX_RECENT_EMOJI_COUNT`) + 8묶음 `Emoji1` "Smileys and people", `Emoji2` "Animals and nature", `Emoji3` "Food and drink", `Emoji4` "Activity", `Emoji5` "Travel and places", `Emoji6` "Objects", `Emoji7` "Symbols", `Emoji8` "Flags" | 🟡 최근(24개) + 9묶음(표정·손사람·하트·자연·음식·활동·여행·사물·기호), 국기 🔴 | `Emoji.kt` `EMOJI_GROUPS`, `EmojiGrid` |
+| 피부색 고르기(길게 누르면 `EmojiColorPickerWindow`, 5색 + 두 사람 이모지는 각각 `CompoundEmoji`) | 🔴 | |
+| 이모지 검색(키워드, `EmojiSuggestions`) | 🔴 | |
+| 커스텀 이모지 팩 줄(설치한 팩·추천 `FeaturedEmojiPacks`), 프리미엄 잠금 | 🔴 화면 (엔진 `emoji_pack` ✅) | |
+| GIF 탭: 저장한 GIF(최근), `FeaturedGifs` "Trending GIFs", 이모지 분류 칩(`gifSearchEmojies`), 검색(기준 앱은 @gif 인라인 봇), `NoGIFsFound` | 🟡 검색 ✅(서버 중계), 저장한 GIF·추천·분류 🔴 | `ChatScreen.kt` `GifTab` |
+| 스티커 탭: `FavoriteStickersShort` "Favorites", `RecentStickersShort` "Recent"(`ClearRecentStickersAlertTitle`), `PremiumStickersShort`, `FeaturedStickersShort` "Trending", `CurrentGroupStickers` "Group Stickers", 설치한 팩마다 탭, 설정 단추, 검색 `NoStickersFound` | 🟡 설치한 팩 탭 ✅, 즐겨찾기·최근·추천·그룹 스티커·검색 🔴 | `StickerPanel` |
+| 제한 안내 `AttachStickersRestricted`, `AttachGifRestricted` | 🟡 GIF 단추 숨김 | `RichChats.gifAvailable` |
+| 패널 펼치기(전체 높이) `AccDescrExpandPanel` | 🔴 (300dp 고정) | |
+| 스티커 미리보기(길게 누르면 크게 `ContentPreviewViewer`, 보내기/즐겨찾기/조용히 보내기) | 🔴 | |
+
+### 26.10 스티커 팩 시트 `StickersAlert` / 이모지 팩 시트 `EmojiPacksAlert` / 추천 `TrendingStickersAlert`
+| 항목 | 우리 상태 |
+|---|---|
+| 팩 격자, 추가 `AddStickersCount`/제거 `StickersRemove`, 메뉴 `StickersShare`, `CopyLink`, 내 팩이면 `StickersReorder`, `EditName`, `Delete` → `StickersDeleteForEveryone`/`StickersRemoveForMe`, `EditStickers` | 🟡 링크로 설치는 정원사(`install_sticker_pack`), 시트 🔴 |
+| 스티커 팩 가져오기 `ImportStickers*` | 🔴 (정원사 /newpack ✅) |
+
+### 26.11 반응
+| 항목 | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 말풍선 아래 반응 알약(이모지·수·보낸 사람 작은 사진), 누르면 넣기/빼기, 길게 = 누가 | ✅ (작은 사진 🔴) | `MessageBubble` reactions Row, `WhoReactedDialog` |
+| 커스텀 이모지 반응, 스티커 반응, 유료 별 반응 | 🟡 엔진 `react_sticker` ✅ 화면 🔴 / 별 💰 | |
+| 반응 효과 애니메이션 `ReactionsEffectOverlay` | 🔴 | |
+
+---
+
+## 27. 프로필(사람) `ProfileActivity` (userId)
+
+머리: 큰 사진(당겨서 펼침, 여러 장 넘기기), 이름, 접속 상태, 이모지 상태, 프로필 색 배경. 액션 단추 줄 `ProfileActionsView`(아이콘 24dp).
+
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 액션 단추: `ProfileActionsMessage` Message, `ProfileButtonMute`/`ProfileButtonUnmute`, `ProfileActionsCall` Call, `ProfileActionsVideo` Video, `ProfileActionsGift` Gift, `ProfileActionsShare` Share, `ProfileActionsStop`(봇), `ProfileActionsReport` | 🟡 메시지·알림 끄기·검색·나가기 4개 | `People.kt` `ChatInfoScreen` `InfoAction` |
+| `PhoneMobile` "Mobile" / 번호 | ⛔ | |
+| `UserBio` "Bio" | 🔴 | |
+| `Username` @아이디(누르면 `ProfileCopyUsername`, `QrCode`) | 🔴 사람 프로필엔 없음 | |
+| `ContactBirthday` 생일 | 🔴 | |
+| 비즈니스 영업시간·위치 | 💰 | |
+| 메모 `note` (연락처 메모 `AddNotes`) | 🔴 | |
+| 개인 채널 행 | 🔴 | |
+| `Notifications` 행(액션 단추 없을 때) | 🟡 | |
+| 비밀 대화: `MessageLifetime` "Self-Destruct Timer", `EncryptionKey` "Encryption Key" | ✅ 안전 번호(숫자·QR) / 🟡 사라지는 메시지 | `SafetyScreen`, 대화방 설정 |
+| `Unblock` 행 | ✅ 차단/차단 해제 행 | `ChatInfoScreen` |
+| `AddToContacts` "Add to contacts" | 🔴 (연락처는 대화로 생김) | |
+| 봇: `AddToGroupOrChannel`, `BotProfilePermissions`(위치·생체·이모지 상태), `ProfileBotOpenApp` | 🔴 | |
+| 더보기 메뉴: `AddContact`, `ShareContact` "Share contact", `BlockContact`/`Unblock`, `EditContact`, `DeleteContact`, `StartEncryptedChat`, `ProfileSendAGift`, `DisableSharing`/`EnableSharing`, `AddShortcut`, `BotShare`, `ReportBot`, `DeleteAndBlock`, `BotRestart`, `BotPrivacyPolicy` | 🟡 차단, 캡처 막기, 고정, 내보내기 행 | `ChatInfoScreen` |
+| 공유 미디어 탭(29장) | 🟡 | |
+| 공통 그룹 `SharedGroupsTab2` | 🔴 | |
+| (우리만) 안전 번호, 화면 캡처 막기, 목록 위 고정, 대화 내보내기, 이 방에서 내 이름 | ✅ | `ChatInfoScreen` |
+
+### 27.1 내 프로필(프로필 탭) `ProfileActivity(myProfile)` / `ProfileActivity2`
+| 항목 | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 액션: `ProfileActionsEditPhoto2` "Set Photo", `ProfileActionsEditUsername` "Username", `ProfileActionsEditInfo` "Edit Info", `Settings`, `ProfileActionsAddStory` | ✅ 사진 설정·정보 수정·설정 3개 | `ProfileScreen` `ActionCard` |
+| 메뉴: `EditInfo`, `AddPhoto` "Set new photo", `ProfileColorEdit` "Change profile color", `ProfileUsernameEdit`, `ProfileCopyLink` "Copy link to profile", `LogOut` | 🟡 링크 복사·새로 만들기(QR) | `ProfileScreen` QR 카드 |
+| 사진 메뉴: `SetAsMain`, `SaveToGallery`, `EditPhoto` "Open in editor", `Delete` | 🟡 길게 = 사진 지우기 | |
+| 스토리 탭(`ProfileStories` "Posts", `ProfileArchivedStories`), 선물 탭 `ProfileGifts`, 저장 음악 | 🔴/💰 | |
+
+## 28. 프로필(그룹) `ProfileActivity` (chatId, 그룹)
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 액션 단추: Message/`ProfileActionsDiscuss`, Mute, `ProfileActionsVoiceChat` Voice Chat, `ProfileActionsJoin` Join, `ProfileActionsLeave` Leave, Report | 🟡 4개 | `InfoAction` |
+| `DescriptionPlaceholder` 설명 | 🔴 | |
+| 공개 링크(t.me/…) / `AttachLocation` 위치 | 🔴 (공개 공간은 따로) | |
+| `Notifications` | 🟡 | |
+| 멤버 머리 `ChannelMembers` + `AddMember` "Add Member" + 멤버 목록(직함 "owner"/"admin", 접속 상태) | ✅ 멤버 탭 | `ChatInfoScreen` MEMBERS |
+| 관리자에게: `SubscribeRequests`, `ChannelAdministrators`, `ChannelBlacklist` "Removed Users", `ChannelAdminSettings` | 🟡 관리 카드(역할·환영·기록·봇·링크) | `GroupAdmin.kt` `AdminCard` |
+| 더보기: `EditInfo`(연필 → 30장), `SearchMembers`, `StartVoipChat`, `Statistics`, `OpenChannelArchiveStories`, `AddShortcut`, `LeaveMega` "Leave Group", `DeleteMega` "Delete Group", `DeleteAndExit` | 🟡 이름 바꾸기(연필), 나가기 | `ChatInfoScreen` rename |
+| (우리만) 가입 요청 카드, 대화방 설정(기능 스위치 목록), 이 방에서 내 이름 | ✅ | `JoinRequestsCard`, `chatFeatureName` |
+
+## 29. 프로필(채널)
+| 항목 | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 액션: Join/Mute/`ProfileActionsLiveStream`/Gift/Share/Leave/Report | 🟡 | `InfoAction` |
+| `ChannelSubscribers` "Subscribers"(관리자만 목록), `ChannelAdministrators`, `ChannelBlacklist`, `ChannelStars` "Balance" 💰 | 🟡 구독자 수 표시 ✅, 목록 관리자만 🟡 | `ChatInfoScreen` |
+| `ViewDiscussion` "View discussion" | ⛔ 댓글은 채널 안 | `CommentsScreen` |
+| `LeaveChannel`, `ChannelDelete` "Delete Channel" | 🟡 나가기만 | |
+| 추천 채널 `SimilarChannelsTab` | 🔴 | |
+
+## 30. 공유 미디어 탭 `SharedMediaLayout`
+| 탭 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| `GroupMembers` "Members" | ✅ | `InfoTab.MEMBERS` |
+| `SharedMediaTab2` "Media" (사진·영상 격자, 확대·축소 핀치, 날짜 달력 `CalendarActivity`) | 🟡 사진 3칸 격자, 영상·달력·핀치 🔴 | `MediaGrid` |
+| `SharedFilesTab2` "Files" | ✅ | `InfoTab.FILES` |
+| `SharedLinksTab2` "Links" | ✅ (주소만, 미리보기 카드 🔴) | `InfoTab.LINKS` |
+| `SharedVoiceTab2` "Voice" (음성·동그란 영상) | 🔴 | |
+| `SharedMusicTab2` "Music" | 🔴 | |
+| `SharedGIFsTab2` "GIFs" | 🔴 | |
+| `SharedGroupsTab2` "Groups" (공통 그룹) | 🔴 | |
+| `ProfileStories` "Posts" / `ProfileArchivedStories` | 🔴 | |
+| `SavedDialogsTab` "Chats" / `SavedMessagesTab2` "Saved" (저장한 메시지) | 🔴 | |
+| `SimilarChannelsTab` / `SimilarBotsTab` / `ProfileBotPreviewTab` | 🔴 | |
+| `ProfileGifts` "Gifts" | 💰 | |
+| `SharedPollTab` "Polls" | 🔴 | |
+| 탭 안 고르기 모드(전달·삭제·메시지로 가기) | 🔴 | |
+
+---
+
+## 31. 그룹·채널 편집 `ChatEditActivity`
+
+| 순서 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
+|---|---|---|---|---|
+| 1 | 사진 + `ChatSetPhotoOrVideo` "Set Photo or Video"/`ChatSetNewPhoto` | msg_addphoto | 🟡 그룹 사진 엔진 ✅(`chatPhotos`), 편집 화면 🔴 | |
+| 2 | 이름 `GroupName` / `EnterChannelName` | | ✅ 대화상자 | `ChatInfoScreen` rename |
+| 3 | 설명 `DescriptionOptionalPlaceholder` | | 🔴 | |
+| 4 | `GroupType`/`ChannelType` → 32장 | msg_groups | 🔴 | |
+| 5 | `LinkedChannel`/`Discussion` | msg_discuss | ⛔ | |
+| 6 | `PostSuggestions` (채널) | | 💰 | |
+| 7 | 모양 `ChangeGroupAppearance` "Appearance & Emoji"/`ChangeChannelNameColor2` "Appearance" → 40장 | menu_edit_appearance | 🔴 | |
+| 8 | `ChannelAutotranslation` "Auto-Translate Messages" | msg_translate | 🔴 | |
+| 9 | `ChatHistoryShort` "Chat History" → `ChatHistory` "Chat history for new members": `ChatHistoryVisible` / `ChatHistoryHidden` (+ 100개만 `ChatHistoryHiddenInfo2`) | msg_discuss | 🟡 엔진 `chat.history_share` + 대화방 설정 스위치 | `chatFeatureName` |
+| 10 | `ChannelSignMessages` "Sign Messages" (채널) | msg_signed | 🟡 엔진 `channel.signatures` | |
+| 11 | `ChannelTopics` "Topics" + `ForumToggleDescription` | msg_topics | ✅ 스위치 | `chat.topics` |
+| 12 | `Reactions` → 37장 | msg_reactions2 | 🟡 켬/끔 | `chat.reactions` |
+| 13 | `WelcomeMessage` "Welcome Message" | menu_welcome_messages | ✅ | `AdminCard` |
+| 14 | `ChannelPermissions` "Permissions" → 34장 | msg_permissions | 🟡 대화방 설정 스위치 | |
+| 15 | `InviteLinks` "Invite Links" → 35장 | msg_link2 | 🟡 | `AdminCard` |
+| 16 | `ChannelAdministrators` "Administrators" → 34장 | msg_admins | 🟡 멤버 눌러 관리자 지정 | `MemberDialog` |
+| 17 | `ChannelMembers`/`ChannelSubscribers` | msg_groups | ✅ | |
+| 18 | `MemberRequests` "Member Requests" → 38장 | msg_requests | ✅ 카드 | `JoinRequestsCard` |
+| 19 | `ChannelBlacklist` "Removed Users" | msg_user_remove | 🔴 | |
+| 20 | `GroupStickers` "Group Stickers" | msg_sticker | 🔴 | |
+| 21 | `StatisticsAndBoosts` | msg_stats | 🔴/💰 | |
+| 22 | `EventLog` "Recent Actions" → 36장 | msg_log | ✅ | `GroupAdminScreen("log")` |
+| 23 | `ChannelAffiliatePrograms` | | 💰 | |
+| 24 | `DeleteAndExitButton` "Delete and Leave Group"/`ChannelDelete` "Delete Channel" (빨강) | | 🔴 모두에게서 없애기 | |
+| 봇 편집 | `BotEditIntro`, `BotEditCommands`, `BotChangeSettings`, `BotPublicLinks`, `BotVerifyAccounts`, `BotBalance` | | 🟡 정원사 명령으로 | `GardenerScreen.kt` |
+| (우리만) | 역할, 봇 추가, 초대 링크 모두 취소, 소유자 자동 승계 | | ✅ | `AdminCard`, `chat.owner_succession` |
+
+## 32. 그룹·채널 종류 `ChatEditTypeActivity`
+| 항목 (키 = English) | 우리 상태 |
+|---|---|
+| `GroupTypeHeader`/`ChannelTypeHeader`: `MegaPrivate` "Private Group" (`MegaPrivateInfo`) / `MegaPublic` "Public Group" (`MegaPublicInfo`); `ChannelPrivate` / `ChannelPublic` | 🟡 비공개(MLS)와 공개 공간을 따로 만듦, 전환 🔴 (`chat.private_to_public` 키만) |
+| 공개: `ChannelLinkTitle` "Permanent link" 입력 + 검사(`LinkChecking`, `LinkAvailable`, `LinkInvalid*`, `LinkInUse`), `ChangePublicLimitReached`, 링크 순서 `UsernamesChannelHeader` | 🔴 |
+| 비공개: `ChannelInviteLinkTitle` "Invite Link" (복사·공유·QR·취소) + `ManageInviteLinks` "Manage Invite Links" | 🟡 링크 만들기·복사 |
+| `SavingContentTitle` "Saving content": `RestrictSavingContent` "Restrict saving content" | ✅ `chat.forwarding`, `chat.screenshot_block` |
+| (가입 관련 `ChannelSettingsJoinToSend`, `ChannelSettingsJoinRequest` — 공개 그룹) | ⛔/✅ 가입 승인 `chat.join_approval` |
+
+## 33. 관리자 권한·멤버 제한 `ChatRightsEditActivity`
+관리자(`EditAdminWhatCanDo` "What can this admin do?"), 멤버 예외(`UserRestrictionsCanDo` "What can this user do?"), 봇(`BotRestrictionsCanDo`).
+
+| 권한 (키 = English) | 대상 | 우리 상태 | 엔진 |
+|---|---|---|---|
+| `EditAdminChangeGroupInfo` "Change Group Info" / `EditAdminChangeChannelInfo` | 관리자 | 🔴 | |
+| `EditAdminPostMessages` "Post Messages" (채널) | 관리자 | ✅ | 채널 mayPost |
+| `EditAdminEditMessages` "Edit Messages of Others" | 관리자 | 🔴 | |
+| `EditAdminDeleteMessages`/`EditAdminGroupDeleteMessages` "Delete Messages" | 관리자 | ✅ 역할 권한 | perm `delete` |
+| `ChannelManageMessages` "Manage Messages"(묶음) / `ChannelManageStories` / `ManageGroup` | 관리자 | 🔴 묶음 표시 | |
+| `EditAdminPostStories`, `EditAdminEditStories`, `EditAdminDeleteStories` | 관리자 | 🔴 | |
+| `EditAdminBanUsers` "Ban Users" | 관리자 | 🟡 관리자면 됨 | |
+| `EditAdminAddUsers`/`EditAdminAddUsersViaLink` "Invite Users via Link" | 관리자 | ✅ | perm `add` |
+| `EditAdminPinMessages` "Pin Messages" | 관리자 | ✅ | perm `pin` |
+| `ManageTopicsPermission` "Manage topics" | 관리자 | ✅ | perm `topics` |
+| `StartVoipChatPermission` "Manage Live Streams" | 관리자 | 🔴 | |
+| `EditAdminSendAnonymously` "Send Anonymously" | 관리자 | 🔴 | |
+| `EditAdminAddAdmins` "Add New Admins" | 관리자 | 🔴 (소유자만) | |
+| `EditAdminProcessJoinRequests`, `EditAdminManageDirect`, `EditAdminUserManageWelcomeMessages` | 관리자/봇 | 🟡 환영 메시지는 관리자 | |
+| `EditAdminEditTags` "Edit Member Tags" | 관리자 | 🟡 역할 주기 | `chat.roles` |
+| `EditAdminRank` "Custom title" (직함) | 관리자 | 🟡 역할 이름으로 | |
+| `EditAdminRemoveAdmin` "Dismiss Admin" | | ✅ 관리자 해제 | `MemberDialog` |
+| `EditAdminGroupTransfer`/`EditAdminChannelTransfer` "Transfer … Ownership" (+ 조건 `EditAdminTransferAlertText1..3`) | | 🔴 화면 (`chat.owner_succession` 자동 승계만) | |
+| `UserRestrictionsSend` "Send Messages" | 멤버 | 🟡 발언 제한 | `chat.restrict` |
+| `UserRestrictionsSendMedia` "Send Media" → 하위 `SendMediaPermissionPhotos`, `…Videos`, `…StickersGifs`, `…Music`, `…Files`, `…Voice`, `…Round` "Video Messages", `UserRestrictionsEmbedLinks`/`SendMediaEmbededLinks`, `SendMediaPolls` | 멤버 | 🟡 미디어 하나·음성·영상메시지·스티커·GIF·투표는 대화 전체 스위치 / 사진·영상·음악·파일·링크 따로 🔴 / 멤버별 🔴 | `chat.media`, `chat.voice`… |
+| `UserRestrictionsSendReactions` "Send Reactions" | 멤버 | ✅ 대화 전체 | `chat.reactions` |
+| `UserRestrictionsInviteUsers` "Add Users" | 멤버 | ✅ | `chat.member_adds` |
+| `UserRestrictionsPinMessages` | 멤버 | ✅ | `chat.pins` |
+| `UserRestrictionsChangeInfo` "Change Chat Info" | 멤버 | 🔴 | |
+| `CreateTopicsPermission` "Create topics" | 멤버 | ✅ | perm topics |
+| `UserRestrictionsEditTags` "Edit Own Tags" | 멤버 | 🔴 | |
+| `UserRestrictionsDuration` "Duration" (1일·1주·1달·영원 `UserRestrictionsUntilForever`·직접) | 멤버 | 🟡 1시간/하루/1주 | `GroupAdmin.kt` `restrictLabel` |
+| `UserRestrictionsBlock` "Ban and remove from group" | 멤버 | ✅ 내보내기 | `MemberDialog` |
+| 봇 추가 `AddBotButton` "Add bot" `AddBotButtonAsAdmin`/`AsMember` | 봇 | 🟡 봇 추가(멤버로) | `AdminCard` |
+
+## 34. 멤버·관리자·권한·내보낸 사람 `ChatUsersActivity`
+| 화면 / 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 권한 화면 `ChannelPermissionsHeader` "What can members of this group do?": `UserRestrictionsSendText` "Send Text Messages", `UserRestrictionsSendMedia`(하위 사진·영상·스티커&GIF·음악·파일·음성·영상메시지·링크·반응·투표), `UserRestrictionsSendPollsShort`, `UserRestrictionsInviteUsers`, `UserRestrictionsPinMessages`, `UserRestrictionsChangeInfo`, `CreateTopicsPermission`, `UserRestrictionsEditTags` | 🟡 기능 스위치로(같은 화면 아님) | `ChatInfoScreen` 대화방 설정 |
+| `Slowmode` "Slow Mode" (끔·10초·30초·1분·5분·15분·1시간 막대) + `SlowmodeInfoOff`/`SlowmodeInfoSelected` | 🟡 엔진 + 스위치, 시간 고르기 🔴 | `chat.slow_mode` |
+| `GroupNotRestrictBoosters` "Do Not Restrict Boosters" | 💰 | |
+| `GroupMessagesChargePrice` "Charge Stars for Messages" | 💰 | |
+| 예외 목록 `ChannelAddException` "Add Exception" | 🔴 | |
+| `ChannelBlacklist` "Removed Users" → `ChannelBlockUser` "Remove User", `NoBlockedGroup2` | 🔴 | |
+| `ChannelRestrictedUsers` "Restricted users" | 🟡 제한 중 표시 | `ChatInfoScreen` "발언 제한 중" |
+| 관리자 목록 `ChannelAdministrators` + `ChannelAddAdmin` "Add Admin", `MegaAdminsInfo` | 🟡 멤버 목록의 관리자 표시 | |
+| `ChannelAntiSpam` "Aggressive Anti-Spam" | ⛔ 서버가 내용 모름 | |
+| `ChannelHideMembers` "Hide Members" | 🔴 | |
+| `ChannelMemberTags` "Allow Member Tags" | 🔴 | |
+| `ChannelSignMessages`, `ChannelSignMessagesWithProfile` "Show Authors' Profiles" (채널) | 🟡 서명 엔진만 | |
+| `BroadcastGroupConvert` "Convert to Broadcast Group" → 39장 | 🔴 | |
+| 멤버 목록: 검색, 섹션 `ChannelContacts`/`GroupContacts`, `ChannelBots` "Bots", `ChannelOtherMembers`; 멤버 길게: `EditAdminRights`, `ChannelEditPermissions`, `ChannelRemoveUserAdmin`, `ChannelDeleteFromList` | 🟡 목록 ✅, 검색·섹션 🔴, 멤버 대화상자(관리자·역할·제한·내보내기) ✅ | `MemberDialog` |
+| `AddMember`/`AddSubscriber`, `ChannelInviteViaLink` "Invite via Link" | ✅ 멤버 초대(@아이디) / 링크 | `InviteDialog`, `AdminCard` |
+| `EventLog` "Recent Actions" | ✅ | |
+
+## 35. 초대 링크 `ManageLinksActivity` + `LinkEditActivity` + `InviteLinkBottomSheet`
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 기본 링크(공개면 `PublicLink`, 아니면 `ChannelInviteLinkTitle`) + 복사·공유·QR + `PrimaryLinkHelp` | 🟡 만들기 시 대화상자로 링크 표시·복사 | `AdminCard` "초대 링크 만들기", `ChatInfoScreen` link |
+| `CreateNewLink` "Create a New Link" → 링크 편집: 이름 `LinkNameHelp`, `LimitByPeriod` "Limit by time period" (1시간·1일·1주·직접), `LimitNumberOfUses` "Limit number of uses" (1·10·100·무제한·직접), `ApproveNewMembers2` "Approve New Members" (링크별), `RequireMonthlyFee` 💰, `CreateLink`/`SaveLink`, `RevokeLink` | 🟡 24시간·10명 고정, 이름·기간·횟수·링크별 승인 🔴 | `AppModel.inviteLink` (24h, 10) |
+| 링크 목록(사용 수·남은 시간), 메뉴 `CopyLink`, `ShareLink`, `Delete` | 🔴 | |
+| `LinksCreatedByOtherAdmins`, `PermanentLinkForThisAdmin` | 🔴 | |
+| `RevokedLinks` "Revoked Links" + `DeleteAllRevokedLinks` | 🟡 모두 취소만 | `AdminCard` "초대 링크 모두 취소" |
+| 링크 시트: 들어온 사람 목록, 요청 수 | 🔴 | |
+
+## 36. 관리 기록 `ChannelAdminLogActivity` + `AdminLogFilterAlert2`
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 기록 목록(대화 말풍선 모양, 바뀐 것 전/후, 지운 메시지 내용, 여러 개 지움 `EventLogDeletedMultipleMessagesShow`) | 🟡 글 목록 + 시각 | `GroupAdminScreen("log")`, `AppModel.describeLog` |
+| 빈 화면 `EventLogEmpty2` (48시간) | ✅ | |
+| 검색 `Search` | 🔴 | |
+| 아래 단추 `SETTINGS` / 정보 `EventLogInfoTitle` "What is the Recent Actions?" | 🟡 설명 Caption | `admin_log_note` |
+| 거르기 `EventLogFilterByActions`: `EventLogFilterSectionMembers` "Members And Admins"(`EventLogFilterNewMembers`, `EventLogFilterLeavingMembers2`, `EventLogFilterNewRestrictions`, `EventLogFilterSectionAdmin`, `EventLogFilterMembersRank`), `EventLogFilterSectionGroupSettings`(`EventLogFilterGroupInfo`, `EventLogFilterInvites`, `EventLogFilterCalls`), `EventLogFilterSectionMessages`(`EventLogFilterDeletedMessages`, `EventLogFilterEditedMessages`, `EventLogFilterPinnedMessages`) | 🔴 | |
+| `EventLogFilterByAdmins` + `EventLogFilterByAdminsAll`, `EventLogFilterApply` | 🔴 | |
+| 기록 메시지 길게: `Copy`, 저장, `Restrict`, `Ban`, `ReportFalsePositive` | 🔴 | |
+
+## 37. 반응 설정 `ChatReactionsEditActivity` (+ `ChatCustomReactionsEditActivity`)
+| `AvailableReactions` 머리: `AllReactions` "All reactions" / `SomeReactions` "Some reactions" / `NoReactions` "No reactions" + 설명 `EnableAllReactionsInfo` 등, `OnlyAllowThisReactions` 격자(커스텀 이모지 포함, 부스트 수준) | 🟡 켬/끔 |
+|---|---|
+
+## 38. 가입 요청 `MemberRequestsActivity`
+| 요청 목록(사진·이름·시각·소개), `Add to group`/`Dismiss`, 검색, 모두 처리 | 🟡 계정 ID 앞자리·시각 + 수락/거절 | `JoinRequestsCard` |
+|---|---|---|
+
+## 39. 일반 그룹 → 슈퍼그룹 → 방송 그룹
+| 단계 (키 = English) | 우리 상태 |
+|---|---|
+| 일반 그룹 최대 `maxGroupCount`=200명; 넘으면 자동으로 슈퍼그룹으로 바뀌고 줄 `ActionMigrateFromGroup` "This group was upgraded to a supergroup" (`SoftUserLimitAlert`) | 🔴 (MLS 그룹 하나, "큰 그룹" 설정 — PARITY.md 11장) |
+| 슈퍼그룹 `maxMegagroupCount` 기본 10,000(서버가 200,000까지 올림) | 🟡 실측 2,000 |
+| 한도 닿음 `GigagroupAlertTitle` "Limit reached" / `GigagroupAlertText` → `BroadcastGroupConvert` "Convert to Broadcast Group" 안내 화면 `GigagroupConvertTitle` "Broadcast Groups" (`GigagroupConvertProcessButton`, `GigagroupConvertCancelButton` "Leave as regular group") → 확인 `GigagroupConvertAlertTitle` "Are you sure?" (`…AlertText` 되돌릴 수 없음) → `BroadcastGroupConvertSuccess` | 🔴 |
+| 방송 그룹 표시 `BroadcastGroup`, `BroadcastGroupInfo` "Only admins can send messages in this group." | 🔴 |
+
+## 40. 그룹·채널 모양 `ChannelColorActivity` / `GroupColorActivity`
+| 이름 색, `ChannelReplyLogo` "Reply Logo", `ChannelProfileLogo` "Profile Logo", 프로필 색, `ChannelEmojiStatus` "Channel Emoji Status", `ChannelWallpaper` "Channel Wallpaper"/`ChannelNoWallpaper`, 그룹 이모지 팩 `GroupEmoji`, 부스트 수준 잠금 `BoostingGroupBoostWhatAreBoosts` | 🔴 (부스트 💰) |
+|---|---|
+
+## 41. 주제 `TopicsFragment` / `TopicCreateFragment`
+| 항목 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 주제 목록 화면(주제마다 아이콘·이름·마지막 글·안 읽음), `NoTopics` | 🟡 칩 줄(이름·안 읽음 수) | `TopicBar` |
+| 메뉴 `TopicViewAsMessages`, `AddMember`, `CreateTopic` "Create topic", `ReportChat`, `LeaveMegaMenu` | 🟡 주제 만들기 "+" | |
+| 주제 길게: `DialogPin`/`DialogUnpin`, `Mute`/`Unmute`, `CloseTopic`/`RestartTopic` "Reopen topic", `MarkAsRead`, `Delete`, `Hide`/`Show`(General) | 🟡 닫힌 주제 숨김(엔진 closed) / 메뉴 🔴 | |
+| 만들기: `CreateTopicTitle` "Choose topic title and icon" (색·커스텀 이모지 아이콘), General 숨기기 `EditTopicHide` | 🟡 이름만 | `TopicBar` 대화상자 |
+| 검색 `Topics`/`SearchMessages` | 🔴 | |
+
+---
+
+## 42. 연락처 탭 `ContactsActivity` (+ `ContactsAdapter`, `ContactAddActivity`, `NewContactBottomSheet`)
+| 항목 (키 = English) | 타일 | 우리 상태 | 우리 위치 |
+|---|---|---|---|
+| 제목 `Contacts`, 검색 `SearchContacts`, 정렬 단추 `AccDescrContactSorting` (`SortedByName`/`SortedByLastSeen`) | | 🟡 제목·검색 ✅, 정렬 🔴 | `People.kt` `ContactsScreen` |
+| `InviteFriends` "Invite Friends" | 1CA5ED→1488E1 | 🔴 | |
+| `RecentCalls` "Recent calls" | 55CA47→27B434 | 🔴 | |
+| (새 메시지 고르기에선) `NewGroup` "New Group", `NewChannel` "New Channel", `NewSecretChat` | | 🟡 FAB 메뉴로 | `ChatListScreen` |
+| 스토리 줄(연락처 위) + 길게 `NotificationsStoryMute`, `ShowInChats`, `Hide` | | 🔴 | |
+| 연락처 행(사진 46~50dp, 이름, 접속 상태) | | 🟡 이름·확인 배지(접속 상태 🔴) | `ContactsScreen` |
+| 연락처 길게: `SendMessage`, `OpenProfile`, 여러 개 `Delete` (`DeleteContactTitle`) | | 🔴 | |
+| 새 연락처 단추(FAB) → `NewContact`: `FirstName`, `LastName`, 전화, `AddNotes` | | ⛔ 전화 대신 QR·아이디 | `SettingsRow` "QR로 친구 추가", "아이디로 찾기" |
+| 연락처 편집 `EditContact`: 이름 바꾸기, `SuggestUserPhoto`, `UserSetPhoto`, `ResetToOriginalPhoto`, `UserSuggestBirthday` | | 🔴 | |
+| `SearchPeopleByUsername` 전체 검색 | | ✅ 아이디로 찾기 | `FindByName` |
+| (우리만) 차단한 사람 섹션 + 차단 해제 | | ✅ | `ContactsScreen` |
+
+## 43. 통화 탭 `CallLogActivity` (+ `VoIPFragment`, `GroupCallActivity`, `CreateGroupCallSheet`)
+| 항목 | 우리 상태 |
+|---|---|
+| 빈 화면 `MakeYourFirstCall` "Make your first call", `MakeYourFirstCallHint` | 🔴 (통화 전부 없음 — PARITY.md W8) |
+| `GroupCallCreate2` "Create New Call" (링크 `GroupCallCreatedLinkTitle`, `GroupCallCreatedLinkCopy/Share`, `GetQRCode`, `GroupCallCreatedLinkRevoke`) | 🔴 |
+| `GroupCallShowInMainTabs`/`HideCallTab`, `TapToHideCallsTab` | 🔴 |
+| 통화 목록(들어옴·나감·놓침, 시간), 길게 `Delete`, `DeleteAllCalls`, `DeleteCallsForEveryone` | 🔴 |
+| 1:1 통화 화면(음성·영상·화면 공유·마이크·스피커·종료, 암호 이모지 4개), 통화 후 평가 `VoIPFeedbackActivity` | 🔴 |
+| 그룹 통화·라이브(참가자 격자, 말하기, 손들기, 녹화, 초대) | 🔴 |
+
+## 44. 새 그룹·새 채널 만들기
+| 단계 (키 = English) | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 그룹 1: `GroupCreateActivity` 제목 `NewGroup`, 입력 `SendMessageTo` "Add people..."(이름 칩), 연락처 목록 체크, 전체 검색 `GlobalSearch`, `MembersCountZero` "up to %1$s", `Next` | 🟡 이름 칸 + @아이디 추가 + 연락처 고르기 한 화면 | `People.kt` `NewGroupScreen` |
+| 그룹 2: `GroupCreateFinalActivity` 사진 `ChoosePhoto`, 이름 `EnterGroupNamePlaceholder`, `AutoDeleteMessages` (`GroupCreateAutodeleteDescription`), `ChannelTopics` 주제 켜기, 고른 멤버 목록, `Done` | 🟡 사진·자동 삭제·주제 🔴 | |
+| 멤버 추가 시 지난 메시지 보여주기 `AddMembersForwardMessages` "Show the last 100 messages to the new members" | 🟡 `chat.history_share` | |
+| 채널 1: `ChannelCreateActivity` 사진 `ChatSetPhotoOrVideo`, `EnterChannelName` "Channel name", `DescriptionPlaceholder` + `DescriptionInfo` | 🟡 이름만 대화상자 | `ChatList.kt` channelDialog |
+| 채널 2: `ChannelSettingsTitle` → 종류(공개·비공개) + 링크(`ChannelLinkTitle`, `ChannelUsernameHelp`, `ChannelPrivateLinkHelp`) | 🟡 공개 공간 따로 만들기 | `Spaces.kt` `CreateSpaceDialog` |
+| 채널 3: `ChannelAddSubscribers` "Add Subscribers" (`AddMutual`) | 🔴 | |
+| 새 방송 목록 `NewBroadcastList` | 🔴 | |
+
+---
+
+## 45. 스토리 `Stories/*`
+| 화면 / 항목 (키 = English) | 우리 상태 |
+|---|---|
+| 목록 위 스토리 줄 `DialogStoriesCell` (내 것 + 연락처, 고리 색: 안 봄 그라데이션 / 봄 회색 / 친한 친구 초록) | 🔴 |
+| 보기 `StoryViewer`/`PeerStoriesView`: 진행 막대, 눌러 넘기기, 길게 멈춤, 답장 `ReplyPrivately` "Reply privately...", 반응(하트 `StoriesLikeButton`), 메뉴 `Mute`, `ArchivePeerStories` "Hide Stories", `SaveToGallery`, `CopyLink`, `BotShare`, `TranslateMessage`, `ReportChat`, `StealthModeButton` "Hide My View", `StoryQualityIncrease`, 내 것: `EditStory`, `ViewStatistics`, 본 사람 목록 `SelfStoryViewsPage` | 🔴 |
+| 올리기 `StoryRecorder`: 사진/영상/라이브, 이중 카메라, 콜라주, 그리기·글·스티커·위치·링크·날씨·반응 위젯, 음악, 캡션 `AddCaption`, 기간 `StoryPeriodHint`(6/12/24/48시간, `StoryPeriodKeep`) | 🔴 |
+| 공개 범위 `StoryPrivacyBottomSheet`: `StoryPrivacyOptionEveryone`, `StoryPrivacyOptionContacts`, `StoryPrivacyOptionCloseFriends`, `StoryPrivacyOptionSelectedContacts`, 제외 `StoryPrivacyAlertExcludedContactsTitle`, `StoryAllowScreenshots` "Allow Screenshots", `StoryKeep` "Keep on My Page", 앨범 `StoriesAlbum`, `StoryPrivacyButtonPost` "Post Story" | 🔴 (설계: 끝단 암호화, 연락처에만 — PARITY.md 7장) |
+| 프로필의 스토리 탭·하이라이트·보관함 | 🔴 |
+
+---
+
+## 46. 이모지·움직이는 이모지·커스텀 이모지·스티커·GIF — 기준 앱은 어떻게 하나
+
+| 영역 | 기준 앱 동작(코드) | 자료가 어디서 오나 / 우리가 가져다 쓸 수 있나 | 우리 지금 |
+|---|---|---|---|
+| 기본 이모지 그림 | 시스템 글꼴이 아니라 앱 안 그림으로 그림(`messenger/Emoji.java` `loadBitmap(path)` → `assets/emoji.pack`, `EmojiPack.java`). 8묶음(`EmojiData`), 국기 포함 | **기준 앱 소유 그림(애플 스타일 이모지 이미지 묶음, 저작권 불분명)** → ⛔ 복사 금지. 우리는 OFL/Apache 이모지 글꼴(예: Noto Color Emoji) 또는 시스템 글꼴 | 🟡 시스템 글꼴로 글자 그대로(`Emoji.kt`) |
+| 최근 이모지 | 사용 횟수 기록 `emojiUseHistory`, 최대 48개, 자주 쓴 순 | 코드 동작(우리 식으로 새로 씀) | 🟡 최근 24개, 쓴 순서(`Look.recentEmoji`, `MAX_RECENT=24`) |
+| 피부색 | 길게 누르면 5색 고르기 창 `EmojiColorPickerWindow`, 고른 색 기억 `Emoji.emojiColor`, 두 사람 이모지는 `CompoundEmoji.skinTones` 두 개, `EmojiData.emojiColoredMap` | 유니코드 규칙(누구나 씀) | 🔴 |
+| 이모지 검색 | 키워드 사전(서버 `getEmojiKeywords`, 언어별) + `SuggestEmojiView` | 키워드 자료는 서버 것 ⛔; 공개 CLDR 주석(유니코드, 무료)으로 대신 가능 | 🔴 |
+| 움직이는 이모지(한 개만 보내면 움직임) | 서버 스티커 묶음 `AnimatedEmojies`(`inputStickerSetAnimatedEmoji`), `.tgs`(Lottie) 파일, 누르면 효과 `EmojiAnimationsOverlay` | **서버 소유 그림** ⛔. Lottie 형식 자체는 열린 형식(MIT 라이브러리) → 우리 그림을 우리가 만들면 가능 | 🔴 |
+| 커스텀 이모지 | 문서 ID로 가리키는 스티커(`AnimatedEmojiSpan`/`AnimatedEmojiDrawable`), 이모지 팩(`TYPE_EMOJIPACKS`), 프리미엄만 보내기, 이모지 상태·답장 무늬·반응에도 씀 | 팩은 사용자가 만든 서버 자료 ⛔. 코드 방식만 참고 | 🟡 엔진: 이모지 팩 만들기·설치, 반응에 커스텀 이모지(`custom_emoji_of`, `react_sticker`) / 글 안에 넣기·보이기 🔴 |
+| 스티커 팩 | 서버 묶음(설치·보관·순서·추천 `getFeaturedStickers`), 형식 webp / tgs(Lottie) / webm(영상), 팩 시트 `StickersAlert`, 만들기는 @stickers 봇 + 앱 안 만들기(`StickerMakerView`, 배경 지우기) | 팩 그림은 각 작가·서버 것 ⛔ | 🟡 정원사로 만들기·링크로 설치, 패널 탭(`StickerPanel`, `rich_media.rs` `create_sticker_pack`) |
+| 즐겨찾기 스티커 | `stickersFavedLimitDefault`=5 (프리미엄 200) | — | 🔴 |
+| 최근 스티커 | 최근 20개 + 지우기 | — | 🔴 |
+| 추천(트렌딩) | 서버 목록 | 서버 자료 ⛔ (우리 서버가 우리 목록을 주면 가능) | 🔴 |
+| 마스크 | 사진 편집기에서 얼굴에 붙이기(`TYPE_MASK`, `PhotoFace`) | 서버 자료 ⛔ | 🔴 |
+| 스티커 추천(이모지 치면) | `SuggestStickers` 전체/설치한 것/끔 | — | 🔴 |
+| GIF 검색 | 인라인 봇 `gifSearchBot`="gif" (서버가 외부 GIF 서비스 중계), 분류 이모지 칩 `gifSearchEmojies`, 추천 `FeaturedGifs` | 외부 서비스 약관 따름 | 🟡 우리 서버 중계 `server.gif_relay` + 검색(`GifTab`, `gif_search`) |
+| 저장한 GIF | `savedGifsLimitDefault`=200(400), 메시지 메뉴 `SaveToGIFs` | — | 🔴 |
+| 반응 이모지 | 서버 `getAvailableReactions`(움직이는 효과 포함), 기본 top reactions, 두 번 누르기 빠른 반응 | 그림은 서버 것 ⛔ | 🟡 글자 이모지 반응 |
+
+### 46.1 기준 앱 자료(assets·res) — 무엇을 쓰고 무엇을 안 쓰나
+| 자료 | 위치 | 판단 |
+|---|---|---|
+| 이모지 그림 묶음 | `assets/emoji.pack`, `assets/emoji/` | ⛔ 쓰지 않음(제3자 그림) |
+| Lottie 움직임 426개 (보관함, 폴더, 스티커 전환, 녹음 지우기, 다운로드, 암호 잠금, 설정 아이콘 등) | `res/raw/*` (예: `chats_archive`, `filters`, `passcode_lock`, `keyboard_to_sticker`, `msg_emoji_*`) | ⛔ 기준 앱 그림. GPL로 바꿔도 상표·그림 문제 남음 → 변호사 확인 필요. 우리 것 새로 만들기 |
+| 아이콘 그림 약 1,000개 | `res/drawable-*dpi/` | ⛔ 같은 이유. Material Symbols(Apache 2.0)로 대체 중 ✅ |
+| 테마 파일 `.attheme` (day, night, darkblue, arctic, bluebubbles) | `assets/` | 🟡 색 값은 사실이라 참고(우리 `Theme.kt`가 이미 참고), 파일은 복사 안 함 |
+| 글꼴 | `assets/fonts/` (`rmedium.ttf` 등 Roboto=Apache 2.0, `rmono` Roboto Mono, `mw_*` 등) | 🟡 Roboto는 원본 배포처에서 따로 받아 쓸 수 있음. 우리는 Pretendard(OFL) 사용 ✅ |
+| 국가·전화 자료 `countries.txt`, `PhoneFormats.dat` | `assets/` | ⛔ 필요 없음(전화 없음) |
+| 셰이더·모델 `shaders/`, `models/` | `assets/` | ⛔ |
+| 앱 아이콘 `mipmap-*` | `res/` | ⛔ 상표 |
+| 문구 `strings.xml` | `res/values/` | 키 이름·뜻만 참고, 우리 한국어·영어 문구는 새로 씀 ✅ |
+
+---
+
+## 47. 우리에게만 있는 화면(기준 앱에 없음)
+| 화면 | 위치 |
+|---|---|
+| 온보딩(계정 만들기, 기기 잠금 문장, 기기 연결 QR·6자리) | `Onboarding.kt` |
+| 안전 번호(숫자·QR 비교) | `People.kt` `SafetyScreen` |
+| 고스트 모드 | `Settings.kt` `GhostPage` |
+| 공개 공간(서버 평문 채널·그룹, "공개" 배지) | `Spaces.kt` `PublicScreen`, `PublicSpaceScreen` |
+| 정원사(봇·스티커 팩 만들기 대화) | `GardenerScreen.kt` |
+| 고급: 모든 설정(기능 적용/해제) | `SettingsPage("advanced")` |
+| 역할(색·권한 태그) | `GroupAdmin.kt` `GroupAdminScreen("roles")` |
+| 일정(RSVP) | `MediaCompose.kt` `EventDialog`, `EventContent` |
+| 나중에 알림 | `Organize.kt` `RemindDialog` |
+| 사진 편집(그리기·글·흐림·자르기) | `PhotoEditor.kt` (기준 앱 `PhotoViewer` 편집기 대응, 필터·스티커·마스크 🔴) |
+
+---
+
+## 48. 집계
+
+화면 수: 기준 앱 화면·시트 **95개**를 덮었다(1장 1개, 2장 1, 3장 5(로그아웃 포함), 4장 5, 5장 1, 6장 2, 7~9장 5, 10장 2, 11~13장 5,
+14~19장 7, 20장 3, 21~22장 3, 23장 4, 24장 3, 25장 4, 26장 12, 27~30장 6, 31~41장 13, 42~44장 9, 45장 4).
+
+상태 수(1~46장 표의 행마다 첫 번째 상태 표시로 셈, 47장 "우리만"과 46.1 자료표는 뺌. 2026-11-29):
+
+| ✅ 있음 | 🟡 일부 | 🔴 없음 | ⛔ 다르게 | 💰 돈 | 합계 |
+|---|---|---|---|---|---|
+| 112 | 159 | 270 | 26 | 17 | 584 |
+
+한 행에 여러 항목(키)이 묶인 곳이 많아서, 문구 키 단위로 세면 🔴 비율이 더 높다.
+
+---
+
+## 49. 빠진 것 우선순위 (높은 것부터)
+
+기준: (1) 매일 쓰는 화면에서 바로 눈에 띄는 것, (2) 엔진은 있는데 화면만 없는 것(싸게 채움), (3) 서버·암호화 설계가 필요한 큰 것.
+💰·⛔는 뺐다.
+
+### 1순위 — 매일 쓰는 화면, 화면만 만들면 됨
+1. 대화 목록 밀기 동작(보관·고정·읽음·알림·삭제·폴더) + 대화 설정의 밀기 고르기 (25.4, 4장)
+2. 대화 여러 개 고르기 모드 + 액션바(고정·알림·보관·삭제·폴더·읽음·기록 지우기) (25.5)
+3. 대화 삭제·기록 지우기(나만/상대도) 대화상자 + 되돌리기 막대 (25.5, 26.1)
+4. 인용 답장(글 일부 고르기) + 답장 옵션 시트(다른 대화에 답장) (26.4, 26.6)
+5. 메시지 메뉴: 나만 지우기, 사유 고르는 신고, 본 사람/읽은 시각 (26.4)
+6. 이모지 피부색 고르기 + 국기 묶음 + 최근 48개·자주 쓴 순 (26.9, 46)
+7. 스티커 패널: 최근·즐겨찾기 탭, 스티커 크게 미리보기, 패널 펼치기 (26.9)
+8. GIF: 저장한 GIF(메시지 메뉴 "GIF에 저장"), 추천·분류 칩 (26.9, 46)
+9. 커스텀 이모지를 글에 넣고 보이기(엔진 `emoji_pack` 있음) + 이모지 팩 관리 화면 (23, 46)
+10. 스티커와 이모지 설정 화면(내 팩 목록·순서·보관, 이모지 크게, 스티커 추천, 빠른 반응 고르기) (23)
+11. 첨부: 사진 격자(카메라 칸, 여러 장, 앨범으로 묶기, 원본으로 보내기, 가림, 고화질) + 캡션 (26.8)
+12. 입력창: 글 고르고 서식 메뉴(밑줄·링크 포함), 18sp 글자, 채널 조용히 보내기 종, 접속하면 보내기 (26.7)
+13. 이름(성·이름) 바꾸기 화면 — 지금 없음 (3장)
+14. 소개(Bio)·생일 + 공개 범위 화면 (3, 5, 6장)
+15. 공개 범위 공통 화면(모두/연락처/아무도 + 항상 허용/허용 안 함 예외)을 마지막 접속·사진·초대·전달·음성 메시지에 (6장)
+16. 메시지 자동 삭제 기본값 화면 + 대화별 기간 고르기 팝업(1일·1주·1달·직접) (9장)
+17. 대화 정보: 사람 프로필에 @아이디·소개·생일 행, 공유 미디어 탭 추가(음성·음악·GIF·공통 그룹), 미디어 달력 (27, 30장)
+18. 폴더 탭: 안 읽음 수, 길게 메뉴(편집·모두 읽음·모두 알림 끄기·순서·삭제), 폴더 편집 화면(종류 포함·제외 규칙, 순서) (20, 25.2)
+19. 검색: 대화·사람 섹션, 미디어·링크·파일·음악·음성 탭, 최근 검색, 대화 안 사람·날짜로 찾기 (25.7, 26.3)
+20. 알림 설정 전체: 1:1·그룹·채널별(켬·미리보기·소리·진동·중요도), 예외, 앱 안 소리·진동, 배지 설정, 초기화 (11~13장)
+
+### 2순위 — 그룹·채널 관리 (엔진 키는 대부분 있음)
+21. 그룹·채널 편집 화면 한 곳으로(설명, 종류, 기록 공유, 서명, 반응, 권한, 관리자, 내보낸 사람, 삭제) (31장)
+22. 권한 화면: 사진·영상·음악·파일·링크를 따로, 멤버별 예외, 느린 모드 시간 막대 (33, 34장)
+23. 관리자 권한 세부(정보 바꾸기·관리자 추가·익명·남의 글 수정·직함) + 소유권 넘기기 화면 (33장)
+24. 초대 링크 여러 개(이름·기간·횟수·링크별 승인·들어온 사람) (35장)
+25. 관리 기록 거르기(종류·관리자)와 검색, 지운 메시지 보기 (36장)
+26. 반응: 일부만 허용 고르기 (37장)
+27. 그룹·채널 모두에게서 삭제 (31장)
+28. 내보낸 사람 목록·멤버 숨기기·멤버 검색 (34장)
+29. 슈퍼그룹 올리기 줄 + 방송 그룹 전환 흐름 (39장)
+30. 새 그룹 2단계(사진·자동 삭제·주제) / 새 채널(사진·설명·구독자 추가) (44장)
+
+### 3순위 — 보기·설정
+31. 대화 설정: 말풍선 모서리, 대화 목록 두 줄/세 줄, 강조색·테마 목록, 밤 모드 예약 (4장)
+32. 배경 고르기(갤러리·색·무늬) + 대화별 배경·테마 시트 (4.2)
+33. 이름 색·프로필 색(기준 앱 이름 색 7종부터 — 지금은 아바타 색을 이름 색으로 씀) (4.3, 26.3)
+34. 아바타 그라데이션(기준 앱은 위→아래 두 색, 우리 단색) (`Components.kt` `Avatar`)
+35. 하단 탭 치수(56dp·여백 8·모서리 28)와 길게 누르기 메뉴, 프로필 탭에 내 사진 (1장)
+36. 설정 첫 화면 큰 머리(90dp 사진·카메라 단추·22sp 이름) + 설정 검색 + 로그아웃 (2장)
+37. 데이터와 저장공간: 저장공간 사용량(종류별 지우기, 보관 기간, 최대 크기), 자동 다운로드 종류·크기별, 갤러리 저장, 데이터 사용량 (14~18장)
+38. 절전 화면 전체(배터리 기준 + 항목별) (21장)
+39. 기기 화면: 기기 이름·앱·마지막 활동, 다른 기기 모두 해제, 오래 안 쓴 기기 자동 해제, 상세 시트 (10장)
+40. 암호 잠금: 자동 잠금 시간, 목록 머리 자물쇠 (7장)
+41. 연락처: 정렬, 접속 상태, 길게 메뉴, 연락처 이름 바꾸기·메모 (42장)
+42. 보관함: 당겨 숨기기, 보관함 설정 화면 (25.6)
+43. 주제 목록 화면·주제 아이콘·주제 메뉴 (41장)
+44. 투표 세부(퀴즈·정답 설명·다시 투표·선택지 추가·섞기·결과 숨기기·기간) + 할 일 목록 + 연락처 보내기 + 음악 보내기 (26.8)
+45. 동그란 영상 메시지 녹화(엔진 `send_video_note` 있음) + 녹음 고정·밀어서 취소·한 번 듣기 (26.7)
+
+### 4순위 — 큰 설계가 필요한 것 (PARITY.md 넣는 순서와 같음)
+46. 스토리 전체(줄·보기·올리기·공개 범위, 끝단 암호화) (45장)
+47. 통화(1:1 → 그룹·라이브, 통화 탭) (43장)
+48. 번역·음성→글자(기기 안에서만) (22, 26장)
+49. 여러 계정 (1, 3장)
+50. 패스키, 링크 미리보기 만들기(보내는 기기), 미니앱 (8, 26.6장)

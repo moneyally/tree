@@ -28,5 +28,5 @@ curl -fsS -X POST -H "X-Tree-Admin: $TOKEN" "http://127.0.0.1:$PORT/v1/features/
 # The bot platform starts released on a new server; the bot tests need it.
 curl -fsS -X POST -H "X-Tree-Admin: $TOKEN" "http://127.0.0.1:$PORT/v1/features/server.bot_platform/apply" >/dev/null
 cd apps/desktop
-TREE_URL="http://127.0.0.1:$PORT" gradle -q --no-daemon test
+TREE_URL="http://127.0.0.1:$PORT" TREE_ADMIN="$TOKEN" gradle -q --no-daemon test
 echo "desktop model tests passed"

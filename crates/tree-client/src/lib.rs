@@ -26,6 +26,7 @@ pub mod messages;
 pub mod organize;
 pub mod outbox;
 pub mod payload;
+pub mod premium;
 pub mod pins;
 pub mod polls;
 pub mod profile;
@@ -222,6 +223,8 @@ pub enum Event {
     ChatEventChanged { group: Vec<u8>, id: String, from: MemberId, cancelled: bool },
     /// A member answered event `id` (`going`, `maybe` or `not`).
     Rsvp { group: Vec<u8>, id: String, from: MemberId, answer: String },
+    /// A member's premium look changed in this group ([`Session::member_premium`]).
+    Premium { group: Vec<u8>, member: MemberId },
     /// A member set (or `removed`) its profile photo in this group;
     /// [`Session::member_photo`] fetches it.
     ProfilePhoto { group: Vec<u8>, member: MemberId, removed: bool },
@@ -1518,6 +1521,7 @@ impl Session {
                 }
                 events.push(Event::RosterUpdated { group: gid.to_vec() });
             }
+            Some(Payload::Premium { until, sig, look }) => self.on_premium(gid, from, until, sig, look, events)?,
             Some(Payload::Profile { name, chat }) => {
                 // A name for this chat only counts while the chat allows them.
                 if chat && !self.chat_feature(gid, "chat.allow_per_chat_profiles")?.0 {

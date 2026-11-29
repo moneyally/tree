@@ -25,18 +25,21 @@ pub mod groups;
 pub mod history_share;
 pub mod invites;
 pub mod link;
+pub mod link_preview;
 pub mod links;
 pub mod location;
 pub mod media;
 pub mod messages;
 pub mod organize;
 pub mod outbox;
+pub mod passkeys;
 pub mod payload;
 pub mod premium;
 pub mod pins;
 pub mod polls;
 pub mod profile;
 pub mod public;
+pub mod recovery_password;
 pub mod refresh;
 pub mod relay;
 pub mod requests;
@@ -840,6 +843,10 @@ impl Session {
         let v = self.api.recovery_apply(&self.creds, &rk.public_key(), &rk.sign_set(account), cur.as_ref())?;
         let st = RecoveryStatus::from_json(&v);
         self.record_recovery(&st)?;
+        // A new phrase has no recovery password (recovery_password.rs); once it is in effect.
+        if st.pending.is_none() && self.recovery_password()?.is_some() {
+            self.forget_recovery_password()?;
+        }
         Ok((p, st))
     }
 

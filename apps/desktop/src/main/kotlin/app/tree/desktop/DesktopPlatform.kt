@@ -42,9 +42,8 @@ suspend fun desktopMedia(model: AppModel) {
 }
 
 /** The computer's side of the shared screens: file dialogs, paste instead of camera, PIN lock. */
-class DesktopPlatform(private val model: AppModel, private val scope: CoroutineScope) : TreePlatform {
+class DesktopPlatform(private val model: AppModel, private val scope: CoroutineScope, override val profilePath: String = profilePath()) : TreePlatform {
     override val isPhone = false
-    override val profilePath: String = profilePath()
     override val defaultServer: String = System.getenv("TREE_URL") ?: System.getProperty("tree.server") ?: "https://"
 
     @Composable

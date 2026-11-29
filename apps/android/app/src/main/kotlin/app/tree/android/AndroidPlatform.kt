@@ -43,6 +43,10 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
     // The system font, as the reference app uses (Roboto and the phone's Korean font).
     override val font: androidx.compose.ui.text.font.FontFamily? = null
 
+    /** Passkeys through Credential Manager on Android 9+ (PrivacySettingsActivity.java:732: SDK 28+). */
+    override val passkeyProvider: app.tree.shared.PasskeyProvider? =
+        if (android.os.Build.VERSION.SDK_INT >= 28) AndroidPasskeys(activity) else null
+
     private var pickPhoto: ((String) -> Unit)? = null
     private var pickFile: ((String) -> Unit)? = null
     private var createDoc: ((String) -> Unit)? = null

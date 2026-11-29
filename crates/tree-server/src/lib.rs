@@ -47,6 +47,8 @@ pub mod dice;
 pub mod public;
 pub mod push;
 pub mod recovery;
+pub mod recovery_password;
+pub mod passkeys;
 pub mod relay;
 pub mod reports;
 pub mod usernames;
@@ -290,6 +292,13 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/recovery/apply", post(recovery::apply))
         .route("/v1/recovery/release", post(recovery::release))
         .route("/v1/recovery/recover", post(recovery::recover))
+        .route("/v1/recovery/password", put(recovery_password::set).delete(recovery_password::clear))
+        .route("/v1/recovery/password/{lookup}", get(recovery_password::hint))
+        .route("/v1/passkeys", get(passkeys::list).post(passkeys::add))
+        .route("/v1/passkeys/options", get(passkeys::options))
+        .route("/v1/passkeys/login/options", post(passkeys::login_options))
+        .route("/v1/passkeys/login", post(passkeys::login))
+        .route("/v1/passkeys/{id}", delete(passkeys::delete))
         .route("/v1/push", post(push::set).delete(push::clear))
         .route("/v1/franking", post(reports::frank))
         .route("/v1/reports", post(reports::report).get(reports::list))

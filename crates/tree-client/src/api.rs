@@ -280,6 +280,31 @@ impl Api {
         Ok(Creds { account_id: field(&v, "account_id")?, device_id: field(&v, "device_id")?, key: key.clone() })
     }
 
+    /// A signed request of this device; the answer's JSON or the server's error.
+    pub fn signed(&self, c: &Creds, method: Method, path: &str, body: Option<&Value>) -> Result<Value, Error> {
+        self.call(c, method, path, body)?.ok()
+    }
+
+    /// A public request (no device yet): the answer's JSON or the server's error.
+    pub fn public_post(&self, path: &str) -> Result<Value, Error> {
+        self.assert_not_receiving(path);
+        let resp = self.http.post(format!("{}{}", self.base, path)).send().map_err(|e| Error::Network(e.to_string()))?;
+        let status = resp.status();
+        let text = resp.text().map_err(|e| Error::Network(e.to_string()))?;
+        let body = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::Null) };
+        Reply { status, body }.ok()
+    }
+
+    /// A new device joins the account of a passkey with its assertion
+    /// (fields base64url, as WebAuthn gives them); like [`Api::recover`].
+    pub fn passkey_login(&self, key: &SigningKey, id: &str, authenticator_data: &str, client_data: &str, signature: &str, pow_bits: u32) -> Result<Creds, Error> {
+        let public = key.verifying_key().to_bytes();
+        let nonce = solve_pow(&public, pow_bits);
+        let body = json!({ "id": id, "authenticator_data": authenticator_data, "client_data": client_data, "signature": signature, "auth_pub": b64(&public), "pow_nonce": nonce });
+        let v = self.request(key, "", Method::POST, "/v1/passkeys/login", Some(&body))?.ok()?;
+        Ok(Creds { account_id: field(&v, "account_id")?, device_id: field(&v, "device_id")?, key: key.clone() })
+    }
+
     /// A request with a bot token instead of a device signature (the
     /// gateway's registration, PROTOCOL.md 8.16).
     pub fn with_bot_token(&self, method: Method, path: &str, token: &str, body: Option<&Value>) -> Result<Value, Error> {
@@ -384,6 +409,33 @@ impl Api {
     pub fn recovery_release(&self, c: &Creds, current: Option<&[u8; 64]>) -> Result<Value, Error> {
         let body = json!({ "current_signature": current.map(|s| b64(s)) });
         self.call(c, Method::POST, "/v1/recovery/release", Some(&body))?.ok()
+    }
+
+    /// Two-step verification: stores the phrase's lookup id and the sealed hint.
+    pub fn recovery_password_set(&self, c: &Creds, lookup: &[u8; 32], sealed_hint: &[u8]) -> Result<Value, Error> {
+        let body = json!({ "lookup": hex::encode(lookup), "hint": b64(sealed_hint) });
+        self.call(c, Method::PUT, "/v1/recovery/password", Some(&body))?.ok()
+    }
+
+    pub fn recovery_password_clear(&self, c: &Creds) -> Result<Value, Error> {
+        self.call(c, Method::DELETE, "/v1/recovery/password", None)?.ok()
+    }
+
+    /// The sealed hint behind a lookup id (no sign-in: a new device asks);
+    /// `None` when that phrase has no password.
+    pub fn recovery_password_hint(&self, lookup: &[u8; 32]) -> Result<Option<Vec<u8>>, Error> {
+        let path = format!("/v1/recovery/password/{}", hex::encode(lookup));
+        self.assert_not_receiving(&path);
+        let resp = self.http.get(format!("{}{}", self.base, path)).send().map_err(|e| Error::Network(e.to_string()))?;
+        let status = resp.status();
+        if status == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let v: Value = resp.json().map_err(|e| Error::Network(e.to_string()))?;
+        if !status.is_success() {
+            return Err(Error::Server { status: status.as_u16(), code: v["code"].as_str().unwrap_or("").to_string() });
+        }
+        Ok(Some(crate::api::unb64(v["hint"].as_str().unwrap_or(""))?))
     }
 
     /// The server's premium public key (no sign-in), base64.

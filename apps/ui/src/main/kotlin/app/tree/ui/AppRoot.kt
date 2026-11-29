@@ -138,7 +138,11 @@ fun TreeUi(model: AppModel, platform: TreePlatform, nav: TreeNav, dark: Boolean?
         TreeTheme(dark = night, font = platform.font, theme = look.currentTheme(night), accent = look.accents[look.currentTheme(night)]) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Box(Modifier.fillMaxSize()) {
-                    if (!state.signedIn) Onboarding(model, platform) else Signed(model, platform, nav, state)
+                    if (!state.signedIn) {
+                        Onboarding(model, platform)
+                        // "Add Account" (LoginActivity for a free account): back returns to the account it came from.
+                        LocalAccounts.current?.let { acc -> if (acc.state.collectAsState().value.adding != null) AddingBar(acc) }
+                    } else Signed(model, platform, nav, state)
                     Toast(model, state)
                 }
             }
@@ -226,6 +230,8 @@ private fun HomeTabs(model: AppModel, platform: TreePlatform, nav: TreeNav, stat
         // The chat list draws its own, under its compose button (the button sits above the fade).
         if (nav.tab != Tab.CHATS) TabsFade(Modifier.align(Alignment.BottomCenter))
         FloatingTabBar(model, platform, nav, state, Modifier.align(Alignment.BottomCenter))
+        // "Long tap to switch accounts" above the profile tab (AccountsUi.kt).
+        AccountSwitchHint(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 72.dp, end = 8.dp))
     }
 }
 
@@ -272,7 +278,7 @@ private fun FloatingTabBar(model: AppModel, platform: TreePlatform, nav: TreeNav
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
                     .background(if (selected) selIcon.copy(alpha = 0.09f) else androidx.compose.ui.graphics.Color.Transparent)
                     // Long press (MainTabsActivity.java:335-338): chats → folders, contacts → its menu.
-                    .combinedClickable(onClick = { nav.tab = tab; nav.home() }, onLongClick = { if (tab == Tab.CHATS || tab == Tab.CONTACTS) menu = true }),
+                    .combinedClickable(onClick = { nav.tab = tab; nav.home() }, onLongClick = { if (tab == Tab.CHATS || tab == Tab.CONTACTS || tab == Tab.PROFILE) menu = true }),
             ) {
                 TabLongMenu(model, nav, state, tab, menu) { menu = false }
                 if (tab == Tab.PROFILE) Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp)) { Avatar(state.name, state.account, 22.dp, image = myPhoto) }
@@ -309,7 +315,7 @@ internal fun nowMinutes(): Int = java.time.LocalTime.now().let { it.hour * 60 + 
  */
 @Composable
 private fun TabLongMenu(model: AppModel, nav: TreeNav, state: UiState, tab: Tab, open: Boolean, onDismiss: () -> Unit) {
-    androidx.compose.material3.DropdownMenu(open, onDismiss) {
+    if (tab != Tab.PROFILE) androidx.compose.material3.DropdownMenu(open, onDismiss) {
         when (tab) {
             Tab.CHATS -> {
                 (listOf<Pair<String?, String>>(null to t("모든 대화", "All Chats")) + state.folders.map { it.name to folderLabel(it) }).forEach { (key, label) ->
@@ -324,6 +330,8 @@ private fun TabLongMenu(model: AppModel, nav: TreeNav, state: UiState, tab: Tab,
             else -> {}
         }
     }
+    // Profile: the account selector (MainTabsActivity.java:338, openAccountSelector), AccountsUi.kt.
+    if (tab == Tab.PROFILE) AccountSelector(open, nav, onDismiss)
 }
 
 /** A folder's name as the tabs show it (built-in folders by their kind). */

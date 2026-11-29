@@ -212,8 +212,10 @@ internal fun Composer(
         // Mentions by the names shown here.
         val (mentions, all) = if (chat.others > 1) mentionsIn(v, state.names) else emptyList<String>() to false
         scope.launch {
+            // The link preview this device made (LinkPreviews.kt): its picture goes up encrypted first.
+            val preview = if (state.groups.topic == null) model.links.take(chat.id, v) else null.also { model.links.clear(chat.id) }
             if (state.groups.topic != null) model.sendInTopic(chat.id, v)
-            else model.send(chat.id, v, silent = silent || silentChannel, mentions = mentions, all = all, replyTo = r?.id, quote = q, extReply = x, entities = entities)
+            else model.send(chat.id, v, silent = silent || silentChannel, mentions = mentions, all = all, replyTo = r?.id, quote = q, extReply = x, entities = entities, preview = preview)
             model.typing(chat.id, false)
             model.saveDraft(chat.id, "")
         }
@@ -231,12 +233,19 @@ internal fun Composer(
         Column(Modifier.fillMaxWidth().glassIsland(g)) {
             // Top panel (spec §6): reply, quote, reply from another chat; 48 dp, inside the island.
             val ext = nav.extReply
+            // The link of the text (ChatActivity searchLinks): fetched by this device, shown as the web page panel.
+            LaunchedEffect(platform) { model.links.shrink = linkShrink(platform) }
+            LaunchedEffect(chat.id, text) { delay(300); model.links.onText(chat.id, text) }
+            val linkDraft = model.links.state.collectAsState().value[chat.id]?.takeIf { !it.removed }
+            var linkOptions by remember(chat.id) { mutableStateOf(false) }
+            if (linkOptions && linkDraft != null) LinkOptionsSheet(model, platform, chat.id, linkDraft, text) { linkOptions = false }
             when {
                 replyTo != null -> TopPanel(g,
                     if (quote != null) Icons.Rounded.FormatQuote else Icons.AutoMirrored.Rounded.Reply,
                     (state.names[replyTo.sender]?.takeIf { it.isNotBlank() } ?: state.name).let { n -> if (quote != null) t("${n}의 인용에 답장", "Reply to quote by $n") else t("${n}에게 답장", "Reply to $n") },
                     quote ?: Format.preview(replyTo), clearReply)
                 ext != null -> TopPanel(g, Icons.AutoMirrored.Rounded.Forward, t("${ext.name}에게 답장", "Reply to ${ext.name}") + (ext.chat?.let { " · $it" } ?: ""), ext.text) { nav.extReply = null }
+                linkDraft != null -> LinkTopPanel(g, linkDraft, onOpen = { linkOptions = true }) { model.links.remove(chat.id) }
             }
             // Inline mode (BotKeyboards.kt): "@bot query" asks the bot; its results sit above the input.
             val botKit by model.botKit.state.collectAsState()

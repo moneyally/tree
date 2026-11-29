@@ -74,15 +74,16 @@ fun Onboarding(model: AppModel, platform: TreePlatform) {
     val link = model.state.collectAsState().value.link
     if (link != null) { LinkScreen(model, link, newDevice = true); return }
     when (step) {
-        Step.WELCOME -> Welcome(onCreate = { step = Step.CREATE }, onLink = { step = Step.LINK })
+        Step.WELCOME -> Welcome(onCreate = { step = Step.CREATE }, onLink = { step = Step.LINK }, onRecover = { step = Step.RECOVERY })
         Step.CREATE -> CreateAccount(model, platform, onBack = { step = Step.WELCOME }, link = false)
         Step.LINK -> CreateAccount(model, platform, onBack = { step = Step.WELCOME }, link = true)
-        Step.RECOVERY -> {}
+        // Recover with the recovery phrase, and its two-step password (TwoStepUi.kt).
+        Step.RECOVERY -> RecoverAccountScreen(model, platform, onBack = { step = Step.WELCOME })
     }
 }
 
 @Composable
-private fun Welcome(onCreate: () -> Unit, onLink: () -> Unit) {
+private fun Welcome(onCreate: () -> Unit, onLink: () -> Unit, onRecover: () -> Unit = {}) {
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -111,6 +112,8 @@ private fun Welcome(onCreate: () -> Unit, onLink: () -> Unit) {
                 Spacer(Modifier.size(10.dp))
                 Text(t("이미 쓰는 기기가 있어요 · QR로 연결", "I already use Tree · link with QR"), style = MaterialTheme.typography.labelLarge)
             }
+            Spacer(Modifier.height(4.dp))
+            QuietButton(t("복구 문구로 계정 되찾기", "Recover my account with the recovery phrase"), onRecover)
         }
         Spacer(Modifier.height(32.dp))
     }
@@ -226,6 +229,7 @@ private fun CreateAccount(model: AppModel, platform: TreePlatform, onBack: () ->
 @Composable
 private fun Unlock(model: AppModel, platform: TreePlatform) {
     val scope = rememberCoroutineScope()
+    val accounts = LocalAccounts.current
     var pass by remember { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
@@ -244,7 +248,13 @@ private fun Unlock(model: AppModel, platform: TreePlatform) {
                 shape = RoundedCornerShape(16.dp), colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
             )
             PillButton(t("열기", "Open"), enabled = pass.isNotEmpty(), onClick = {
-                scope.launch { if (model.openProfile(platform.profilePath, pass)) model.startSyncLoop() }
+                scope.launch {
+                    if (model.openProfile(platform.profilePath, pass)) {
+                        model.startSyncLoop()
+                        // The other accounts on this device that share this passphrase open too (Accounts.kt).
+                        accounts?.unlockOthers(pass)
+                    }
+                }
             })
             platform.UnlockOptions { model.startSyncLoop() }
         }

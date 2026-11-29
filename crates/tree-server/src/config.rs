@@ -105,6 +105,9 @@ pub struct Config {
     pub relay_max_bytes: usize,
     /// `RELAY_ALLOW_HTTP`: allow `http://` and local upstreams (tests only).
     pub relay_allow_http: bool,
+    /// `PASSKEY_RP_ID`: the WebAuthn relying-party id (the domain the apps are
+    /// associated with). Unset = passkeys off (src/passkeys.rs).
+    pub passkey_rp_id: Option<String>,
     /// `MAX_BOTS_PER_OWNER`: bots one account may own (PROTOCOL.md 8.16).
     pub max_bots_per_owner: u32,
     /// `BOT_TOKEN_KEY`: 64 hex characters, the key of the bot token HMACs.
@@ -184,6 +187,7 @@ impl Default for Config {
             map_tile_url: None,
             relay_max_bytes: 8 * 1024 * 1024,
             relay_allow_http: false,
+            passkey_rp_id: None,
             max_bots_per_owner: 20,
             bot_token_key: None,
             bot_rate_per_sec: 10.0,
@@ -294,6 +298,7 @@ impl Config {
             map_tile_url: env_opt("MAP_TILE_URL"),
             relay_max_bytes: env_parse("RELAY_MAX_BYTES", d.relay_max_bytes)?,
             relay_allow_http: env_parse("RELAY_ALLOW_HTTP", d.relay_allow_http)?,
+            passkey_rp_id: std::env::var("PASSKEY_RP_ID").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             max_bots_per_owner: env_parse("MAX_BOTS_PER_OWNER", d.max_bots_per_owner)?,
             bot_token_key,
             bot_rate_per_sec: env_parse("BOT_RATE_PER_SEC", d.bot_rate_per_sec)?,

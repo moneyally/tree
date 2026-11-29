@@ -136,6 +136,8 @@ internal fun NotificationsPage(model: AppModel, nav: TreeNav, state: UiState) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var dialog by remember { mutableStateOf<String?>(null) }
     var confirmOff by remember { mutableStateOf<NotifyType?>(null) }
+    // "Show notifications for" → All Accounts, with two or more accounts (AccountsUi.kt).
+    AllAccountsBlock()
     CardGroup(title = t("대화 알림", "Notifications for chats")) {
         listOf(NotifyType.PRIVATE, NotifyType.GROUP, NotifyType.CHANNEL, NotifyType.STORIES, NotifyType.REACTIONS).forEachIndexed { i, type ->
             if (i > 0) RowDivider(64.dp)

@@ -3913,11 +3913,13 @@ dependencies = [
 name = "tree-client"
 version = "0.1.0"
 dependencies = [
+ "argon2",
  "base64 0.22.1",
  "ed25519-dalek",
  "getrandom 0.2.17",
  "hex",
  "hmac 0.12.1",
+ "p256",
  "reqwest",
  "serde",
  "serde_json",
@@ -3984,6 +3986,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "libc",
+ "p256",
  "reqwest",
  "serde",
  "serde_json",

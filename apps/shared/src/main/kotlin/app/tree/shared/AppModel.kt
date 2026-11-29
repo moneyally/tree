@@ -194,6 +194,13 @@ class AppModel(
     var notifier: ((String, String?) -> Unit)? = null
     /** If set, used instead of [notifier]: also sound, vibration and importance (NotifySettings.kt). */
     var notifyOut: ((NotifyOut) -> Unit)? = null
+    /** Several accounts on this device: whose notifications these are (Accounts.kt); null with one account. */
+    @Volatile var accountContext: AccountContext? = null
+    /** The profile was closed: "lock" (app lock), "logout" or "delete" (Accounts.kt follows it). */
+    var onClosed: ((String) -> Unit)? = null
+    /** Like [notifier], with the account's name while several accounts are open (NotificationsController.java:4341). */
+    var accountNotifier: ((String, String?, String?) -> Unit)? = null
+
     /** Where files that download by themselves (`user.auto_download`) go; set by the platform. */
     var downloadDir: java.io.File? = null
 
@@ -215,6 +222,12 @@ class AppModel(
     val sessions = SessionsModel(this)
     /** Profile, privacy rules, default auto-delete timer, recent searches (AccountPrivacy.kt). */
     val account = AccountPrivacy(this)
+    /** The link preview of the text being written, made by this device (LinkPreviews.kt). */
+    val links = LinkPreviews(this)
+    /** Two-step verification: the recovery password (TwoStep.kt). */
+    val twoStep = TwoStep(this)
+    /** Passkeys of this account (Passkeys.kt). */
+    val passkeys = Passkeys(this)
 
     internal fun showError(e: TreeException) = _state.update { it.copy(error = describe(e)) }
 
@@ -260,7 +273,21 @@ class AppModel(
         stop()
         session = null
         _state.value = UiState()
+        onClosed?.invoke("delete")
         return true
+    }
+
+    /** Opens a profile in the background (Accounts.unlockOthers): a wrong passphrase leaves no error behind. */
+    suspend fun openQuietly(path: String, passphrase: String): Boolean =
+        openProfile(path, passphrase).also { if (!it) _state.update { s -> s.copy(error = null) } }
+
+    /** Closes the profile without telling anyone (the other accounts lock with the app lock). */
+    suspend fun closeQuietly() {
+        val s = session ?: return
+        stop()
+        session = null
+        withContext(io) { s.close() }
+        _state.value = UiState()
     }
 
     internal suspend fun signIn(path: String, make: () -> TreeSession): Boolean {
@@ -352,6 +379,7 @@ class AppModel(
         session = null
         withContext(io) { s.close() }
         _state.value = UiState()
+        onClosed?.invoke("lock")
         return true
     }
 
@@ -365,6 +393,7 @@ class AppModel(
         session = null
         withContext(io) { s.close() }
         _state.value = UiState()
+        onClosed?.invoke("logout")
     }
 
     suspend fun syncNow() {
@@ -783,9 +812,13 @@ class AppModel(
         extReply: uniffi.tree_ffi.ExtReplyInfo? = null,
         /** Formatting as entities (the rich editor's); replaces markup when given. */
         entities: List<uniffi.tree_ffi.TextEntity> = emptyList(),
+        /** The sender-made link preview (LinkPreviews.take). */
+        preview: uniffi.tree_ffi.Preview? = null,
     ): Boolean {
         if (text.isBlank()) return false
         val q = quote?.takeIf { q -> q.isNotBlank() && replyTo != null }
+        if (preview != null) return (call { it.sendWithPreview(group, text, entities, formatted, mentions, all, silent, replyTo, q, extReply, preview) } != null)
+            .also { if (it) wallpapers.sent(); refresh() }
         return (call { if (entities.isNotEmpty()) it.sendRich(group, text, entities, mentions, all, silent, replyTo, q, extReply) else it.sendMessage(group, text, formatted, mentions, all, silent, replyTo, q, extReply) } != null)
             .also { if (it) wallpapers.sent(); refresh() }
     }

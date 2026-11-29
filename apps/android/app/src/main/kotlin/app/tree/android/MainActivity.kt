@@ -34,11 +34,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingLink = intent?.dataString
-        val profile = app.profile
-        val platform = AndroidPlatform(this, model, profile)
-        val nav = TreeNav()
         enableEdgeToEdge()
         setContent {
+            // The selected account (Accounts.kt): a switch gives the screens another model and a fresh stack.
+            val model by app.accounts.active.collectAsState()
+            val profile = androidx.compose.runtime.remember(model) { app.accounts.pathOf(app.accounts.slotOf(model) ?: 0) }
+            val platform = androidx.compose.runtime.remember(model) { AndroidPlatform(this, model, profile) }
+            val nav = androidx.compose.runtime.remember(model) { TreeNav() }
             val state by model.state.collectAsState()
             // Screenshots and the recent-apps preview (APP_PROTOCOL.md 6.3).
             LaunchedEffect(state.screenshotBlocked, state.features) { applyWindow(state) }
@@ -70,7 +72,7 @@ class MainActivity : ComponentActivity() {
                 platform.Launchers()
                 // The system back button walks back through the app's screens.
                 androidx.activity.compose.BackHandler(enabled = nav.canPop) { nav.pop() }
-                TreeUi(model, platform, nav)
+                androidx.compose.runtime.CompositionLocalProvider(app.tree.ui.LocalAccounts provides app.accounts) { TreeUi(model, platform, nav) }
             }
         }
     }

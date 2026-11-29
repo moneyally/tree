@@ -170,7 +170,8 @@ object Notifier {
     private fun allowed(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < 33 || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    fun show(ctx: Context, title: String, text: String?) {
+    /** [account]: the account's first name while several are open, as the subtext (NotificationsController.java:4341-4345, 5732). */
+    fun show(ctx: Context, title: String, text: String?, account: String? = null) {
         if (!allowed(ctx)) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -180,7 +181,8 @@ object Notifier {
             .setContentIntent(open)
             .setAutoCancel(true)
         if (text != null) n.setContentText(text)
-        nm.notify(title.hashCode(), n.build())
+        if (account != null) n.setSubText(account)
+        nm.notify((account + title).hashCode(), n.build())
     }
 
     /** While the profile is locked: no name, no text. */

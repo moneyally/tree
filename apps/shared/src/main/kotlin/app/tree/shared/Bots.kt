@@ -110,3 +110,34 @@ internal fun AppModel.onBotAnswer(text: String?) {
     val t = text ?: Strings.t("bot_answer_empty")
     _state.update { it.copy(bots = it.bots.copy(answer = t), notice = t) }
 }
+
+// --- BotMother's profile, settings, apps and games (docs/BOTMOTHER_SPEC.md 2, 6.2) ---
+
+/** Changes profile fields and settings; reloads the owner's bots. */
+suspend fun AppModel.editBot(account: String, edit: uniffi.tree_ffi.BotEdit): Boolean =
+    (call { it.editBot(account, edit) } != null).also { loadBots() }
+
+/** Uploads a public bot picture; the reference for [editBot] or an app. */
+suspend fun AppModel.uploadBotPicture(bytes: ByteArray): String? = call { it.uploadBotPicture(bytes) }
+
+suspend fun AppModel.botApps(account: String): List<uniffi.tree_ffi.BotAppInfo> = call { it.botApps(account) } ?: emptyList()
+
+suspend fun AppModel.putBotApp(account: String, app: uniffi.tree_ffi.BotAppInfo): Boolean = call { it.putBotApp(account, app) } != null
+
+suspend fun AppModel.deleteBotApp(account: String, kind: String, shortName: String): Boolean = call { it.deleteBotApp(account, kind, shortName) } != null
+
+/** Gives the bot to the person @[username] (who must have talked to it). */
+suspend fun AppModel.transferBot(account: String, username: String): Boolean {
+    val to = call { it.find(username.trim().removePrefix("@")) } ?: return false
+    return (call { it.transferBot(account, to) } != null).also { loadBots() }
+}
+
+/**
+ * Commands as BotFather takes them, one per line: `command - Description`
+ * (and our older `/command Description`).
+ */
+fun parseBotCommands(text: String): List<BotCommandInfo> = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
+    val dash = Regex("^/?([A-Za-z0-9_]+)\\s+-\\s+(.*)$").find(line)
+    if (dash != null) BotCommandInfo(dash.groupValues[1].lowercase(), dash.groupValues[2].trim())
+    else BotCommandInfo(line.substringBefore(' ').removePrefix("/").lowercase(), line.substringAfter(' ', "").trim())
+}

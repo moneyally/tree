@@ -71,7 +71,9 @@ fn receipts_typing_notes_labels_folders() {
     assert!(ev.iter().any(|e| matches!(e, Event::GroupSafetyNotice { adder, .. } if adder == carol.account_id())), "{ev:?}");
     dave.sync(0).unwrap();
 
-    // Folders: user folders, built-in ones, quiet folder for muted chats.
+    // Folders: user folders, built-in ones (released by default, as the
+    // reference makes none), quiet folder for muted chats.
+    bob.apply_feature("user.default_folders", None).unwrap();
     bob.create_folder("family").unwrap();
     bob.file_chat("family", &g, true).unwrap();
     assert!(bob.create_folder("").is_err());

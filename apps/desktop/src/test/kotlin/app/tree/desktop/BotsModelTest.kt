@@ -81,4 +81,88 @@ class BotsModelTest {
         assertTrue(alice.state.value.bots.mine.isEmpty())
         alice.stop()
     }
+
+    /**
+     * BotMother, as @BotFather: /newbot asks the name then the username;
+     * bot commands pick the bot from reply buttons; /setcommands takes
+     * "command - Description" and /empty; /mybots is an inline menu edited
+     * in place; /newapp makes a direct-link app; /cancel names the command.
+     */
+    @Test
+    fun botMotherFollowsTheReferenceSteps() = runBlocking {
+        val m = AppModel(this, Dispatchers.IO)
+        assertTrue(m.createAccount("$dir/bm.db", "pw", "bm", url, 8u))
+        val g = m.botMother
+        fun last() = g.lines.value.last()
+        g.send("/newbot")
+        g.send("Weather Bot")
+        g.send("bm_weather_bot")
+        assertNotNull(last().secret, "token shown: ${last().text}")
+        val bot = m.state.value.bots.mine.single()
+        assertEquals("Weather Bot", bot.bot.name)
+
+        g.send("/setabouttext")
+        assertEquals(listOf("@bm_weather_bot"), last().buttons, "choose from reply buttons")
+        g.send("@bm_weather_bot")
+        g.send("Forecasts")
+        g.send("/setcommands")
+        g.send("@bm_weather_bot")
+        g.send("today - Weather today\nweek - This week")
+        val b = m.state.value.bots.mine.single().bot
+        assertEquals("Forecasts", b.about)
+        assertEquals(listOf("today" to "Weather today", "week" to "This week"), b.commands.map { it.command to it.description })
+        g.send("/setcommands @bm_weather_bot")
+        g.send("/empty")
+        assertTrue(m.state.value.bots.mine.single().bot.commands.isEmpty())
+
+        g.send("/setinline @bm_weather_bot")
+        g.send("City…")
+        assertTrue(m.state.value.bots.mine.single().bot.inline)
+        assertEquals("City…", m.state.value.bots.mine.single().bot.inlinePlaceholder)
+        g.send("/setjoingroups @bm_weather_bot")
+        g.send(Strings.t("g_disable"))
+        assertFalse(m.state.value.bots.mine.single().bot.joinGroups)
+
+        // /cancel names the command being answered.
+        g.send("/setname @bm_weather_bot")
+        g.send("/cancel")
+        assertTrue(last().text.contains("/setname"), last().text)
+
+        // /mybots: one message, edited in place.
+        g.send("/mybots")
+        val menu = last()
+        assertEquals("@bm_weather_bot", menu.inline.single().single().text)
+        g.press(menu.id, menu.inline[0][0].data)
+        val inBot = g.lines.value.single { it.id == menu.id }
+        assertTrue(inBot.text.contains("Weather Bot"), inBot.text)
+        val settings = inBot.inline.flatten().single { it.text == Strings.t("g_m_settings") }
+        g.press(menu.id, settings.data)
+        val mb = g.lines.value.single { it.id == menu.id }.inline.flatten().single { it.text == Strings.t("g_m_rights_groups") }
+        g.press(menu.id, mb.data)
+        val del = g.lines.value.single { it.id == menu.id }.inline.flatten().first { it.data.endsWith("can_delete_messages") }
+        g.press(menu.id, del.data)
+        assertEquals(listOf("can_delete_messages"), m.state.value.bots.mine.single().adminRightsGroups)
+
+        // A direct-link mini app.
+        g.send("/newapp @bm_weather_bot")
+        g.send("Radar")
+        g.send("Rain radar")
+        g.sendImage(byteArrayOf(1, 2, 3), "image/png")
+        g.send("/empty")
+        g.send("https://radar.example.com/")
+        g.send("radar")
+        assertEquals("tree://app/bm_weather_bot/radar", last().secret, last().text)
+        val app = m.botApps(bot.bot.account).single()
+        assertEquals(Triple("Radar", "Rain radar", "https://radar.example.com/"), Triple(app.title, app.description, app.url))
+        assertNotNull(app.photo)
+        g.send("/deleteapp")
+        g.send("@bm_weather_bot/radar")
+        g.send(Strings.t("g_sure_phrase"))
+        assertTrue(m.botApps(bot.bot.account).isEmpty())
+
+        g.send("/deletebot @bm_weather_bot")
+        g.send(Strings.t("g_sure_phrase"))
+        assertTrue(m.state.value.bots.mine.isEmpty())
+        m.stop()
+    }
 }

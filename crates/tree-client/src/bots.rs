@@ -99,6 +99,9 @@ pub(crate) fn inner_key(local_id: &str) -> String {
     format!("botlane-item/{local_id}")
 }
 
+/// Largest bot picture.
+pub const MAX_PICTURE: u64 = 5 * 1024 * 1024;
+
 /// One command a bot lists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct BotCommand {
@@ -124,6 +127,65 @@ pub struct BotInfo {
     pub inline: bool,
     /// `bot.directory`.
     pub directory: bool,
+    /// Display name (/setname); the username when none was set.
+    #[serde(default)]
+    pub name: String,
+    /// Short description (/setabouttext), on the profile.
+    #[serde(default)]
+    pub about: String,
+    /// Upload id of the profile photo (/setuserpic).
+    #[serde(default)]
+    pub userpic: Option<String>,
+    #[serde(default)]
+    pub description_pic: Option<String>,
+    /// Shown after "@bot " in the input field (/setinline).
+    #[serde(default)]
+    pub inline_placeholder: String,
+    #[serde(default)]
+    pub inline_geo: bool,
+    /// 0 (off), 1, 10, 100, 1000.
+    #[serde(default)]
+    pub inline_feedback: u32,
+    /// Bot API MenuButton (`{"type": "default" | "commands" | "web_app", ...}`).
+    #[serde(default)]
+    pub menu_button: Value,
+    /// Main Mini App (`{"url", "mode", ...}`).
+    #[serde(default)]
+    pub main_app: Option<Value>,
+    /// setMySettings flags.
+    #[serde(default)]
+    pub settings: Value,
+}
+
+impl BotInfo {
+    /// The name people see.
+    pub fn display_name(&self) -> &str {
+        if self.name.is_empty() { &self.username } else { &self.name }
+    }
+
+    /// The menu button as (text, url) when it opens a mini app.
+    pub fn menu_web_app(&self) -> Option<(String, String)> {
+        (self.menu_button["type"] == "web_app").then(|| {
+            (self.menu_button["text"].as_str().unwrap_or_default().to_string(), self.menu_button["web_app"]["url"].as_str().unwrap_or_default().to_string())
+        })
+    }
+}
+
+/// A direct-link mini app or a game of a bot (/newapp, /newgame).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct BotApp {
+    /// "app" or "game".
+    pub kind: String,
+    pub short_name: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub photo: Option<String>,
+    #[serde(default)]
+    pub gif: Option<String>,
+    #[serde(default)]
+    pub url: String,
 }
 
 impl BotInfo {
@@ -156,6 +218,11 @@ pub struct OwnedBot {
     /// Open reports about the bot.
     pub reports_open: u32,
     pub features: Vec<BotFeature>,
+    /// Login widget domain (/setdomain).
+    pub domain: String,
+    /// Default administrator rights in groups / channels.
+    pub admin_rights_groups: Option<Value>,
+    pub admin_rights_channels: Option<Value>,
 }
 
 impl OwnedBot {
@@ -179,6 +246,9 @@ impl OwnedBot {
             contacts: n("contacts"),
             reports_open: n("reports_open"),
             features,
+            domain: v["domain"].as_str().unwrap_or_default().to_string(),
+            admin_rights_groups: v.get("admin_rights_groups").filter(|x| !x.is_null()).cloned(),
+            admin_rights_channels: v.get("admin_rights_channels").filter(|x| !x.is_null()).cloned(),
         })
     }
 }
@@ -284,6 +354,72 @@ impl Session {
             body["commands"] = json!(c);
         }
         OwnedBot::from_json(&self.api.bots(&self.creds, Method::PUT, &format!("/v1/bots/{account}/profile"), Some(&body))?)
+    }
+
+    /// Changes any of the bot's profile fields and settings: a JSON object
+    /// with the server's `PUT /v1/bots/{id}/profile` fields (`name`,
+    /// `about`, `description`, `commands`, `userpic`, `description_pic`,
+    /// `inline_placeholder`, `inline_geo`, `inline_feedback`, `menu_button`,
+    /// `domain`, `main_app`, `admin_rights_groups`, `admin_rights_channels`,
+    /// `settings`). Absent fields stay as they are.
+    pub fn edit_bot(&self, account: &str, fields: &Value) -> Result<OwnedBot, Error> {
+        if !fields.is_object() {
+            return Err(Error::Usage("bot fields are an object".into()));
+        }
+        OwnedBot::from_json(&self.api.bots(&self.creds, Method::PUT, &format!("/v1/bots/{account}/profile"), Some(fields))?)
+    }
+
+    /// Uploads a public picture (bot photo, description picture, mini app
+    /// photo or GIF). The answer is the reference to store in the profile;
+    /// whoever has it can open the picture, as it is public.
+    pub fn upload_bot_picture(&self, bytes: &[u8]) -> Result<String, Error> {
+        if bytes.len() as u64 > MAX_PICTURE {
+            return Err(Error::Usage("a picture is at most 5 MB".into()));
+        }
+        let r = self.upload_blob(bytes)?;
+        Ok(format!("{}.{}.{}.{}.{}", r.id, r.key, r.size, r.pt_sha256, r.v))
+    }
+
+    /// Opens a picture reference made by [`Self::upload_bot_picture`].
+    pub fn bot_picture(&self, reference: &str) -> Result<Vec<u8>, Error> {
+        let p: Vec<&str> = reference.split('.').collect();
+        let [id, key, size, sha, v] = p[..] else { return Err(Error::Usage("not a picture reference".into())) };
+        let r = crate::payload::BlobRef {
+            id: id.to_string(),
+            key: key.to_string(),
+            size: size.parse().map_err(|_| Error::Usage("not a picture reference".into()))?,
+            pt_sha256: sha.to_string(),
+            v: v.parse().map_err(|_| Error::Usage("not a picture reference".into()))?,
+        };
+        Ok(self.download_blob(&r, MAX_PICTURE)?.to_vec())
+    }
+
+    /// The bot's direct-link mini apps and games.
+    pub fn bot_apps(&self, account: &str) -> Result<Vec<BotApp>, Error> {
+        let v = self.api.bots(&self.creds, Method::GET, &format!("/v1/bots/{account}/apps"), None)?;
+        Ok(serde_json::from_value(v["apps"].clone()).unwrap_or_default())
+    }
+
+    /// Creates or changes a mini app (`kind` "app") or game ("game").
+    pub fn put_bot_app(&self, account: &str, app: &BotApp) -> Result<BotApp, Error> {
+        if app.kind != "app" && app.kind != "game" {
+            return Err(Error::Usage("kind is app or game".into()));
+        }
+        let body = json!({ "title": app.title, "description": app.description, "photo": app.photo, "gif": app.gif, "url": app.url });
+        let v = self.api.bots(&self.creds, Method::PUT, &format!("/v1/bots/{account}/apps/{}/{}", app.kind, app.short_name), Some(&body))?;
+        serde_json::from_value(v).map_err(|e| Error::Protocol(e.to_string()))
+    }
+
+    pub fn delete_bot_app(&self, account: &str, kind: &str, short_name: &str) -> Result<(), Error> {
+        self.api.bots(&self.creds, Method::DELETE, &format!("/v1/bots/{account}/apps/{kind}/{short_name}"), None)?;
+        Ok(())
+    }
+
+    /// Gives the bot to `to` (a person who has talked to it). Permanent; the
+    /// token stops working and the new owner makes a new one.
+    pub fn transfer_bot(&self, account: &str, to: &str) -> Result<(), Error> {
+        self.api.bots(&self.creds, Method::POST, &format!("/v1/bots/{account}/transfer"), Some(&json!({ "to": to })))?;
+        Ok(())
     }
 
     /// Applies or releases a bot feature (`bot.privacy_mode`,

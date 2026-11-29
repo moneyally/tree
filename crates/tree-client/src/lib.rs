@@ -62,7 +62,7 @@ use tree_core::{
 use zeroize::Zeroizing;
 
 pub use api::{Api, Creds};
-pub use bots::{BotCommand, BotFeature, BotInfo, OwnedBot};
+pub use bots::{BotApp, BotCommand, BotFeature, BotInfo, OwnedBot};
 pub use payload::Button;
 pub use link::{LinkStatus, NewDevice};
 pub use media::{Downloader, MediaMeta, SendOptions, Source, Transfer, TransferState, Transfers};

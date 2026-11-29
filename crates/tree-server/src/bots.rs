@@ -231,9 +231,24 @@ pub struct Bot {
     pub inline: bool,
     pub directory: bool,
     pub created_day: i64,
+    pub name: String,
+    pub about: String,
+    pub userpic: Option<String>,
+    pub description_pic: Option<String>,
+    pub inline_placeholder: String,
+    pub inline_geo: bool,
+    pub inline_feedback: i64,
+    pub menu_button: Value,
+    pub domain: String,
+    pub main_app: Option<Value>,
+    pub admin_rights_groups: Option<Value>,
+    pub admin_rights_channels: Option<Value>,
+    pub settings: Value,
 }
 
-const BOT_COLS: &str = "account_id, owner_account, username, description, commands, token_mac, token_gen, privacy_mode, join_groups, inline, directory, created_day";
+const BOT_COLS: &str = "account_id, owner_account, username, description, commands, token_mac, token_gen, privacy_mode, join_groups, inline, directory, created_day, \
+    name, about, userpic, description_pic, inline_placeholder, inline_geo, inline_feedback, menu_button, domain, main_app, \
+    admin_rights_groups, admin_rights_channels, settings";
 
 fn bot_of(r: &sqlx::sqlite::SqliteRow) -> Result<Bot, sqlx::Error> {
     let commands: String = r.try_get("commands")?;
@@ -250,7 +265,25 @@ fn bot_of(r: &sqlx::sqlite::SqliteRow) -> Result<Bot, sqlx::Error> {
         inline: r.try_get("inline")?,
         directory: r.try_get("directory")?,
         created_day: r.try_get("created_day")?,
+        name: r.try_get("name")?,
+        about: r.try_get("about")?,
+        userpic: r.try_get("userpic")?,
+        description_pic: r.try_get("description_pic")?,
+        inline_placeholder: r.try_get("inline_placeholder")?,
+        inline_geo: r.try_get("inline_geo")?,
+        inline_feedback: r.try_get("inline_feedback")?,
+        menu_button: json_col(r, "menu_button")?.unwrap_or(json!({ "type": "default" })),
+        domain: r.try_get("domain")?,
+        main_app: json_col(r, "main_app")?,
+        admin_rights_groups: json_col(r, "admin_rights_groups")?,
+        admin_rights_channels: json_col(r, "admin_rights_channels")?,
+        settings: json_col(r, "settings")?.unwrap_or(json!({})),
     })
+}
+
+fn json_col(r: &sqlx::sqlite::SqliteRow, col: &str) -> Result<Option<Value>, sqlx::Error> {
+    let s: Option<String> = r.try_get(col)?;
+    Ok(s.and_then(|s| serde_json::from_str(&s).ok()))
 }
 
 pub async fn load(db: impl sqlx::SqliteExecutor<'_>, account: &str) -> Result<Option<Bot>, sqlx::Error> {
@@ -303,6 +336,16 @@ pub fn public_json(b: &Bot) -> Value {
         "join_groups": b.join_groups,
         "inline": b.inline,
         "directory": b.directory,
+        "name": if b.name.is_empty() { &b.username } else { &b.name },
+        "about": b.about,
+        "userpic": b.userpic,
+        "description_pic": b.description_pic,
+        "inline_placeholder": b.inline_placeholder,
+        "inline_geo": b.inline_geo,
+        "inline_feedback": b.inline_feedback,
+        "menu_button": b.menu_button,
+        "main_app": b.main_app,
+        "settings": b.settings,
     })
 }
 
@@ -327,6 +370,9 @@ async fn owner_json(state: &AppState, b: &Bot) -> ApiResult<Value> {
     v["reports_open"] = json!(reports);
     v["features"] = json!(feature_states(b));
     v["created_day"] = json!(b.created_day);
+    v["domain"] = json!(b.domain);
+    v["admin_rights_groups"] = json!(b.admin_rights_groups);
+    v["admin_rights_channels"] = json!(b.admin_rights_channels);
     Ok(v)
 }
 
@@ -481,47 +527,486 @@ pub struct Command {
 pub struct ProfileReq {
     pub description: Option<String>,
     pub commands: Option<Vec<Command>>,
+    /// Display name (/setname, setMyName).
+    pub name: Option<String>,
+    /// Short description (/setabouttext, setMyShortDescription).
+    pub about: Option<String>,
+    /// Upload id of the profile photo (/setuserpic); "" removes it.
+    pub userpic: Option<String>,
+    /// Upload id of the description picture; "" removes it.
+    pub description_pic: Option<String>,
+    /// Inline placeholder (/setinline).
+    pub inline_placeholder: Option<String>,
+    pub inline_geo: Option<bool>,
+    /// 0, 1, 10, 100 or 1000 (/setinlinefeedback).
+    pub inline_feedback: Option<i64>,
+    /// MenuButton (/setmenubutton, setChatMenuButton without chat_id).
+    pub menu_button: Option<Value>,
+    /// Login widget domain (/setdomain); "" removes it.
+    pub domain: Option<String>,
+    /// Main Mini App ({"url", "mode", "splash_icon", "splash_light", "splash_dark"}); null removes it.
+    #[serde(default, deserialize_with = "some")]
+    pub main_app: Option<Option<Value>>,
+    /// Default administrator rights for groups / channels; null removes them.
+    #[serde(default, deserialize_with = "some")]
+    pub admin_rights_groups: Option<Option<Value>>,
+    #[serde(default, deserialize_with = "some")]
+    pub admin_rights_channels: Option<Option<Value>>,
+    /// setMySettings flags (merged into the stored ones).
+    pub settings: Option<serde_json::Map<String, Value>>,
 }
 json_body!(ProfileReq, |_cfg| 64 * 1024);
+
+/// A present field, even `null` (`Some(None)`), apart from an absent one (`None`).
+fn some<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Value>>, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(Some(if v.is_null() { None } else { Some(v) }))
+}
+
+/// Bot API setMyName: 0-64 characters.
+pub const MAX_NAME: usize = 64;
+/// Bot API setMyShortDescription: 0-120 characters.
+pub const MAX_ABOUT: usize = 120;
+/// Not documented by the reference; our limit.
+pub const MAX_PLACEHOLDER: usize = 64;
+/// Bot API MenuButtonWebApp text: our limit (not documented).
+pub const MAX_BUTTON_TEXT: usize = 64;
+pub const MAX_URL: usize = 512;
+/// Mini apps and games per bot (our limit).
+pub const MAX_APPS: i64 = 20;
+pub const MAX_APP_TITLE: usize = 64;
+pub const MAX_APP_DESCRIPTION: usize = 512;
+
+/// setMySettings flags (Bot API 10.5). `can_connect_to_business` (Secretary
+/// mode) needs the owner's decision first: it can be stored as false only.
+pub const SETTINGS: &[&str] = &[
+    "can_manage_bots",
+    "supports_guest_queries",
+    "can_communicate_with_bots",
+    "can_connect_to_business",
+    "has_topics_enabled",
+    "allows_users_to_create_topics",
+    "has_topic_sidebar",
+    "supports_join_request_queries",
+];
+
+/// ChatAdministratorRights fields (Bot API).
+pub const ADMIN_RIGHTS: &[&str] = &[
+    "is_anonymous",
+    "can_manage_chat",
+    "can_delete_messages",
+    "can_manage_video_chats",
+    "can_restrict_members",
+    "can_promote_members",
+    "can_change_info",
+    "can_invite_users",
+    "can_post_stories",
+    "can_edit_stories",
+    "can_delete_stories",
+    "can_post_messages",
+    "can_edit_messages",
+    "can_pin_messages",
+    "can_manage_topics",
+    "can_manage_direct_messages",
+];
 
 fn printable(s: &str, max: usize, lines: bool) -> bool {
     s.chars().count() <= max && !s.chars().any(|c| c.is_control() && !(lines && c == '\n'))
 }
 
-/// `PUT /v1/bots/{id}/profile` — description and command list (shown to
-/// everyone, plaintext).
-pub async fn profile(State(state): State<AppState>, Path(id): Path<String>, req: Signed<ProfileReq>) -> ApiResult<Json<Value>> {
-    platform_on(&state).await?;
-    let b = owned(&state, &id, &req.device.account_id).await?;
-    if let Some(d) = &req.body.description {
-        if !printable(d, MAX_DESCRIPTION, true) {
-            return Err(ApiError::bad_request(format!("a description has at most {MAX_DESCRIPTION} characters")));
-        }
-        sqlx::query("UPDATE bots SET description = ? WHERE account_id = ?").bind(d.trim()).bind(&b.account).execute(&state.db).await?;
+/// An https URL (http only for localhost, as the reference allows for testing).
+pub fn web_url(u: &str) -> bool {
+    if u.len() > MAX_URL || u.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
     }
-    if let Some(cs) = &req.body.commands {
+    let rest = match u.strip_prefix("https://") {
+        Some(r) => r,
+        None => match u.strip_prefix("http://") {
+            Some(r) if r == "localhost" || r.starts_with("localhost:") || r.starts_with("localhost/") => r,
+            _ => return false,
+        },
+    };
+    !rest.is_empty() && !rest.starts_with('/')
+}
+
+/// A picture reference: the app's encoded blob reference (attachment id,
+/// file secret, size, hash). Opaque to the server.
+fn upload_ref(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 300 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~+/=".contains(&b))
+}
+
+fn domain_ok(d: &str) -> bool {
+    d.len() <= 253
+        && d.contains('.')
+        && d.split('.').all(|l| (1..=63).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !l.starts_with('-') && !l.ends_with('-'))
+}
+
+/// A MenuButton as the Bot API defines it.
+pub fn menu_button_ok(v: &Value) -> Result<Value, String> {
+    let t = v.get("type").and_then(Value::as_str).unwrap_or("");
+    match t {
+        "default" | "commands" => Ok(json!({ "type": t })),
+        "web_app" => {
+            let text = v.get("text").and_then(Value::as_str).unwrap_or("").trim();
+            let url = v.pointer("/web_app/url").and_then(Value::as_str).unwrap_or("");
+            if text.is_empty() || !printable(text, MAX_BUTTON_TEXT, false) {
+                return Err(format!("the menu button text is 1 to {MAX_BUTTON_TEXT} characters"));
+            }
+            if !web_url(url) {
+                return Err("the mini app URL must be https".into());
+            }
+            Ok(json!({ "type": "web_app", "text": text, "web_app": { "url": url } }))
+        }
+        _ => Err("a menu button type is default, commands or web_app".into()),
+    }
+}
+
+fn flags(v: &Value, keys: &[&str], what: &str) -> Result<Value, String> {
+    let Some(m) = v.as_object() else { return Err(format!("{what} is an object")) };
+    let mut out = serde_json::Map::new();
+    for (k, x) in m {
+        if !keys.contains(&k.as_str()) {
+            return Err(format!("unknown {what} field {k}"));
+        }
+        let Some(b) = x.as_bool() else { return Err(format!("{what}.{k} is a boolean")) };
+        out.insert(k.clone(), json!(b));
+    }
+    Ok(Value::Object(out))
+}
+
+fn main_app_ok(v: &Value) -> Result<Value, String> {
+    let url = v.get("url").and_then(Value::as_str).unwrap_or("");
+    if !web_url(url) {
+        return Err("the main mini app URL must be https".into());
+    }
+    let mode = v.get("mode").and_then(Value::as_str).unwrap_or("fullsize");
+    if !["fullsize", "compact", "fullscreen"].contains(&mode) {
+        return Err("mode is fullsize, compact or fullscreen".into());
+    }
+    let mut out = json!({ "url": url, "mode": mode });
+    for k in ["splash_light", "splash_dark"] {
+        if let Some(c) = v.get(k).and_then(Value::as_str) {
+            let hex = c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit());
+            if !hex {
+                return Err(format!("{k} is #RRGGBB"));
+            }
+            out[k] = json!(c);
+        }
+    }
+    if let Some(i) = v.get("splash_icon").and_then(Value::as_str) {
+        if !upload_ref(i) {
+            return Err("splash_icon is an upload id".into());
+        }
+        out["splash_icon"] = json!(i);
+    }
+    Ok(out)
+}
+
+/// Writes a profile change for `account`. Shared by BotMother (the owner's
+/// signed request) and the Bot API `setMy*` methods (the bot's token).
+pub async fn apply_profile(db: &SqlitePool, account: &str, r: &ProfileReq) -> ApiResult<()> {
+    let bad = |m: String| ApiError::bad_request(m);
+    let mut sets: Vec<(&str, Option<String>)> = Vec::new();
+    if let Some(d) = &r.description {
+        if !printable(d, MAX_DESCRIPTION, true) {
+            return Err(bad(format!("a description has at most {MAX_DESCRIPTION} characters")));
+        }
+        sets.push(("description", Some(d.trim().to_string())));
+    }
+    if let Some(cs) = &r.commands {
         if cs.len() > MAX_COMMANDS {
-            return Err(ApiError::bad_request(format!("at most {MAX_COMMANDS} commands")));
+            return Err(bad(format!("at most {MAX_COMMANDS} commands")));
         }
         let mut list = Vec::new();
         for c in cs {
             let name = c.command.trim().trim_start_matches('/').to_ascii_lowercase();
             let ok = (1..=MAX_COMMAND).contains(&name.len()) && name.bytes().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == b'_');
             if !ok || !printable(&c.description, MAX_COMMAND_DESCRIPTION, false) {
-                return Err(ApiError::bad_request(format!(
+                return Err(bad(format!(
                     "a command is 1 to {MAX_COMMAND} of a-z, 0-9, _ with a description of at most {MAX_COMMAND_DESCRIPTION} characters"
                 )));
             }
             list.push(json!({ "command": name, "description": c.description.trim() }));
         }
-        sqlx::query("UPDATE bots SET commands = ? WHERE account_id = ?")
-            .bind(Value::Array(list).to_string())
-            .bind(&b.account)
-            .execute(&state.db)
-            .await?;
+        sets.push(("commands", Some(Value::Array(list).to_string())));
     }
+    if let Some(n) = &r.name {
+        if !printable(n, MAX_NAME, false) {
+            return Err(bad(format!("a name has at most {MAX_NAME} characters")));
+        }
+        sets.push(("name", Some(n.trim().to_string())));
+    }
+    if let Some(a) = &r.about {
+        if !printable(a, MAX_ABOUT, true) {
+            return Err(bad(format!("an about text has at most {MAX_ABOUT} characters")));
+        }
+        sets.push(("about", Some(a.trim().to_string())));
+    }
+    for (col, v) in [("userpic", &r.userpic), ("description_pic", &r.description_pic)] {
+        if let Some(u) = v {
+            if !u.is_empty() && !upload_ref(u) {
+                return Err(bad(format!("{col} is an upload id")));
+            }
+            sets.push((col, (!u.is_empty()).then(|| u.clone())));
+        }
+    }
+    if let Some(p) = &r.inline_placeholder {
+        if !printable(p, MAX_PLACEHOLDER, false) {
+            return Err(bad(format!("a placeholder has at most {MAX_PLACEHOLDER} characters")));
+        }
+        sets.push(("inline_placeholder", Some(p.trim().to_string())));
+    }
+    if let Some(g) = r.inline_geo {
+        sets.push(("inline_geo", Some(if g { "1" } else { "0" }.into())));
+    }
+    if let Some(f) = r.inline_feedback {
+        if ![0, 1, 10, 100, 1000].contains(&f) {
+            return Err(bad("inline feedback is 0, 1, 10, 100 or 1000".into()));
+        }
+        sets.push(("inline_feedback", Some(f.to_string())));
+    }
+    if let Some(m) = &r.menu_button {
+        sets.push(("menu_button", Some(menu_button_ok(m).map_err(bad)?.to_string())));
+    }
+    if let Some(d) = &r.domain {
+        let d = d.trim().to_ascii_lowercase();
+        if !d.is_empty() && !domain_ok(&d) {
+            return Err(bad("not a domain name".into()));
+        }
+        sets.push(("domain", Some(d)));
+    }
+    if let Some(m) = &r.main_app {
+        sets.push(("main_app", m.as_ref().map(main_app_ok).transpose().map_err(bad)?.map(|v| v.to_string())));
+    }
+    for (col, v) in [("admin_rights_groups", &r.admin_rights_groups), ("admin_rights_channels", &r.admin_rights_channels)] {
+        if let Some(m) = v {
+            sets.push((col, m.as_ref().map(|x| flags(x, ADMIN_RIGHTS, "rights")).transpose().map_err(bad)?.map(|v| v.to_string())));
+        }
+    }
+    if let Some(m) = &r.settings {
+        let new = flags(&Value::Object(m.clone()), SETTINGS, "settings").map_err(bad)?;
+        if new.get("can_connect_to_business").and_then(Value::as_bool) == Some(true) {
+            return Err(ApiError::forbidden("NOT_DECIDED", "business (Secretary) mode is not available"));
+        }
+        let old = load(db, account).await?.ok_or_else(ApiError::internal)?.settings;
+        let mut merged = old.as_object().cloned().unwrap_or_default();
+        for (k, v) in new.as_object().into_iter().flatten() {
+            merged.insert(k.clone(), v.clone());
+        }
+        sets.push(("settings", Some(Value::Object(merged).to_string())));
+    }
+    let mut tx = db.begin().await?;
+    for (col, v) in sets {
+        // `col` is one of the fixed names above.
+        let q = sqlx::AssertSqlSafe(format!("UPDATE bots SET {col} = ? WHERE account_id = ?"));
+        sqlx::query(q).bind(v).bind(account).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// `PUT /v1/bots/{id}/profile` — the bot's public profile and settings
+/// (BotMother /setname, /setabouttext, /setdescription, /setuserpic,
+/// /setcommands, /setinline, /setinlinegeo, /setinlinefeedback,
+/// /setmenubutton, /setdomain, Configure Mini App, admin rights).
+pub async fn profile(State(state): State<AppState>, Path(id): Path<String>, req: Signed<ProfileReq>) -> ApiResult<Json<Value>> {
+    platform_on(&state).await?;
+    let b = owned(&state, &id, &req.device.account_id).await?;
+    apply_profile(&state.db, &b.account, &req.body).await?;
     let b = load(&state.db, &b.account).await?.ok_or_else(ApiError::internal)?;
     Ok(Json(owner_json(&state, &b).await?))
+}
+
+// ---------------------------------------------------------------------------
+// Mini apps and games (/newapp ... /deleteapp, /newgame ... /deletegame)
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppReq {
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    pub photo: Option<String>,
+    pub gif: Option<String>,
+    #[serde(default)]
+    pub url: String,
+}
+json_body!(AppReq, |_cfg| 8 * 1024);
+
+fn app_kind(k: &str) -> ApiResult<&'static str> {
+    match k {
+        "app" => Ok("app"),
+        "game" => Ok("game"),
+        _ => Err(ApiError::not_found("no such endpoint")),
+    }
+}
+
+/// A short name for links: 3-30 of a-z, A-Z, 0-9, _ (BotFather's rule for
+/// direct-link apps; we use it for games too).
+pub fn short_name_ok(s: &str) -> bool {
+    (3..=30).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn app_json(r: &sqlx::sqlite::SqliteRow) -> Result<Value, sqlx::Error> {
+    Ok(json!({
+        "kind": r.try_get::<String, _>("kind")?,
+        "short_name": r.try_get::<String, _>("short_name")?,
+        "title": r.try_get::<String, _>("title")?,
+        "description": r.try_get::<String, _>("description")?,
+        "photo": r.try_get::<Option<String>, _>("photo")?,
+        "gif": r.try_get::<Option<String>, _>("gif")?,
+        "url": r.try_get::<String, _>("url")?,
+    }))
+}
+
+/// `GET /v1/bots/{id}/apps` — the bot's direct-link mini apps and games
+/// (public, as the links are).
+pub async fn apps(State(state): State<AppState>, Path(id): Path<String>, _req: Signed<NoBody>) -> ApiResult<Json<Value>> {
+    platform_on(&state).await?;
+    check_id(&id, "bot id")?;
+    let rows = sqlx::query("SELECT * FROM bot_apps WHERE bot_account = ? ORDER BY kind, created_day, short_name")
+        .bind(&id)
+        .fetch_all(&state.db)
+        .await?;
+    let list = rows.iter().map(app_json).collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(json!({ "apps": list })))
+}
+
+/// `PUT /v1/bots/{id}/apps/{kind}/{short_name}` — create or change one.
+pub async fn put_app(
+    State(state): State<AppState>,
+    Path((id, kind, short)): Path<(String, String, String)>,
+    req: Signed<AppReq>,
+) -> ApiResult<Json<Value>> {
+    platform_on(&state).await?;
+    let kind = app_kind(&kind)?;
+    let b = owned(&state, &id, &req.device.account_id).await?;
+    let r = &req.body;
+    if !short_name_ok(&short) {
+        return Err(ApiError::bad_request("a short name is 3 to 30 of a-z, A-Z, 0-9, _"));
+    }
+    let title = r.title.trim();
+    if title.is_empty() || !printable(title, MAX_APP_TITLE, false) {
+        return Err(ApiError::bad_request(format!("a title is 1 to {MAX_APP_TITLE} characters")));
+    }
+    if !printable(&r.description, MAX_APP_DESCRIPTION, true) {
+        return Err(ApiError::bad_request(format!("a description has at most {MAX_APP_DESCRIPTION} characters")));
+    }
+    for p in [&r.photo, &r.gif].into_iter().flatten() {
+        if !upload_ref(p) {
+            return Err(ApiError::bad_request("photo and gif are upload ids"));
+        }
+    }
+    // A game's URL is given by the bot when it answers the callback query.
+    if (kind == "app" || !r.url.is_empty()) && !web_url(&r.url) {
+        return Err(ApiError::bad_request("the URL must be https"));
+    }
+    let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await?;
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_apps WHERE bot_account = ? AND NOT (kind = ? AND short_name = ?)")
+        .bind(&b.account)
+        .bind(kind)
+        .bind(&short)
+        .fetch_one(&mut *tx)
+        .await?;
+    if n >= MAX_APPS {
+        return Err(ApiError::limit_exceeded(format!("a bot has at most {MAX_APPS} apps and games")));
+    }
+    sqlx::query(
+        "INSERT INTO bot_apps (bot_account, kind, short_name, title, description, photo, gif, url, created_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON CONFLICT (bot_account, kind, short_name) DO UPDATE SET title = excluded.title, description = excluded.description, \
+         photo = excluded.photo, gif = excluded.gif, url = excluded.url",
+    )
+    .bind(&b.account)
+    .bind(kind)
+    .bind(&short)
+    .bind(title)
+    .bind(r.description.trim())
+    .bind(&r.photo)
+    .bind(&r.gif)
+    .bind(&r.url)
+    .bind(today())
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let row = sqlx::query("SELECT * FROM bot_apps WHERE bot_account = ? AND kind = ? AND short_name = ?")
+        .bind(&b.account)
+        .bind(kind)
+        .bind(&short)
+        .fetch_one(&state.db)
+        .await?;
+    Ok(Json(app_json(&row)?))
+}
+
+/// `DELETE /v1/bots/{id}/apps/{kind}/{short_name}`.
+pub async fn delete_app(
+    State(state): State<AppState>,
+    Path((id, kind, short)): Path<(String, String, String)>,
+    req: Signed<NoBody>,
+) -> ApiResult<Json<Value>> {
+    platform_on(&state).await?;
+    let kind = app_kind(&kind)?;
+    let b = owned(&state, &id, &req.device.account_id).await?;
+    let n = sqlx::query("DELETE FROM bot_apps WHERE bot_account = ? AND kind = ? AND short_name = ?")
+        .bind(&b.account)
+        .bind(kind)
+        .bind(&short)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
+    if n == 0 {
+        return Err(ApiError::not_found("no such app"));
+    }
+    Ok(Json(json!({ "deleted": short })))
+}
+
+// ---------------------------------------------------------------------------
+// Transfer ownership
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransferReq {
+    /// The new owner: a person who has contacted this bot.
+    pub to: String,
+}
+json_body!(TransferReq, |_cfg| 1024);
+
+/// `POST /v1/bots/{id}/transfer` — the owner gives the bot to a person who
+/// has talked to it (as the reference requires). Permanent. The token is
+/// revoked so the old owner's gateway stops; the new owner makes a new one.
+pub async fn transfer(State(state): State<AppState>, Path(id): Path<String>, req: Signed<TransferReq>) -> ApiResult<Json<Value>> {
+    platform_on(&state).await?;
+    let b = owned(&state, &id, &req.device.account_id).await?;
+    let to = req.body.to.clone();
+    check_id(&to, "account id")?;
+    if to == b.owner {
+        return Err(ApiError::bad_request("you own this bot already"));
+    }
+    let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await?;
+    let contact = sqlx::query("SELECT 1 FROM bot_contacts WHERE bot_account = ? AND account_id = ?").bind(&b.account).bind(&to).fetch_optional(&mut *tx).await?;
+    let to_bot = sqlx::query("SELECT 1 FROM bots WHERE account_id = ?").bind(&to).fetch_optional(&mut *tx).await?;
+    if contact.is_none() || to_bot.is_some() {
+        return Err(ApiError::forbidden("NOT_A_CONTACT", "the new owner must be a person who has talked to the bot"));
+    }
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bots WHERE owner_account = ?").bind(&to).fetch_one(&mut *tx).await?;
+    if n >= state.cfg.max_bots_per_owner as i64 {
+        return Err(ApiError::limit_exceeded(format!("an account owns at most {} bots", state.cfg.max_bots_per_owner)));
+    }
+    sqlx::query("UPDATE bots SET owner_account = ?, token_mac = NULL, token_gen = token_gen + 1 WHERE account_id = ?")
+        .bind(&to)
+        .bind(&b.account)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM key_packages WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?)").bind(&b.account).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM last_resort_key_packages WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?)")
+        .bind(&b.account)
+        .execute(&mut *tx)
+        .await?;
+    let devices: Vec<String> = sqlx::query_scalar("SELECT id FROM devices WHERE account_id = ?").bind(&b.account).fetch_all(&mut *tx).await?;
+    tx.commit().await?;
+    for d in &devices {
+        state.wake(d);
+    }
+    Ok(Json(json!({ "transferred": b.account, "owner": to })))
 }
 
 /// `POST /v1/bots/{id}/features/{key}/apply|release` — the owner sets a bot

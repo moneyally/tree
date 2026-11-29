@@ -131,6 +131,9 @@ fun BotMotherScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
                         }
                         Text(Format.clock(l.at), color = if (l.fromBot) extra.bubbleMeta else extra.bubbleMineMeta, style = TgText.messageTime, modifier = Modifier.align(Alignment.End))
                     }
+                    if (l.inline.isNotEmpty()) InlineKeyboard(l.inline.map { r -> r.map { it.text } }, Modifier.widthIn(max = 330.dp)) { r, c ->
+                        scope.launch { g.press(l.id, l.inline[r][c].data) }
+                    }
                     if (l.buttons.isNotEmpty() && i == lines.lastIndex) Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         l.buttons.forEach { b ->
                             Text(b, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge,
@@ -160,7 +163,7 @@ fun BotMotherScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
                 BasicTextField(text, { text = it }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), maxLines = 5, modifier = Modifier.fillMaxWidth())
             }
-            IconButton(onClick = { platform.pickImage { bytes, mime -> g.sendImage(bytes, mime) } }) { Icon(Icons.Rounded.AttachFile, t("사진", "Picture"), tint = extra.muted) }
+            IconButton(onClick = { platform.pickImage { bytes, mime -> scope.launch { g.sendImage(bytes, mime) } } }) { Icon(Icons.Rounded.AttachFile, t("사진", "Picture"), tint = extra.muted) }
             Box(
                 Modifier.size(46.dp).clip(CircleShape).background(if (text.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                     .clickable(enabled = text.isNotBlank()) { val v = text; text = ""; send(v) },

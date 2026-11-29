@@ -60,6 +60,19 @@ cd tg && git sparse-checkout set TMessagesProj/src/main/res/values TMessagesProj
 (`todo`/`todo_mark`/`todo_add`/`contact`, 상태는 기기 앱 데이터 `todo/<그룹>/<id>`, 권한은 받는 기기마다 검사). 나만 지우기 = `delete_for_me`. 테스트 `tests/b2_extras.rs`.
 UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·선택 막대 파일, 다른 것).
 
+**봇마더(2026-11-29, 정원 요청 "커맨드도 똑같이, 300개"):** 사양 `docs/BOTMOTHER_SPEC.md`(5.1 표가 상태).
+- 명령 31개를 @BotFather 이름·순서·단계대로: `/newbot` 이름→아이디, 봇 명령은 답장 버튼(@봇)으로 고르기, `/setcommands` `명령 - 설명`·`/empty`,
+  `/mybots` 인라인 버튼 메뉴(같은 메시지 고치기: API Token / Edit Bot / Bot Settings / Payments(규칙 5 안내) / Transfer / Delete),
+  미니앱·게임 만들기·고치기·지우기(직접 링크 `tree://app/<봇>/<짧은이름>`), 메인 미니앱·메뉴 버튼·기본 관리자 권한·도메인 저장.
+  우리 것(`/setdirectory`, 스티커 팩 명령)은 `/help` 맨 아래 "Secretgram" 묶음에 그대로 둠.
+- 코드: `apps/shared/.../BotMother.kt`(대화), `BotMotherStrings.kt`(ko·en 문구, 영어는 BotFather 문구 기준),
+  서버 `crates/tree-server/migrations/0018_bot_profile.sql` + `bots.rs` `apply_profile`(봇마더와 앞으로의 Bot API `setMy*`가 같이 쓸 한 곳),
+  `GET /v1/bots/{id}/apps`, `PUT|DELETE /v1/bots/{id}/apps/{kind}/{short}`, `POST /v1/bots/{id}/transfer`.
+  봇 사진은 암호화 첨부로 올리고 참조(`id.key.size.sha.v`)를 공개 프로필에 저장 (`upload_bot_picture`/`bot_picture`). 첨부 보관 기간이 지나면 사라짐(스티커 팩과 같음).
+- 테스트: 서버 `tests/bots.rs` `profile_fields_apps_and_transfer`, PC `BotsModelTest.botMotherFollowsTheReferenceSteps`.
+- 다음: Bot API `setMy*`/`getMy*`/`setChatMenuButton` 등 18개를 게이트웨이에 (같은 저장소), 미니앱 화면(WebView+다리, 사양 6.3), 답장 키보드 버튼.
+- 알려진 실패(이번 작업 전부터, 51a5584에서도 실패): `tree-bot-gateway` `a_bot_still_reads_commands_after_many_messages_it_was_not_sent` — 원인 미확인.
+
 **고스트 모드(W0):** 기능 5개, 전부 기본 꺼짐, 설정 → 고스트 모드(체크박스).
 `user.ghost_no_read`·`ghost_no_typing`·`ghost_offline`(보내지 않고 남의 것은 봄),
 `user.ghost_keep_deleted`·`ghost_keep_edits`(남이 지우거나 고친 원문을 기기 DB `tree_ghost`(스키마 v6)에만 보관,

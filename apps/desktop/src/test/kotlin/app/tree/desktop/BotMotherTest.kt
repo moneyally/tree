@@ -30,25 +30,30 @@ class BotMotherTest {
         g.greet()
         assertTrue(g.lines.value.single().fromBot)
 
-        // A new bot: asked for a name, then the token is shown once, as a secret.
+        // A new bot: asked for a name, then a username; the token is shown once, as a secret.
         g.send("/newbot")
+        g.send("Weather")
         g.send("weathertest_bot")
         val made = g.lines.value.last()
         assertNotNull(made.secret, made.text)
         assertTrue(made.text.contains("@weathertest_bot"))
         assertEquals(null, a.state.value.bots.token)
 
-        // The reserved names are refused by the server.
-        g.send("/newbot botmother_helperbot")
+        // The reserved names are refused by the server (and asked again).
+        g.send("/newbot")
+        g.send("Helper")
+        g.send("botmother_helperbot")
         assertEquals(null, g.lines.value.last().secret)
-        g.send("/newbot treehelpbot")
+        g.send("treehelpbot")
         assertEquals(null, g.lines.value.last().secret)
+        g.send("/cancel")
 
         g.send("/mybots")
-        assertTrue(g.lines.value.last().text.contains("@weathertest_bot"))
+        assertEquals("@weathertest_bot", g.lines.value.last().inline.single().single().text)
         g.send("/setdescription")
+        g.send("@weathertest_bot")
         g.send("오늘 날씨를 알려줘요")
-        assertEquals(Strings.t("g_saved"), g.lines.value.last().text)
+        assertTrue(g.lines.value.last().text.startsWith(Strings.t("g_ok_description")), g.lines.value.last().text)
         a.loadBots()
         assertEquals("오늘 날씨를 알려줘요", a.state.value.bots.mine.single().bot.description)
         g.send("/token @weathertest_bot")
@@ -68,12 +73,13 @@ class BotMotherTest {
         b.botMother.send("/delpack 산 스티커")
         assertFalse(b.rich.state.value.packs.any { it.title == "산 스티커" })
 
-        // Delete needs the name typed back.
-        g.send("/deletebot")
-        g.send("아니")
-        a.loadBots(); assertEquals(1, a.state.value.bots.mine.size)
+        // Delete needs the confirmation sentence typed back.
         g.send("/deletebot")
         g.send("@weathertest_bot")
+        g.send("아니")
+        a.loadBots(); assertEquals(1, a.state.value.bots.mine.size)
+        g.send("/deletebot @weathertest_bot")
+        g.send(Strings.t("g_sure_phrase"))
         a.loadBots(); assertEquals(0, a.state.value.bots.mine.size)
         a.stop(); b.stop()
     }

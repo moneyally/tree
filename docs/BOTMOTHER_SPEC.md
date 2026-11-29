@@ -1,6 +1,6 @@
 # 봇마더(@BotMother) 사양: 텔레그램 @BotFather 명령 + 미니앱(Mini Apps)
 
-상태: 조사·사양만 (앱 코드 없음). 작성 2026-11-29.
+상태: 봇마더 명령 31개 구현 (5.1 표), 미니앱 화면·Bot API 넓히기는 남음. 작성 2026-11-29.
 이름: 지금 앱 안 도우미 봇 "정원사"(@gardenerbot)를 "봇마더"(@BotMother)로 바꾼다
 (바꾸는 작업은 다른 세션이 이미 시작함: `apps/shared/.../BotMother.kt`, `BotMotherStrings.kt`,
 `apps/ui/.../BotMotherScreen.kt`, 서버 예약어 `botmother`/`botfather`, `crates/tree-server/src/bots.rs:168`).
@@ -641,30 +641,30 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 
 | 항목 | 상태 | 메모 |
 |---|---|---|
-| `/newbot` | 🟡 | 아이디만 묻고 표시 이름 단계 없음. 아이디 규칙·토큰 한 번 보여 주기 ✅. 주인당 20개 |
-| `/mybots` 버튼 메뉴 | 🟡 | 글 목록 + `/token` 버튼뿐. 2.6의 API Token / Edit Bot / Bot Settings / Transfer / Delete 메뉴 없음 |
-| `/token` | ✅ | 새로 만들고 옛 것 즉시 무효 (문서와 같음). "지금 토큰 다시 보기"는 서버가 HMAC만 갖고 있어 **일부러 안 함** |
+| `/newbot` | ✅ | 이름 → 아이디 두 단계 (2026-11-29). 아이디 규칙·토큰 한 번 보여 주기. 주인당 20개 |
+| `/mybots` 버튼 메뉴 | ✅ | 인라인 버튼, 같은 메시지 고치기: API Token / Edit Bot / Bot Settings / Payments / Transfer Ownership / Delete Bot / « Back (2.6). 버튼 모양은 기준 소스 값 (`ChatMessageBotButtons.java:75-157`) |
+| `/token` | ✅ | 새로 만들고 옛 것 즉시 무효 (문서와 같음). "지금 토큰 다시 보기"는 서버가 HMAC만 갖고 있어 **일부러 안 함** (API Token 메뉴에서 안내) |
 | `/revoke` | ✅ | |
-| `/setname` | 🔴 | 서버에 표시 이름 칸 없음 |
-| `/setdescription` | ✅ | 512자 같음. 언어별 🔴, 소개 그림(Edit Description Picture) 🔴 |
-| `/setabouttext` | 🔴 | 120자 짧은 소개 칸 없음 |
-| `/setuserpic` | 🔴 | 봇 프로필 사진 없음 |
-| `/setcommands` | 🟡 | 한도(100/32/256) 같음. 입력 형식이 `/명령 설명` → `명령 - 설명`도 받게. `/empty` 🔴, 범위(scope 7종)·언어별 🔴 |
-| `/deletebot` | ✅ | 확인 방식만 다름(아이디 입력) |
-| `/setdomain` | 🔴 | 로그인 위젯 자체가 없음 → 낮은 순위 |
-| `/setinline` | 🟡 | 켜고 끄기만. 자리표시 글 🔴. 인라인 질의·`answerInlineQuery` 자체가 없음 |
-| `/setinlinegeo` | 🔴 | |
-| `/setinlinefeedback` | 🔴 | |
-| `/setjoingroups` | ✅ | |
-| `/setprivacy` | ✅ | |
-| `/setmenubutton` | 🔴 | 미니앱 필요 |
-| `/setattach` | 🔴 | 첨부 메뉴 봇 없음 |
-| `/newapp` `/myapps` `/listapps` `/editapp` `/deleteapp` | 🔴 | |
-| 메인 미니앱·스플래시 화면 | 🔴 | |
-| `/newgame` `/mygames` `/listgames` `/editgame` `/deletegame` | 🔴 | `sendGame` 등도 없음. 점수판은 돈과 무관하지만 순위 낮음 |
-| `/cancel` `/help` `/start` | ✅ | |
-| Transfer Ownership | 🔴 | "이 봇과 대화한 사람만", 영구 |
-| Group/Channel Admin Rights (기본 관리자 권한) | 🔴 | `setMyDefaultAdministratorRights` |
+| `/setname` | ✅ | 서버 `name` 0–64자 |
+| `/setdescription` | ✅ | 512자 같음. 소개 그림(Edit Description Picture) ✅ 메뉴. 언어별 🔴 |
+| `/setabouttext` | ✅ | 서버 `about` 0–120자 |
+| `/setuserpic` | ✅ | 사진 → 암호화 첨부 업로드, 참조를 공개 프로필에 (`/empty` 빼기). 첨부 보관 기간이 지나면 사진도 사라짐 (스티커 팩과 같음) |
+| `/setcommands` | ✅ | `명령 - 설명`과 `/명령 설명` 둘 다, `/empty` 비우기. 범위(scope 7종)·언어별 🔴 |
+| `/deletebot` | ✅ | 확인 문장 그대로 치기 ("네, 정말 확실해요." / "Yes, I am totally sure.") |
+| `/setdomain` | 🟡 | 저장 ✅ (서버 `domain`). 로그인 위젯 자체는 없음 |
+| `/setinline` | 🟡 | 자리표시 글 → 켜기, `/empty` → 끄기 ✅. 인라인 질의·`answerInlineQuery` 자체가 없음 |
+| `/setinlinegeo` | 🟡 | 저장 ✅ (`inline_geo`). 인라인 질의가 없어 아직 쓰이지 않음 |
+| `/setinlinefeedback` | 🟡 | 저장 ✅ (0/1/10/100/1000). 같은 이유 |
+| `/setjoingroups` | ✅ | 켜기/끄기 버튼 + 지금 상태 |
+| `/setprivacy` | ✅ | 켜기/끄기 버튼 + 지금 상태 |
+| `/setmenubutton` | 🟡 | URL → 버튼 글 저장 ✅ (`menu_button`, Bot API MenuButton 형). 미니앱 화면이 없어 아직 열리지 않음 |
+| `/setattach` | 🔴 | "아직 준비 중" 안내 (첨부 메뉴 봇 없음) |
+| `/newapp` `/myapps` `/listapps` `/editapp` `/deleteapp` | 🟡 | 제목 → 설명 → 사진 → GIF(`/empty`) → URL → 짧은 이름(3–30) → 직접 링크 `tree://app/<봇>/<짧은이름>` ✅, 고치기 메뉴·지우기 ✅. 링크를 여는 미니앱 화면 🔴 |
+| 메인 미니앱·스플래시 화면 | 🟡 | Configure Mini App 메뉴: URL·열림 모드(전체/반/전체 화면) 저장 ✅. 스플래시 아이콘·색은 서버만 ✅(화면 없음) |
+| `/newgame` `/mygames` `/listgames` `/editgame` `/deletegame` | 🟡 | 만들기·고치기·지우기 ✅. `sendGame`·점수판 🔴 |
+| `/cancel` `/help` `/start` | ✅ | `/help`는 기준 순서 묶음(봇 / 봇 고치기 / 봇 설정 / 미니앱 / 게임) + 우리 것 맨 아래. `/cancel`은 하던 명령 이름을 말함 |
+| Transfer Ownership | ✅ | 이 봇과 대화한 사람만(서버 확인), 확인 문장, 토큰 끊김 (`POST /v1/bots/{id}/transfer`) |
+| Group/Channel Admin Rights (기본 관리자 권한) | 🟡 | 메뉴에서 권한 켜고 끄기 ✅ 저장 (`admin_rights_groups/channels`). 봇을 관리자로 넣을 때 미리 채우기 🔴 |
 | Payments (대행사 토큰) | ⛔💰 | `bot.payments` 영구 잠김 |
 | Bot Management Mode (관리 봇) | 🔴 | **봇마더 자체가 이 역할** — 3자 관리 봇 허용은 정원 결정 |
 | Guest Mode | 🔴 | E2E에서 "멤버 아닌 봇이 언급 받기"는 그 메시지를 봇에게 따로 암호화해 보내야 함 → 설계 필요 |

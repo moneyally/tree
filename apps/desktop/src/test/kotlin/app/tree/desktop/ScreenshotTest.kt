@@ -166,7 +166,10 @@ class ScreenshotTest {
         shot("11-privacy-dark", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("privacy")) }, dark = true)
         alice.botMother.greet()
         alice.botMother.send("/newbot")
+        alice.botMother.send("Hike Weather")
         alice.botMother.send("hikeweather_bot")
+        alice.botMother.send("/mybots")
+        alice.botMother.lines.value.last().let { l -> alice.botMother.press(l.id, l.inline[0][0].data) }
         shot("21-botMother-dark", alice, pa, TreeNav().apply { push(Route.BotMother) }, dark = true)
         shot("22-botMother-light", alice, pa, TreeNav().apply { push(Route.BotMother) }, dark = false)
         shot("23-chats-botMother", alice, pa, TreeNav(), dark = true)

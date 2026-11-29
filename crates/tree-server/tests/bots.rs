@@ -593,3 +593,86 @@ async fn per_bot_rate_limit_and_reports() {
     assert_eq!(v["reports_open"], json!(1));
     ts.stop().await;
 }
+
+/// BotMother's profile fields, mini apps / games and ownership transfer
+/// (docs/BOTMOTHER_SPEC.md 2, 6.2).
+#[tokio::test]
+async fn profile_fields_apps_and_transfer() {
+    let ts = boot_bots(|_| {}).await;
+    let api = &ts.api;
+    let owner = api.signup().await;
+    let user = api.signup().await;
+    let (bot, token) = create(api, &owner, "shop_bot").await;
+    let p = format!("/v1/bots/{bot}/profile");
+    // Name defaults to the username in the public view.
+    let (_, v) = api.call(&user, Method::GET, &format!("/v1/bots/{bot}"), None).await;
+    assert_eq!(v["name"], json!("shop_bot"));
+    let body = json!({
+        "name": "Shop", "about": "Buy nothing", "userpic": "up_1", "inline_placeholder": "Search…",
+        "inline_geo": true, "inline_feedback": 100, "domain": "Example.COM",
+        "menu_button": { "type": "web_app", "text": "Open", "web_app": { "url": "https://app.example.com/" } },
+        "main_app": { "url": "https://app.example.com/main", "mode": "compact", "splash_light": "#ffffff" },
+        "admin_rights_groups": { "can_delete_messages": true },
+        "settings": { "supports_guest_queries": true },
+    });
+    let (st, v) = api.call(&owner, Method::PUT, &p, Some(body)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!((v["name"].clone(), v["about"].clone(), v["domain"].clone()), (json!("Shop"), json!("Buy nothing"), json!("example.com")));
+    assert_eq!(v["menu_button"]["web_app"]["url"], json!("https://app.example.com/"));
+    assert_eq!(v["main_app"]["mode"], json!("compact"));
+    assert_eq!(v["inline_feedback"], json!(100));
+    assert_eq!(v["admin_rights_groups"], json!({ "can_delete_messages": true }));
+    // The public view has no domain or admin rights.
+    let (_, pv) = api.call(&user, Method::GET, &format!("/v1/bots/{bot}"), None).await;
+    assert_eq!(pv["about"], json!("Buy nothing"));
+    assert!(pv.get("domain").is_none() && pv.get("owner").is_none());
+    // Settings merge; null clears; bad values are refused.
+    let (_, v) = api.call(&owner, Method::PUT, &p, Some(json!({ "settings": { "has_topics_enabled": true }, "main_app": null, "userpic": "" }))).await;
+    assert_eq!(v["settings"], json!({ "supports_guest_queries": true, "has_topics_enabled": true }));
+    assert_eq!((v["main_app"].clone(), v["userpic"].clone()), (Value::Null, Value::Null));
+    for bad in [
+        json!({ "name": "x".repeat(65) }),
+        json!({ "about": "x".repeat(121) }),
+        json!({ "inline_feedback": 5 }),
+        json!({ "menu_button": { "type": "web_app", "text": "Open", "web_app": { "url": "http://evil.example" } } }),
+        json!({ "domain": "not a domain" }),
+        json!({ "settings": { "nope": true } }),
+        json!({ "admin_rights_channels": { "can_post_messages": "yes" } }),
+    ] {
+        assert_eq!(api.call(&owner, Method::PUT, &p, Some(bad.clone())).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let (st, v) = api.call(&owner, Method::PUT, &p, Some(json!({ "settings": { "can_connect_to_business": true } }))).await;
+    assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "NOT_DECIDED"));
+    assert_eq!(api.call(&user, Method::PUT, &p, Some(json!({ "name": "mine" }))).await.0, StatusCode::NOT_FOUND);
+
+    // Apps and games.
+    let app = |k: &str, s: &str| format!("/v1/bots/{bot}/apps/{k}/{s}");
+    let (st, v) = api.call(&owner, Method::PUT, &app("app", "store"), Some(json!({ "title": "Store", "description": "d", "photo": "ph1", "url": "https://app.example.com/s" }))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(api.call(&owner, Method::PUT, &app("game", "tetris"), Some(json!({ "title": "Tetris" }))).await.0, StatusCode::OK);
+    assert_eq!(api.call(&owner, Method::PUT, &app("app", "x"), Some(json!({ "title": "X", "url": "https://a.b/" }))).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(api.call(&owner, Method::PUT, &app("app", "noweb"), Some(json!({ "title": "X" }))).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(api.call(&user, Method::PUT, &app("app", "mine"), Some(json!({ "title": "X", "url": "https://a.b/" }))).await.0, StatusCode::NOT_FOUND);
+    let (_, v) = api.call(&user, Method::GET, &format!("/v1/bots/{bot}/apps"), None).await;
+    assert_eq!(v["apps"].as_array().unwrap().len(), 2, "{v}");
+    let (_, v) = api.call(&owner, Method::PUT, &app("app", "store"), Some(json!({ "title": "Store 2", "url": "https://app.example.com/s2" }))).await;
+    assert_eq!(v["title"], json!("Store 2"));
+    assert_eq!(api.call(&owner, Method::DELETE, &app("game", "tetris"), None).await.0, StatusCode::OK);
+    assert_eq!(api.call(&owner, Method::DELETE, &app("game", "tetris"), None).await.0, StatusCode::NOT_FOUND);
+
+    // Transfer: only to someone who talked to the bot; the token stops.
+    let dev = register(api, &token, &new_key()).await;
+    let t = format!("/v1/bots/{bot}/transfer");
+    let (st, v) = api.call(&owner, Method::POST, &t, Some(json!({ "to": user.account_id }))).await;
+    assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "NOT_A_CONTACT"));
+    api.upload(&dev, &[b"k".to_vec()]).await;
+    assert_eq!(api.claim(&user, &bot).await.0, StatusCode::OK);
+    let (st, v) = api.call(&owner, Method::POST, &t, Some(json!({ "to": user.account_id }))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(api.call(&owner, Method::GET, &format!("/v1/bots/{bot}"), None).await.1.get("owner"), None, "no longer the owner");
+    let (_, v) = api.call(&user, Method::GET, &format!("/v1/bots/{bot}"), None).await;
+    assert_eq!((v["owner"].as_str(), v["token_active"].as_bool()), (Some(user.account_id.as_str()), Some(false)));
+    let (st, _) = bearer(api, Method::GET, "/v1/bots/gateway/me", &token, None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED, "the old token stopped");
+    ts.stop().await;
+}

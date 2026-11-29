@@ -44,6 +44,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
@@ -69,22 +72,35 @@ import uniffi.tree_ffi.PublicSpaceInfo
 
 // --- bot buttons ------------------------------------------------------------
 
+/**
+ * Inline buttons under a message, as the reference draws them
+ * (ChatMessageBotButtons.java:75-157, BotButton.java:88, Theme.java:8493):
+ * rows of 44dp buttons, 4dp between rows and 5dp between buttons, corners
+ * 6.75dp, the service background (as the day chip) and white 15sp Medium text.
+ */
+@Composable
+fun InlineKeyboard(rows: List<List<String>>, modifier: Modifier = Modifier, onPress: (row: Int, col: Int) -> Unit) {
+    Column(modifier.padding(top = 2.5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEachIndexed { c, label ->
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(6.75.dp)).background(Color(0x66000000))
+                            .clickable { onPress(r, c) }.padding(horizontal = 7.5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        }
+    }
+}
+
 /** A bot's buttons under its message; the bot's answer comes back as a notice. */
 @Composable
 fun BotButtons(model: AppModel, group: String, m: Message) {
     val scope = rememberCoroutineScope()
-    Column(Modifier.padding(top = 4.dp, start = 44.dp).widthCap(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        m.buttons.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { b ->
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(extra.floating)
-                            .clickable { scope.launch { model.pressButton(group, m.id, b.data) } }.padding(vertical = 10.dp, horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(b.text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-            }
-        }
+    InlineKeyboard(m.buttons.map { r -> r.map { it.text } }, Modifier.padding(start = 44.dp).widthCap()) { r, c ->
+        scope.launch { model.pressButton(group, m.id, m.buttons[r][c].data) }
     }
 }
 

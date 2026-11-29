@@ -2,7 +2,8 @@
 //! label, inline buttons. Only type conversions; the behaviour is in
 //! `tree_client::bots`.
 
-use tree_client::{BotCommand, BotInfo, Button, OwnedBot};
+use serde_json::{json, Value};
+use tree_client::{BotApp, BotCommand, BotInfo, Button, OwnedBot};
 
 use crate::{unhex, Commit, TreeSession, R};
 
@@ -25,11 +26,49 @@ pub struct Bot {
     pub join_groups: bool,
     pub inline: bool,
     pub directory: bool,
+    /// Display name (/setname); the username when none was set.
+    pub name: String,
+    /// Short description (/setabouttext).
+    pub about: String,
+    pub userpic: Option<String>,
+    pub description_pic: Option<String>,
+    pub inline_placeholder: String,
+    pub inline_geo: bool,
+    /// 0 (off), 1, 10, 100, 1000.
+    pub inline_feedback: u32,
+    /// "default", "commands" or "web_app".
+    pub menu_type: String,
+    pub menu_text: Option<String>,
+    pub menu_url: Option<String>,
+    pub main_app_url: Option<String>,
+    /// "fullsize", "compact" or "fullscreen".
+    pub main_app_mode: Option<String>,
+    /// setMySettings flags that are on.
+    pub settings: Vec<String>,
 }
 
 impl From<BotInfo> for Bot {
     fn from(b: BotInfo) -> Self {
+        let name = b.display_name().to_string();
+        let web = b.menu_web_app();
+        let str_of = |v: &Option<Value>, k: &str| v.as_ref().and_then(|x| x[k].as_str()).map(str::to_string);
+        let main_app_url = str_of(&b.main_app, "url");
+        let main_app_mode = str_of(&b.main_app, "mode");
+        let settings = b.settings.as_object().into_iter().flatten().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| k.clone()).collect();
         Bot {
+            name,
+            about: b.about,
+            userpic: b.userpic,
+            description_pic: b.description_pic,
+            inline_placeholder: b.inline_placeholder,
+            inline_geo: b.inline_geo,
+            inline_feedback: b.inline_feedback,
+            menu_type: b.menu_button["type"].as_str().unwrap_or("default").to_string(),
+            menu_text: web.as_ref().map(|w| w.0.clone()),
+            menu_url: web.map(|w| w.1),
+            main_app_url,
+            main_app_mode,
+            settings,
             account: b.account,
             username: b.username,
             description: b.description,
@@ -60,6 +99,124 @@ pub struct MyBot {
     pub contacts: u32,
     pub reports_open: u32,
     pub features: Vec<BotFeatureInfo>,
+    pub domain: String,
+    /// Default administrator rights that are on, for groups / channels.
+    pub admin_rights_groups: Vec<String>,
+    pub admin_rights_channels: Vec<String>,
+}
+
+fn on(v: &Option<Value>) -> Vec<String> {
+    v.as_ref().and_then(Value::as_object).into_iter().flatten().filter(|(_, x)| x.as_bool() == Some(true)).map(|(k, _)| k.clone()).collect()
+}
+
+/// A change to a bot's profile and settings (BotMother); `None` leaves a
+/// field as it is. Empty strings clear `userpic`, `description_pic`,
+/// `domain`; `clear_main_app` removes the main mini app.
+#[derive(Debug, Clone, Default, uniffi::Record)]
+pub struct BotEdit {
+    #[uniffi(default = None)]
+    pub name: Option<String>,
+    #[uniffi(default = None)]
+    pub about: Option<String>,
+    #[uniffi(default = None)]
+    pub description: Option<String>,
+    #[uniffi(default = None)]
+    pub commands: Option<Vec<BotCommandInfo>>,
+    #[uniffi(default = None)]
+    pub userpic: Option<String>,
+    #[uniffi(default = None)]
+    pub description_pic: Option<String>,
+    #[uniffi(default = None)]
+    pub inline_placeholder: Option<String>,
+    #[uniffi(default = None)]
+    pub inline_geo: Option<bool>,
+    #[uniffi(default = None)]
+    pub inline_feedback: Option<u32>,
+    /// "default", "commands" or "web_app" (with `menu_text`, `menu_url`).
+    #[uniffi(default = None)]
+    pub menu_type: Option<String>,
+    #[uniffi(default = None)]
+    pub menu_text: Option<String>,
+    #[uniffi(default = None)]
+    pub menu_url: Option<String>,
+    #[uniffi(default = None)]
+    pub domain: Option<String>,
+    #[uniffi(default = None)]
+    pub main_app_url: Option<String>,
+    #[uniffi(default = None)]
+    pub main_app_mode: Option<String>,
+    #[uniffi(default = false)]
+    pub clear_main_app: bool,
+    /// Rights on (all others off) for groups / channels.
+    #[uniffi(default = None)]
+    pub admin_rights_groups: Option<Vec<String>>,
+    #[uniffi(default = None)]
+    pub admin_rights_channels: Option<Vec<String>>,
+    /// setMySettings flags to set on / off.
+    #[uniffi(default = [])]
+    pub settings_on: Vec<String>,
+    #[uniffi(default = [])]
+    pub settings_off: Vec<String>,
+}
+
+impl BotEdit {
+    fn json(&self) -> Value {
+        let mut v = json!({});
+        let mut put = |k: &str, x: Value| v[k] = x;
+        if let Some(x) = &self.name { put("name", json!(x)) }
+        if let Some(x) = &self.about { put("about", json!(x)) }
+        if let Some(x) = &self.description { put("description", json!(x)) }
+        if let Some(x) = &self.commands {
+            put("commands", json!(x.iter().map(|c| json!({ "command": c.command, "description": c.description })).collect::<Vec<_>>()))
+        }
+        if let Some(x) = &self.userpic { put("userpic", json!(x)) }
+        if let Some(x) = &self.description_pic { put("description_pic", json!(x)) }
+        if let Some(x) = &self.inline_placeholder { put("inline_placeholder", json!(x)) }
+        if let Some(x) = self.inline_geo { put("inline_geo", json!(x)) }
+        if let Some(x) = self.inline_feedback { put("inline_feedback", json!(x)) }
+        if let Some(t) = &self.menu_type {
+            let b = if t == "web_app" {
+                json!({ "type": "web_app", "text": self.menu_text.clone().unwrap_or_default(), "web_app": { "url": self.menu_url.clone().unwrap_or_default() } })
+            } else {
+                json!({ "type": t })
+            };
+            put("menu_button", b)
+        }
+        if let Some(x) = &self.domain { put("domain", json!(x)) }
+        if self.clear_main_app {
+            put("main_app", Value::Null)
+        } else if let Some(u) = &self.main_app_url {
+            put("main_app", json!({ "url": u, "mode": self.main_app_mode.clone().unwrap_or_else(|| "fullsize".into()) }))
+        }
+        let rights = |l: &Vec<String>| Value::Object(l.iter().map(|k| (k.clone(), json!(true))).collect());
+        if let Some(x) = &self.admin_rights_groups { put("admin_rights_groups", rights(x)) }
+        if let Some(x) = &self.admin_rights_channels { put("admin_rights_channels", rights(x)) }
+        if !self.settings_on.is_empty() || !self.settings_off.is_empty() {
+            let mut m = serde_json::Map::new();
+            for k in &self.settings_on { m.insert(k.clone(), json!(true)); }
+            for k in &self.settings_off { m.insert(k.clone(), json!(false)); }
+            put("settings", Value::Object(m))
+        }
+        v
+    }
+}
+
+/// A direct-link mini app ("app") or game ("game") of a bot.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct BotAppInfo {
+    pub kind: String,
+    pub short_name: String,
+    pub title: String,
+    pub description: String,
+    pub photo: Option<String>,
+    pub gif: Option<String>,
+    pub url: String,
+}
+
+impl From<BotApp> for BotAppInfo {
+    fn from(a: BotApp) -> Self {
+        BotAppInfo { kind: a.kind, short_name: a.short_name, title: a.title, description: a.description, photo: a.photo, gif: a.gif, url: a.url }
+    }
 }
 
 impl From<OwnedBot> for MyBot {
@@ -71,6 +228,9 @@ impl From<OwnedBot> for MyBot {
             contacts: b.contacts,
             reports_open: b.reports_open,
             features: b.features.into_iter().map(|f| BotFeatureInfo { key: f.key, applied: f.applied, locked: f.locked }).collect(),
+            domain: b.domain,
+            admin_rights_groups: on(&b.admin_rights_groups),
+            admin_rights_channels: on(&b.admin_rights_channels),
         }
     }
 }
@@ -111,6 +271,40 @@ impl TreeSession {
     pub fn set_bot_profile(&self, account: String, description: Option<String>, commands: Option<Vec<BotCommandInfo>>) -> R<MyBot> {
         let commands: Option<Vec<BotCommand>> = commands.map(|v| v.into_iter().map(|c| BotCommand { command: c.command, description: c.description }).collect());
         Ok(self.s().set_bot_profile(&account, description.as_deref(), commands.as_deref())?.into())
+    }
+
+    /// Changes the bot's profile and settings (BotMother /setname,
+    /// /setabouttext, /setuserpic, /setinline, /setmenubutton, ...).
+    pub fn edit_bot(&self, account: String, edit: BotEdit) -> R<MyBot> {
+        Ok(self.s().edit_bot(&account, &edit.json())?.into())
+    }
+
+    /// Uploads a public bot picture; returns the reference for [`BotEdit`] or an app.
+    pub fn upload_bot_picture(&self, bytes: Vec<u8>) -> R<String> {
+        Ok(self.s().upload_bot_picture(&bytes)?)
+    }
+
+    pub fn bot_picture(&self, reference: String) -> R<Vec<u8>> {
+        Ok(self.s().bot_picture(&reference)?)
+    }
+
+    pub fn bot_apps(&self, account: String) -> R<Vec<BotAppInfo>> {
+        Ok(self.s().bot_apps(&account)?.into_iter().map(Into::into).collect())
+    }
+
+    /// Creates or changes a mini app (`kind` "app") or a game ("game").
+    pub fn put_bot_app(&self, account: String, app: BotAppInfo) -> R<BotAppInfo> {
+        let a = BotApp { kind: app.kind, short_name: app.short_name, title: app.title, description: app.description, photo: app.photo, gif: app.gif, url: app.url };
+        Ok(self.s().put_bot_app(&account, &a)?.into())
+    }
+
+    pub fn delete_bot_app(&self, account: String, kind: String, short_name: String) -> R<()> {
+        Ok(self.s().delete_bot_app(&account, &kind, &short_name)?)
+    }
+
+    /// Gives the bot to a person who has talked to it (permanent; the token stops).
+    pub fn transfer_bot(&self, account: String, to: String) -> R<()> {
+        Ok(self.s().transfer_bot(&account, &to)?)
     }
 
     /// `bot.privacy_mode`, `bot.join_groups`, `bot.inline`, `bot.directory`;

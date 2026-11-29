@@ -376,7 +376,7 @@
 | `ArchivedStickers` "Archived Stickers" (수) | msg2_archived_stickers | 🔴 | |
 | `Emoji` "Emoji" (이모지 팩 수) → 이모지 팩 화면(`SuggestAnimatedEmoji` "Suggest Animated Emoji", `ChooseStickerMyEmojiPacks`, `FeaturedEmojiPacks`, `ShowMoreEmojiPacks`, `ArchivedEmojiPacks`) | msg2_smile_status | 🔴 (엔진에 이모지 팩 `emoji_pack` 있음, 화면은 숨김) | `ChatScreen.kt` `StickerPanel` (`!it.emojiPack` 거름) |
 | `DoubleTapSetting` "Quick Reactions" → 빠른 반응 고르기 (`DoubleTapPreviewRational`) | msg2_reactions2 | 🔴 (두 번 누르면 답장) | `MessageBubble` `onDoubleClick = onReply` |
-| `StickersBotInfo` "Artists are welcome to add their own sticker sets using our @stickers bot." | | ✅ 정원사로 | `StickerPanel` "+" |
+| `StickersBotInfo` "Artists are welcome to add their own sticker sets using our @stickers bot." | | ✅ 봇마더(/newpack)로 | `StickerPanel` "+" |
 | 머리 `StickersSettings` "Settings": `SuggestStickers` "Suggest stickers by emoji" (All/Installed/None) | | 🔴 | |
 | `LargeEmoji` "Large Emoji" | | ✅ | `LookPage` "이모지 크게 보기" |
 | `DynamicPackOrder` "Dynamic Pack Order" + `DynamicPackOrderInfo` | | 🔴 | |
@@ -602,7 +602,7 @@
 | 보내기 전 미리보기 + 메시지 효과 `MessageSendPreview` | | 🔴 | |
 | 채널 알림 끄고 보내기 종 단추 `notifyButton` (`AccDescrChanSilentOn/Off`) | | 🔴 | |
 | 예약 메시지 단추 `ScheduledMessages` (시계) | | 🟡 막대로 | `ScheduledBar` |
-| 봇 키보드/명령 단추 `AccDescrBotKeyboard`/`AccDescrBotCommands`, 봇 메뉴 단추 | | 🟡 메시지 아래 버튼만 | `Spaces.kt` `BotButtons` |
+| 봇 키보드/명령 단추 `AccDescrBotKeyboard`/`AccDescrBotCommands`, 봇 메뉴 단추 | | 🟡 메시지 아래 인라인 버튼 ✅ (기준 값 44dp·간격 4/5·모서리 6.75·15 Medium, `ChatMessageBotButtons.java:75-157`), 답장 키보드·메뉴 단추 🔴 | `Spaces.kt` `InlineKeyboard` |
 | 보내는 사람 고르기 `AccDescrSendAs` (채널로 보내기) | | 🔴 | |
 | 선물 단추 `GiftPremium`, 제안 단추, AI 단추 `AIEditor`, 글 편집기 `ArticleEditor` | | 💰/🔴 | |
 | 수정 중 `EditMessage` 완료 단추 | | 🟡 대화상자로 수정 | `EditDialog` |

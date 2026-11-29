@@ -65,7 +65,9 @@ pub fn first_link(text: &str) -> Option<String> {
         let Some(start) = start else { continue };
         let mut w = &word[start..];
         while let Some(c) = w.chars().last() {
-            if matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}') && !(c == ')' && w.contains('(')) {
+            // A closing bracket stays only while it closes one opened inside the link.
+            let unbalanced = c == ')' && w.matches(')').count() > w.matches('(').count();
+            if matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ']' | '}') || unbalanced {
                 w = &w[..w.len() - c.len_utf8()];
             } else {
                 break;

@@ -176,7 +176,7 @@ class AccountsTest {
             render("acc04_logout_$n", 800) { CompositionLocalProvider(LocalAccounts provides acc) { TreeUi(model, p, logout, dark) } }
             render("acc05_selector_$n", 800) {
                 CompositionLocalProvider(LocalAccounts provides acc) {
-                    app.tree.ui.TreeTheme(dark = dark) { app.tree.ui.AccountSelectorPreview(TreeNav()) }
+                    app.tree.ui.TreeTheme(dark = dark, font = p.font) { app.tree.ui.AccountSelectorPreview(TreeNav()) }
                 }
             }
         }

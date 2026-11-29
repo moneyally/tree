@@ -128,7 +128,13 @@ internal fun LinkOptionsSheet(model: AppModel, platform: TreePlatform, chat: Str
     val info = d.info ?: return
     val picture = remember(info.image) { info.image?.let { platform.decodeImage(it, 640) } }
     val preview = Preview(info.url, info.title, info.description, info.site, null, d.above, d.small)
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss) { LinkOptionsContent(model, chat, d, text, picture, preview, onDismiss) }
+}
+
+/** The sheet's content (drawn inline for screenshots: dialogs are not drawn there). */
+@Composable
+internal fun LinkOptionsContent(model: AppModel, chat: String, d: LinkDraft, text: String, picture: androidx.compose.ui.graphics.ImageBitmap?, preview: Preview, onDismiss: () -> Unit) {
+    run {
         Column(Modifier.widthIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                 Text(t("링크 미리보기", "Link Preview"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)

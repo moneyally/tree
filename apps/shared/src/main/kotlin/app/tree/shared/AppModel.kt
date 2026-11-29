@@ -225,6 +225,8 @@ class AppModel(
     val links = LinkPreviews(this)
     /** Two-step verification: the recovery password (TwoStep.kt). */
     val twoStep = TwoStep(this)
+    /** Passkeys of this account (Passkeys.kt). */
+    val passkeys = Passkeys(this)
 
     internal fun showError(e: TreeException) = _state.update { it.copy(error = describe(e)) }
 

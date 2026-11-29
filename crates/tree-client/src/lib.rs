@@ -31,6 +31,7 @@ pub mod media;
 pub mod messages;
 pub mod organize;
 pub mod outbox;
+pub mod passkeys;
 pub mod payload;
 pub mod premium;
 pub mod pins;

@@ -95,6 +95,9 @@ interface TreePlatform {
      */
     val ambientLight: kotlinx.coroutines.flow.StateFlow<Float?>? get() = null
 
+    /** The system's passkey manager; null where there is none (the Passkeys row is then hidden, as in the reference). */
+    val passkeyProvider: app.tree.shared.PasskeyProvider? get() = null
+
     /** The app's font; null: the system's (Android, as the reference app). */
     val font: androidx.compose.ui.text.font.FontFamily? get() = null
 

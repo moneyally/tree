@@ -14,6 +14,7 @@ uniffi::setup_scaffolding!();
 mod account;
 mod link_preview;
 mod recovery_password;
+mod passkeys;
 mod bots;
 mod device;
 mod groups;

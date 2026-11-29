@@ -93,6 +93,14 @@ internal fun AccountSelector(open: Boolean, nav: TreeNav, onDismiss: () -> Unit)
     var unlocking by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(open) { if (open) AccountHints.doNotShowAgain(accounts.dir) }
     DropdownMenu(open, onDismiss, shape = RoundedCornerShape(28.dp), containerColor = extra.card) {
+        SelectorItems(accounts, st, nav, onDismiss, add) { unlocking = it }
+    }
+    unlocking?.let { slot -> UnlockAccountDialog(accounts, slot, nav) { unlocking = null } }
+}
+
+/** The selector's rows (also drawn without the popup for screenshots). */
+@Composable
+private fun SelectorItems(accounts: Accounts, st: Accounts.Ui, nav: TreeNav, onDismiss: () -> Unit, add: () -> Unit, onLocked: (Int) -> Unit) {
         if (accounts.canShowAdd) {
             Row(Modifier.width(230.dp).height(48.dp).clickable { onDismiss(); add() }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.PersonAdd, null, tint = extra.muted, modifier = Modifier.size(24.dp))
@@ -107,7 +115,7 @@ internal fun AccountSelector(open: Boolean, nav: TreeNav, onDismiss: () -> Unit)
                     Modifier.width(230.dp).height(48.dp).clickable {
                         if (r.active) return@clickable
                         onDismiss()
-                        if (r.unlocked) { accounts.switchTo(r.slot); nav.home() } else unlocking = r.slot
+                        if (r.unlocked) { accounts.switchTo(r.slot); nav.home() } else onLocked(r.slot)
                     },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -122,8 +130,6 @@ internal fun AccountSelector(open: Boolean, nav: TreeNav, onDismiss: () -> Unit)
                 }
             }
         }
-    }
-    unlocking?.let { slot -> UnlockAccountDialog(accounts, slot, nav) { unlocking = null } }
 }
 
 /** A locked account's line: its profile is encrypted, so not even its name is known until it opens. */
@@ -296,10 +302,14 @@ internal fun AddingBar(accounts: Accounts) {
     }
 }
 
-/** The selector opened over an empty screen (screenshots). */
+/** The selector opened over an empty screen (screenshots: popups are not drawn there). */
 @Composable
 internal fun AccountSelectorPreview(nav: TreeNav) {
+    val accounts = LocalAccounts.current ?: return
+    val st by accounts.state.collectAsState()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 300.dp)) { AccountSelector(true, nav) {} }
+        Column(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 90.dp).clip(RoundedCornerShape(28.dp)).background(extra.card).padding(vertical = 8.dp)) {
+            SelectorItems(accounts, st, nav, {}, {}) {}
+        }
     }
 }

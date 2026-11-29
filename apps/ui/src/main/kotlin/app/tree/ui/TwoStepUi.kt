@@ -61,6 +61,7 @@ import app.tree.shared.AppModel
 import app.tree.shared.TwoStep
 import app.tree.shared.UiState
 import app.tree.shared.recoverAccount
+import app.tree.shared.loginWithPasskey
 import kotlinx.coroutines.launch
 
 /**
@@ -311,6 +312,12 @@ internal fun RecoverAccountScreen(model: AppModel, platform: TreePlatform, onBac
                 Field(pass, { pass = it }, t("기기 잠금 문장", "Device passphrase"), secret = true)
                 Field(phrase, { phrase = it }, t("복구 문구 (12~24단어)", "Recovery phrase (12–24 words)"), lines = 4)
                 if (platform.defaultServer.isBlank() || platform.defaultServer == "https://") Field(server, { server = it }, t("서버 주소", "Server address"))
+                // "log in using passkey" (StartTextPasskey) where the system has a passkey manager.
+                platform.passkeyProvider?.let { provider ->
+                    TextButton(enabled = name.isNotBlank() && pass.length >= 6 && !busy, onClick = {
+                        scope.launch { busy = true; if (model.loginWithPasskey(provider, platform.profilePath, pass, name.trim(), server)) model.startSyncLoop(); busy = false }
+                    }) { Text(t("패스키로 로그인", "Log in using passkey")) }
+                }
                 Next(t("계속", "Continue"), name.isNotBlank() && pass.length >= 6 && phrase.isNotBlank(), busy) {
                     scope.launch {
                         busy = true

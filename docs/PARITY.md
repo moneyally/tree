@@ -43,13 +43,13 @@ Secretgram이 기준 앱과 다른 점(의도):
 | 생일·소개 공개 범위 `PrivacyBirthday`, `PrivacyBio` | ✅ | 규칙이 허락한 대화에만 `profile.about`으로 (`account.rs`) |
 | 차단 목록 `BlockedUsers` | ✅ | |
 | 암호 잠금 `Passcode` | ✅ | 앱 잠금(PIN·생체) |
-| 2단계 인증 `TwoStepVerification` | ⛔ | 전화번호 로그인이 없음. 대신 복구 문구 ✅ |
-| 패스키 `Passkey` | 🔴 | 복구용으로 설계만 있음 |
+| 2단계 인증 `TwoStepVerification` | ✅ | 새 기기 로그인 = 복구 문구이므로 비밀번호를 문구에 더함(Argon2id+HKDF, 힌트는 문구로 AES-GCM 봉인해 서버 보관, `recovery.rs`/`recovery_password.rs`). 설정·바꾸기·끄기·힌트·"비밀번호를 기억하나요?" 카드, 새 기기 복구 화면(힌트·잊었나요). 복구 이메일 ⛔(서버가 주소를 알게 됨) | `TwoStepUi.kt` |
+| 패스키 `Passkey` | ✅/🟡 | 서버 WebAuthn 검사(ES256·EdDSA, 챌린지 1회·RP 해시·카운터, `tree-server/src/passkeys.rs`, `PASSKEY_RP_ID`), 추가·목록·삭제·패스키로 새 기기 로그인(`tree-client/tests/passkeys.rs` 소프트웨어 인증기로 통과). 안드로이드 Credential Manager 코드 `AndroidPasskeys.kt` — SDK 없어 미컴파일·미검증. PC는 시스템 패스키 API가 없어 기준처럼 행을 숨김 | `PasskeysUi.kt` |
 | 메시지 자동 삭제 기본값 `AutoDeleteMessages` | ✅ | 기본값 화면·직접 시간·지금 대화에 적용, 대화별 메뉴 (`AccountScreens.kt`, `account.rs` `apply_default_ttl`) |
 | 활성 세션 `SessionsTitle` | ✅ | 기기 화면 |
 | 오래 안 쓰면 계정 삭제 `DeleteAccountIfAwayFor` | 🔴 | 서버 필요 |
 | 연락처 동기화·추천 `SyncContacts`, `SuggestContacts` | ⛔ | 전화번호부를 서버에 안 올림 |
-| 지도 미리보기·링크 미리보기 | 🟡 | 링크 미리보기 엔진 ✅, 앱 생성 🔴 |
+| 지도 미리보기·링크 미리보기 | 🟡 | 링크 미리보기 ✅(보내는 기기가 직접 가져옴, 서버는 링크를 모름, 사진은 암호화 첨부), 지도 미리보기는 지도 중계 쪽 |
 | 고스트 모드(추가) | ✅ | 설정 → 고스트 모드 |
 
 ## 3. 대화 목록
@@ -77,7 +77,7 @@ Secretgram이 기준 앱과 다른 점(의도):
 | 조용히 보내기 | ✅ | |
 | 서식(굵게·기울임·가림·코드·인용) | ✅ | 서식 편집기·엔티티(밑줄·링크·코드 블록·펼치는 인용·날짜) ✅ (`entities.rs`, `RichText.kt`, PARITY_SCREENS 26.7) |
 | 멘션·@모두 | ✅ | |
-| 링크 미리보기 `LinkPreview` | 🔴 | 보내는 기기가 만들기 |
+| 링크 미리보기 `LinkPreview` | ✅ | 보내는 기기가 페이지를 직접 가져와 OpenGraph(제목·설명·사이트·사진) → 사진은 암호화 첨부, 미리보기는 암호화된 메시지 안(`link_preview.rs`). 입력창 위 패널, 위/아래·사진 크게/작게·미리보기 안 함, 말풍선 카드 |
 | 음성 메시지 | ✅ | |
 | 영상 메시지(동그란) `RoundVideo` | 🔴 | 엔진 sendVideoNote 있음 |
 | 음성→글자 `TranscribeVoice` | 🔴 | 기기 안에서만 가능하면 |
@@ -219,7 +219,7 @@ Secretgram이 기준 앱과 다른 점(의도):
 
 | 항목 | 상태 | 메모 |
 |---|---|---|
-| 여러 계정 | 🔴 | |
+| 여러 계정 | ✅ | 계정마다 따로 암호화된 프로필·모델(`Accounts.kt`), 3개(프리미엄 4개), 프로필 탭 길게 → 계정 바꾸기, 설정·계정 화면 목록, 계정 추가, 계정별 알림 이름·"모든 계정", 같은 잠금 문장이면 함께 열림 |
 | QR 로그인(기기 연결) | ✅ | |
 | 대화 가져오기·내보내기 | 🟡 | 내보내기 ✅ |
 | 패스포트 `TelegramPassport` | ⛔ | 신분증 보관은 범위 밖 |

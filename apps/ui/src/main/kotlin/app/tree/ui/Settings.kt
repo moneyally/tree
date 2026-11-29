@@ -232,6 +232,7 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
     if (page == "peer_color") { PeerColorScreen(model, platform, nav, state); return }
     // Two-step verification (TwoStepUi.kt): its own screens; "two_step_verify" from the "Your password" card.
     if (page == "two_step" || page == "two_step_verify") { TwoStepScreen(model, nav, state, verify = page == "two_step_verify"); return }
+    if (page == "passkeys") { PasskeysScreen(model, platform, nav); return }
     // The reference's Account screen (UserInfoActivity), with ours below (AccountScreens.kt).
     if (page == "account") { EditAccountScreen(model, platform, nav, state) { AccountPage(model, nav, state) }; return }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -251,7 +252,7 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                 }
                 "security" -> SecurityBlock(model, platform, state)
                 // The reference rows first (PrivacySettingsActivity, AccountScreens.kt), ours below.
-                "privacy" -> PrivacySettingsBody(model, nav, state) {
+                "privacy" -> PrivacySettingsBody(model, nav, state, platform) {
                     CardGroup(title = "Secretgram") { PAGES.getValue("privacy").filter { it !in REFERENCE_ROWS }.forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
                     CardGroup { SettingsRow(t("고스트 모드", "Ghost Mode"), t("읽음·입력 중·접속 숨기기", "Hide reads, typing, online"), Icons.Rounded.VisibilityOff, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("ghost")) }) }
                     SecurityBlock(model, platform, state)

@@ -280,6 +280,31 @@ impl Api {
         Ok(Creds { account_id: field(&v, "account_id")?, device_id: field(&v, "device_id")?, key: key.clone() })
     }
 
+    /// A signed request of this device; the answer's JSON or the server's error.
+    pub fn signed(&self, c: &Creds, method: Method, path: &str, body: Option<&Value>) -> Result<Value, Error> {
+        self.call(c, method, path, body)?.ok()
+    }
+
+    /// A public request (no device yet): the answer's JSON or the server's error.
+    pub fn public_post(&self, path: &str) -> Result<Value, Error> {
+        self.assert_not_receiving(path);
+        let resp = self.http.post(format!("{}{}", self.base, path)).send().map_err(|e| Error::Network(e.to_string()))?;
+        let status = resp.status();
+        let text = resp.text().map_err(|e| Error::Network(e.to_string()))?;
+        let body = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::Null) };
+        Reply { status, body }.ok()
+    }
+
+    /// A new device joins the account of a passkey with its assertion
+    /// (fields base64url, as WebAuthn gives them); like [`Api::recover`].
+    pub fn passkey_login(&self, key: &SigningKey, id: &str, authenticator_data: &str, client_data: &str, signature: &str, pow_bits: u32) -> Result<Creds, Error> {
+        let public = key.verifying_key().to_bytes();
+        let nonce = solve_pow(&public, pow_bits);
+        let body = json!({ "id": id, "authenticator_data": authenticator_data, "client_data": client_data, "signature": signature, "auth_pub": b64(&public), "pow_nonce": nonce });
+        let v = self.request(key, "", Method::POST, "/v1/passkeys/login", Some(&body))?.ok()?;
+        Ok(Creds { account_id: field(&v, "account_id")?, device_id: field(&v, "device_id")?, key: key.clone() })
+    }
+
     /// A request with a bot token instead of a device signature (the
     /// gateway's registration, PROTOCOL.md 8.16).
     pub fn with_bot_token(&self, method: Method, path: &str, token: &str, body: Option<&Value>) -> Result<Value, Error> {

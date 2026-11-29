@@ -43,7 +43,7 @@
 | 대화 탭 길게 누르기 → 폴더 목록(`FilterAllChats` "All Chats" + 폴더) | 팝업 모서리 28dp, 그림자 6dp | ✅ (팝업 모양은 기본 메뉴) | `AppRoot.kt` `TabLongMenu` |
 | 연락처 탭 길게 → `NewContact` "New Contact", `VoipChatRecentCalls` "Recent calls" | | 🟡 새 연락처(QR·아이디) ✅, 최근 통화 ⛔ 통화 없음 | `AppRoot.kt` `TabLongMenu` |
 | 통화 탭 길게 → `GroupCallCreate2` "Create New Call", `HideCallTab` | | 🔴 | |
-| 프로필 탭 길게 → 계정 목록 + `AddAccount` "Add Account" | | 🔴 여러 계정 없음(계정 하나만) | |
+| 프로필 탭 길게 → 계정 목록 + `AddAccount` "Add Account" | 230×48 행, 사진 32(선택 1.33dp 테두리·0.833배), 이름 16sp, 팝업 모서리 28 (`MainTabsActivity.openAccountSelector` 622-750), 힌트 `SwitchAccountHint` 3번(1180-1207) | ✅ 계정 바꾸기·계정 추가·한도 시트(3개, 프리미엄 4개), 잠긴 계정은 잠금 문장 창 | `AccountsUi.kt` `AccountSelector`, `Accounts.kt` |
 
 ---
 
@@ -57,8 +57,8 @@
 | 머리 | 사진·이름·전화·아이디, 카메라 버튼, 이모지 상태 | — | ✅ 큰 머리(사진 90dp 가운데, 카메라 32dp, 이름 22sp, @아이디 13sp, `SettingsActivity.java:370-457`), 이모지 상태 🔴, 전화 ⛔ | `SettingsExtras.kt` `SettingsTop` |
 | 액션바 | 설정 검색(`SettingsFaqSearchTitle`, `SettingsRecent` "Recent searches", `SettingsNoResults`) | — | ✅ 이름으로 모든 설정 찾기 + 경로("설정 > 대화 설정"), 최근 검색, 결과 없음. FAQ 웹 검색은 ⛔(웹 FAQ 없음) | `SettingsExtras.kt` `settingsIndex`, `SettingsSearchResults` |
 | 액션바 | QR 코드 / 로그아웃 | — | ✅ 왼쪽 QR(프로필 탭으로), ⋮ → 로그아웃 | `SettingsExtras.kt` `SettingsTop` |
-| 제안 카드 | `GraceSuggestionTitle`, `CheckPhoneNumber`, `YourPasswordHeader` | — | ⛔ 전화·비밀번호 없음 | |
-| 계정 목록 | `SettingsAccounts` "Accounts" | — | 🔴 | |
+| 제안 카드 | `GraceSuggestionTitle`, `CheckPhoneNumber`, `YourPasswordHeader` | — | `YourPasswordHeader` ✅(2단계 비밀번호를 30일마다 확인 — 주기는 기준 서버가 정해서 기준 소스에 없음, 우리 값), `CheckPhoneNumber` ⛔ 전화 없음, `GraceSuggestion` 💰 | `TwoStepUi.kt` `PasswordSuggestionCard` |
+| 계정 목록 | `SettingsAccounts` "Accounts" | — | ✅ 다른 계정 48dp 행(사진 28·이름 15 굵게·안 읽음 수·화살표, `SettingsActivity.AccountCell` 1095-1265) | `AccountsUi.kt` `SettingsAccountsGroup` |
 | 1 | `SettingsAccount` "Account" / `SettingsAccountInfo` | BLUE | ✅ | `AccountPage` |
 | 2 | `SettingsChat` "Chat Settings" / `SettingsChatInfo` | ORANGE | ✅ | `"chats"` → `LookPage` |
 | 3 | `SettingsPrivacySecurity` "Privacy and Security" | GREEN | ✅ | `"privacy"` |
@@ -92,8 +92,8 @@
 | 개인 채널 `EditProfileChannelTitle` "Personal channel" | | 🔴 | |
 | 영업시간·위치 `EditProfileHours`, `EditProfileLocation` | 비즈니스 | 💰 | |
 | 자동 응답 봇 `EditProfileChatAutomation` | | 🔴(봇 게이트웨이로 가능) | |
-| `AddAccount` "Add Account", `SettingsAccounts` 목록 | | 🔴 | |
-| `LogOut` "Log out" (빨강) | `LogoutActivity`: `AlternativeOptions`, `AddAnotherAccount`, `SetPasscode`, `ClearCache`, `ChangePhoneNumber`, `AreYouSureLogout` | ✅ 다른 방법(앱 잠금·캐시 지우기·문의) + 로그아웃 + 확인 창. 로그아웃 = 이 기기에서 프로필 닫기(잠금 문장으로 다시 열림). 계정 추가 🔴(여러 계정 없음), 전화번호 바꾸기 ⛔ | `SettingsExtras.kt` `LogoutPage`, `AppModel.logOut` |
+| `AddAccount` "Add Account", `SettingsAccounts` 목록 | `UserInfoActivity.fillItems` 422-447 + `AddAccountInfo1/2` | ✅ 계정 추가(파랑) → 가입/연결 화면(뒤로 가기), 다른 계정 목록, 프리미엄 안내 문장, 로그아웃(빨강) | `AccountsUi.kt` `AccountListAndLogout` |
+| `LogOut` "Log out" (빨강) | `LogoutActivity`: `AlternativeOptions`, `AddAnotherAccount`, `SetPasscode`, `ClearCache`, `ChangePhoneNumber`, `AreYouSureLogout` | ✅ 다른 방법(앱 잠금·캐시 지우기·문의) + 로그아웃 + 확인 창. 로그아웃 = 이 기기에서 프로필 닫기(잠금 문장으로 다시 열림). `AddAnotherAccount` ✅(맨 위, `LogoutActivity.java:81`), 로그아웃하면 다음 계정으로, 전화번호 바꾸기 ⛔ | `SettingsExtras.kt` `LogoutPage`, `AppModel.logOut` |
 | (우리만) 복구 문구 만들기·끄기, 계정 ID, 계정 삭제 | | ✅ | `AccountPage` |
 
 ---
@@ -157,10 +157,10 @@
 
 | 구역 / 순서 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
 |---|---|---|---|---|
-| 보안 `SecurityTitle` | `TwoStepVerification` "Two-Step Verification" | msg2_permissions | ⛔ 전화 로그인 없음(복구 문구로 대신 ✅) | `AccountPage` |
+| 보안 `SecurityTitle` | `TwoStepVerification` "Two-Step Verification" (맨 위, `PrivacySettingsActivity.java:728-731`) | msg2_permissions | ✅ 켬/끔 → 8장 | `AccountScreens.kt`, `TwoStepUi.kt` |
 | | `AutoDeleteMessages` "Auto-Delete Messages" → 9장 | msg2_autodelete | ✅ 값(끔/1주…) | `AccountScreens.kt` `PrivacySettingsBody` |
 | | `Passcode` "Passcode Lock" → 6장 | | ✅ 앱 잠금 | `SecurityBlock`, android `DeviceScreens.kt` `AppLockSettings` |
-| | `Passkey` "Passkeys" → `PasskeysActivity` (`PasskeyAdd`, `PasskeyTopInfo`, `PasskeyDeleteTitle`) | | 🔴 | |
+| | `Passkey` "Passkeys" → `PasskeysActivity` (`PasskeyAdd`, `PasskeyTopInfo`, `PasskeyDeleteTitle`) | | ✅ 시스템 패스키 관리자가 있을 때만(기준과 같음 :732) → 8장. 안드로이드 코드 미검증(SDK 없음) | `PasskeysUi.kt` |
 | | 로그인 이메일 `EmailLogin…` | | ⛔ | |
 | | `BlockedUsers` "Blocked Users" → `PrivacyUsersActivity` | msg2_block2 | ✅ 값(없음/수), 화면(사용자 차단·`BlockedUsersInfo`·목록·차단 해제) | `AccountScreens.kt` `BlockedUsersScreen` |
 | | `SessionsTitle` "Active Sessions" (+ `SessionsSettingsInfo`) | msg2_devices | ✅ 기기 수 + 설명, 기기 화면 | `PrivacySettingsBody`, `DevicesPage` |
@@ -227,8 +227,11 @@
 ## 8. 2단계 인증 `TwoStepVerificationActivity` / 패스키 `PasskeysActivity`
 | 항목 | 우리 상태 |
 |---|---|
-| `YourPassword`, `EnterPassword`, `ForgotPassword`, `YourEmailInfo`, `CancelReset` | ⛔ 대신 복구 문구(`AccountPage`) ✅ |
-| `PasskeyAdd` "Add Passkey", `PasskeyInfo`, 삭제 | 🔴 (`docs/PARITY.md` W9) |
+| 소개 `SetAdditionalPasswordInfo` + `TwoStepVerificationSetPassword` → `CreatePassword` → `ReEnterPassword` (`PasswordDoNotMatch`) → `PasswordHint` (`PasswordAsHintError`, Skip) → `RecoveryEmailTitle` → (우리) 복구 문구 → `TwoStepVerificationPasswordSet` / `TwoStepVerificationPasswordReturnSettings` | ✅ 순서 그대로. "SMS 코드" 자리는 복구 문구: 비밀번호는 문구에 더해져(Argon2id 64MiB·3회 + HKDF), 비밀번호 없이는 문구만으로 계정을 못 되찾음. 힌트는 문구에서 만든 키로 AES-256-GCM 봉인해 서버에 둠(서버는 못 읽음). 복구 이메일 ⛔ — 서버가 계정과 연결된 주소를 알게 돼서 받지 않고 화면에서 그 이유를 말하고 건너뛰기만 | `TwoStepUi.kt`, `tree-core/src/recovery.rs`, `tree-client/src/recovery_password.rs`, 서버 `recovery_password.rs` |
+| 켠 뒤: `PleaseEnterCurrentPassword` → `ChangePassword`, `TurnPasswordOff` (`TurnPasswordOffQuestionTitle`/`TurnPasswordOffQuestion`/`Disable`), `SetRecoveryEmail`, `EnabledPasswordText` | ✅ (비밀번호 확인은 기기 안 검증값, 바꾸기·끄기는 현재 비밀번호+문구로 서버가 바로 적용). 이메일 행은 ⛔ 설명 |
+| 새 기기 로그인: `YourPassword`, `LoginPasswordText`, 힌트, `ForgotPassword` | ✅ 시작 화면 "복구 문구로 계정 되찾기" → 비밀번호 필요하면 힌트와 함께 묻기. 잊었으면: 로그인된 기기에서 새 문구(7일 뒤 적용 — 기준의 7일 재설정과 같은 대기) |
+| `YourPasswordHeader` 카드 (`YourPasswordRememberNo`/`Yes`) | ✅ 30일마다(주기는 기준 소스에 없음) |
+| `PasskeyAdd` "Add Passkey", `PasskeyTopInfo`, 행(`PasskeyCreatedOn`/`PasskeyLastUsedOn`), 삭제(`PasskeyDeleteTitle`/`PasskeyDeleteText`), `PasskeyNoOptionsTitle`, 패스키로 로그인 `StartTextPasskey` | ✅ 서버 WebAuthn(ES256·EdDSA, 챌린지 1회·5분, RP 해시, 사용자 확인 비트, 카운터, `PASSKEY_RP_ID` 없으면 꺼짐) + 엔진 테스트 통과. 안드로이드 Credential Manager(`AndroidPasskeys.kt`)는 SDK가 없어 미컴파일·미검증. PC: 시스템 패스키 API 없음 → 기준처럼 행 숨김. `PasskeyFeature*` 소개 시트·`PasskeyPopup` 카드 🟡(행에서 바로 추가) |
 
 ## 9. 메시지 자동 삭제 기본값 `AutoDeleteMessagesActivity`
 | 항목 | 우리 상태 |
@@ -258,7 +261,7 @@
 
 | 구역 | 항목 (키 = English) | 우리 상태 |
 |---|---|---|
-| 계정 | `AllAccounts` "All Accounts" / `ShowNotificationsForInfo` | ⛔ 계정 여러 개 없음 (기준도 계정 2개 이상일 때만) |
+| 계정 | `AllAccounts` "All Accounts" / `ShowNotificationsForInfo` | ✅ 계정 2개 이상일 때만(`NotificationsSettingsActivity.java:170-178`), 끄면 지금 계정만 알림. 알림에 계정 이름(`NotificationsController.java:4341`, 안드로이드 subText) |
 | `NotificationsForChats` | `NotificationsPrivateChats` "Private Chats" (msg_openprofile) → 12장 | ✅ 64dp 행·회색 아이콘·켬/끔/예외 수·스위치(예외 있으면 `NotificationsExceptionsAlert`), PC 알림에 적용 |
 | | `NotificationsGroups` "Groups" (msg_groups) | ✅ |
 | | `NotificationsChannels` "Channels" (msg_channel) | ✅ |
@@ -615,7 +618,7 @@
 | 인용 표시(말풍선 안 `QuoteSpan`, 세로 줄 + 따옴표 아이콘) | ✅ 인용 엔티티(`blockquote`): 3dp 줄·배경 10/12%·모서리 5·14sp·따옴표 표시(ChatMessageCell.java:14083-14156), 펼치는 인용(`expandable_blockquote`, 3줄로 접힘 + 화살표, QuoteSpan.COLLAPSE_LINES), 예전 `> ` 서식·답장 인용도 그대로 | `RichBubble.kt` `QuoteBox`, `ChatExtras.kt` `messageText`, `ReplyQuote` |
 | 답장 미리보기 줄 `ReplyMessageLine` (색 막대, 이름 색, 무늬 이모지) | 🟡 단색 막대 | `ReplyQuote` |
 | 전달 시트: `ShowSendersName`/`HideSendersName`, `ShowSenderNames`/`HideSenderNames`, `ShowCaption`/`HideCaption`, `ChangeRecipient`, `DoNotForward` | 🔴 | |
-| 링크 미리보기 시트: `MessageOptionsLinkTitle` "Link Preview", `LinkAbove`/`LinkBelow`, `LinkMediaLarger`/`LinkMediaSmaller`, `DoNotLinkPreview` | 🔴 (엔진 `user.link_preview` 있음, 만들기 🔴) | |
+| 입력창 위 링크 줄(`GettingLinkInfo`, 사이트 이름/제목/설명, 닫기) + 링크 미리보기 시트: `MessageOptionsLinkTitle` "Link Preview", `MessageOptionsLinkSubtitle`, `LinkAbove`/`LinkBelow`, `LinkMediaLarger`/`LinkMediaSmaller`, `ApplyChanges`, `DoNotLinkPreview` | ✅ 보내는 기기가 페이지를 직접 가져옴(서버는 링크를 모름; 사이트는 보내는 사람 주소를 봄), 사진은 1280px JPEG로 다시 그려 암호화 첨부, 받는 쪽은 서버에서만 받음. 말풍선 카드: 3dp 줄·사이트/제목 14 굵게·설명 14·큰 사진 또는 48dp 작은 사진(`ChatMessageCell` 7347). 영상 미리보기(`LinkVideoLarger`) 🟡 사진만, 카드가 글 아래일 때 시간이 카드 위에 붙음(기준은 카드 아래) 🟡 | `LinkPreviewUi.kt`, `LinkPreviews.kt`, `tree-client/src/link_preview.rs` |
 | 전달된 메시지 표시 "Forwarded from …" | 🟡 "전달된 메시지"(누구에게서인지 없음) | `MessageBubble` |
 
 ### 26.7 입력창 `ChatActivityEnterView`

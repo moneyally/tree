@@ -208,7 +208,7 @@ impl Session {
     pub fn mark_read(&mut self, gid: &[u8], ids: &[String]) -> Result<(), Error> {
         self.client.set_app_data(&unread_key(gid), None)?;
         self.client.set_app_data(&marked_key(gid), None)?;
-        if ids.is_empty() || !self.is_applied("user.read_receipts")? || self.is_applied("user.ghost_no_read")? {
+        if ids.is_empty() || !self.is_applied("user.read_receipts")? || self.is_applied("user.ghost_no_read")? || self.read_time_hidden(gid)? {
             return Ok(());
         }
         for chunk in ids.chunks(MAX_READ_IDS) {
@@ -229,7 +229,7 @@ impl Session {
     }
 
     pub(crate) fn on_read(&mut self, gid: &[u8], from: MemberId, ids: Vec<String>, events: &mut Vec<Event>) -> Result<(), Error> {
-        if !self.is_applied("user.read_receipts")? {
+        if !self.is_applied("user.read_receipts")? || self.read_time_hidden(gid)? {
             return Ok(());
         }
         let ids: Vec<String> = ids.into_iter().take(MAX_READ_IDS).collect();
@@ -258,7 +258,8 @@ impl Session {
     /// The app came to the foreground: tells the group "seen now" if
     /// `user.last_seen` is applied (released by default).
     pub fn announce_seen(&mut self, gid: &[u8]) -> Result<(), Error> {
-        if self.is_applied("user.last_seen")? && !self.is_applied("user.ghost_offline")? {
+        // Only to groups the last-seen rule allows (`account.rs`).
+        if self.is_applied("user.last_seen")? && !self.is_applied("user.ghost_offline")? && self.group_allows(crate::account::PrivacyKind::LastSeen, gid)? {
             self.send_payload(gid, &Payload::Seen)?;
         }
         Ok(())
@@ -278,6 +279,11 @@ impl Session {
     /// both sides apply `user.last_seen`.
     pub fn last_seen(&self, gid: &[u8], member: &MemberId) -> Result<Option<i64>, Error> {
         if !self.is_applied("user.last_seen")? {
+            return Ok(None);
+        }
+        // Both ways, as the reference (`CustomHelp`): no last seen of
+        // people this user does not share theirs with.
+        if !self.member_allowed(crate::account::PrivacyKind::LastSeen, gid, member)? {
             return Ok(None);
         }
         Ok(self.json::<BTreeMap<String, i64>>(&seen_key(gid))?.get(&member.to_hex()).copied())

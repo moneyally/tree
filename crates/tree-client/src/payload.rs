@@ -110,6 +110,11 @@ pub enum Payload {
         /// the chat's `chat.allow_per_chat_profiles`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         chat: bool,
+        /// Bio and date of birth (wave B4, `account.rs`), only to groups the
+        /// sender's privacy rules allow. Absent (older apps): nothing
+        /// changes on the receiver; present with empty fields: removed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<crate::account::About>,
     },
     /// The sender asks to be removed (PROTOCOL.md 6.5). `quiet`: the
     /// other members' apps show no "left" line in the chat (the member list
@@ -642,7 +647,7 @@ mod tests {
         };
         assert_eq!(Payload::decode(&r.encode()), Some(r));
         assert!(Payload::decode(br#"{"t":"roster","devices":{}}"#).is_some(), "names optional");
-        let p = Payload::Profile { name: "bob".into(), chat: false };
+        let p = Payload::Profile { name: "bob".into(), chat: false, about: None };
         assert_eq!(p.encode(), br#"{"t":"profile","name":"bob"}"#.to_vec(), "older apps read it");
         assert_eq!(Payload::decode(&p.encode()), Some(p));
         assert_eq!(Payload::decode(br#"{"t":"leave"}"#), Some(Payload::Leave { quiet: false }));
@@ -681,7 +686,7 @@ mod tests {
             Payload::ProfilePhoto { photo: Some(blob()), mime: Some("image/png".into()), chat: false },
             Payload::ProfilePhoto { photo: None, mime: None, chat: true },
             Payload::React { id: "01".into(), emoji: "😀".into(), remove: false, sticker: Some(StickerRef { pack: blob(), index: 1 }) },
-            Payload::Profile { name: "chat name".into(), chat: true },
+            Payload::Profile { name: "chat name".into(), chat: true, about: None },
         ];
         for p in all {
             assert_eq!(Payload::decode(&p.encode()), Some(p.clone()), "{p:?}");

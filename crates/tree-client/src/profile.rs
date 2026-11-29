@@ -222,42 +222,27 @@ impl Session {
         })
     }
 
-    fn announce_name(&mut self, gid: &[u8], name: String, chat: bool) -> Result<(), Error> {
+    pub(crate) fn announce_name(&mut self, gid: &[u8], name: String, chat: bool) -> Result<(), Error> {
         let mut names = self.names(gid)?;
         names.insert(self.member_id().to_hex(), name.clone());
         self.save_names(gid, &names)?;
         if self.group(gid)?.is_member() {
-            self.send_payload(gid, &Payload::Profile { name, chat })?;
+            let about = self.about_for(gid)?;
+            self.send_payload(gid, &Payload::Profile { name, chat, about: Some(about.clone()) })?;
+            self.note_about_shared(gid, &about)?;
         }
         Ok(())
     }
 
-    /// May the main photo go to this group under the visibility setting?
+    /// May the main photo go to this group under the visibility setting
+    /// and its exceptions ("Always Share With" / "Never Share With",
+    /// `account.rs`)? Released: nobody.
     pub(crate) fn photo_allowed(&mut self, gid: &[u8]) -> Result<bool, Error> {
         let st = self.feature(VISIBILITY)?;
         if st.state != tree_core::features::State::Applied {
             return Ok(false);
         }
-        match st.option.as_deref().unwrap_or("chats") {
-            "chats" => Ok(true),
-            "contacts" => {
-                for m in self.group(gid)?.members() {
-                    // This device and its own linked devices (own/members,
-                    // never a roster label naming this account: F-022), or
-                    // a device pinned for an accepted, unblocked contact.
-                    match self.vouched_account(gid, &m)? {
-                        Some(a) if a == self.account_id() => {}
-                        Some(a) => match self.contact(&a)? {
-                            Some(c) if c.accepted && !c.blocked => {}
-                            _ => return Ok(false),
-                        },
-                        None => return Ok(false),
-                    }
-                }
-                Ok(true)
-            }
-            _ => Ok(false),
-        }
+        self.group_allows(crate::account::PrivacyKind::Photo, gid)
     }
 
     /// Uploads a photo again if the server may have dropped it.

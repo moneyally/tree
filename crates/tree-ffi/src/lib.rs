@@ -11,6 +11,7 @@ use tree_client::{CommitOutcome, Event, FileInfo, GroupStatus, LinkStatus, Media
 
 uniffi::setup_scaffolding!();
 
+mod account;
 mod bots;
 mod device;
 mod groups;
@@ -19,6 +20,7 @@ mod rich;
 mod rich_media;
 mod sticker_lists;
 mod settings_b5;
+pub use account::*;
 pub use bots::*;
 pub use groups::*;
 pub use public::*;

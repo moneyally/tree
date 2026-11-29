@@ -63,8 +63,16 @@ pub struct SyncEntry {
 
 /// Whether app-data key `k` syncs between own devices.
 pub fn synced(k: &str) -> bool {
-    EXACT.contains(&k) || (k.starts_with("feature/") && !NOT_SYNCED.contains(&k)) || k.starts_with(crate::sessions::DEVINFO)
+    EXACT.contains(&k)
+        || ACCOUNT.contains(&k)
+        || k.starts_with("privacy/")
+        || (k.starts_with("feature/") && !NOT_SYNCED.contains(&k))
+        || k.starts_with(crate::sessions::DEVINFO)
 }
+
+/// The account's profile and default auto-delete timer (`account.rs`);
+/// privacy rules sync too (`privacy/<kind>`).
+const ACCOUNT: &[&str] = &[crate::account::PROFILE_KEY, crate::account::TTL_KEY];
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -111,6 +119,8 @@ impl Session {
         keys.extend(EXACT.iter().map(|k| k.to_string()));
         // Device descriptions for the Devices screen (sessions.rs).
         keys.extend(self.client.app_data_keys(crate::sessions::DEVINFO)?);
+        keys.extend(ACCOUNT.iter().map(|k| k.to_string()));
+        keys.extend(self.client.app_data_keys("privacy/")?);
         keys.extend(self.client.app_data_keys(SEEN)?.into_iter().map(|k| k[SEEN.len()..].to_string()));
         keys.retain(|k| synced(k));
         keys.sort();
@@ -241,6 +251,10 @@ impl Session {
             }
         }
         self.client.set_app_data(k, v)?;
+        if k == crate::account::PROFILE_KEY {
+            // A new name or bio from an own device: tell the chats.
+            let _ = self.apply_profile();
+        }
         Ok(true)
     }
 

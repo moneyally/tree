@@ -115,6 +115,15 @@ impl Client<StoredProvider> {
         Ok(Self { name, provider, signer, credential, ciphersuite })
     }
 
+    /// Changes the display name kept on this device (the account's own
+    /// profile screen). Like the first name, it never leaves the device by
+    /// itself: apps share it inside groups.
+    pub fn set_name(&mut self, name: &str) -> Result<(), TreeError> {
+        self.provider.put_meta(META_NAME, name.as_bytes())?;
+        self.name = name.to_string();
+        Ok(())
+    }
+
     /// Ids of all groups this device created or joined, oldest first
     /// (including groups it was later removed from).
     pub fn group_ids(&self) -> Result<Vec<Vec<u8>>, TreeError> {

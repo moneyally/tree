@@ -148,6 +148,9 @@ private val PAGES = mapOf(
     "folders" to listOf("user.folders", "user.default_folders", "user.quiet_folder"),
 )
 
+/** Features the reference privacy rows already show (AccountScreens.kt PrivacySettingsBody). */
+private val REFERENCE_ROWS = setOf("user.last_seen", "user.group_add", "user.stranger_block", "user.profile_photo_visibility")
+
 private fun title(p: String) = when (p) {
     "privacy" -> t("개인정보 및 보안", "Privacy & Security")
     "security" -> t("보안", "Security")
@@ -227,6 +230,8 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
     // Full-screen pages of their own (PremiumScreen.kt, PeerColor.kt): "premium", "premium:<feature key>", "peer_color".
     if (page == "premium" || page.startsWith("premium:")) { PremiumScreen(model, nav, state, page.substringAfter(':', "").ifEmpty { null }); return }
     if (page == "peer_color") { PeerColorScreen(model, platform, nav, state); return }
+    // The reference's Account screen (UserInfoActivity), with ours below (AccountScreens.kt).
+    if (page == "account") { EditAccountScreen(model, platform, nav, state) { AccountPage(model, nav, state) }; return }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         BackHeader(title(page), { nav.pop() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
@@ -240,8 +245,9 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                     state.features.filter { it.key.startsWith("user.") }.forEach { f -> FeatureRow(model, f) }
                 }
                 "security" -> SecurityBlock(model, platform, state)
-                "privacy" -> {
-                    CardGroup(title = t("개인정보", "Privacy")) { PAGES.getValue("privacy").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
+                // The reference rows first (PrivacySettingsActivity, AccountScreens.kt), ours below.
+                "privacy" -> PrivacySettingsBody(model, nav, state) {
+                    CardGroup(title = "Secretgram") { PAGES.getValue("privacy").filter { it !in REFERENCE_ROWS }.forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
                     CardGroup { SettingsRow(t("고스트 모드", "Ghost Mode"), t("읽음·입력 중·접속 숨기기", "Hide reads, typing, online"), Icons.Rounded.VisibilityOff, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("ghost")) }) }
                     SecurityBlock(model, platform, state)
                 }
@@ -312,7 +318,7 @@ private fun optionLabel(o: String) = when (o) {
 }
 
 @Composable
-private fun AccountPage(model: AppModel, nav: TreeNav, state: UiState) {
+internal fun AccountPage(model: AppModel, nav: TreeNav, state: UiState) {
     val scope = rememberCoroutineScope()
     var phrase by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }

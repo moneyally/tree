@@ -197,8 +197,15 @@ impl Session {
         }
         // An unvouched adder gets none of a contact's trust.
         let c = c.filter(|_| vouched);
+        // Exceptions of the invites rule (`account.rs`): "Never Allow"
+        // declines whoever it is, "Always Allow" gets past `user.group_add`.
+        let exception = if direct { None } else { self.invite_exception(adder, vouched)? };
+        if exception == Some(false) {
+            events.push(decline("this account may never add you to groups (invites rule)"));
+            return self.decline(gid, false);
+        }
         let group_add = self.feature("user.group_add")?;
-        if !direct && group_add.state == tree_core::features::State::Applied && group_add.option.as_deref() == Some("nobody") {
+        if !direct && exception.is_none() && group_add.state == tree_core::features::State::Applied && group_add.option.as_deref() == Some("nobody") {
             events.push(decline("nobody may add you to groups (user.group_add = nobody)"));
             return self.decline(gid, false);
         }
@@ -212,7 +219,7 @@ impl Session {
             events.push(decline("messages from strangers are blocked (user.stranger_block)"));
             return self.decline(gid, false);
         }
-        if !direct && self.is_applied("user.group_add")? {
+        if !direct && exception.is_none() && self.is_applied("user.group_add")? {
             events.push(decline("only contacts may add you to groups (user.group_add)"));
             return self.decline(gid, false);
         }

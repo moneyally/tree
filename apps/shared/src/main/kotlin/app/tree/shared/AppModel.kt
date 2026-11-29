@@ -212,6 +212,8 @@ class AppModel(
     val wallpapers = ChatWallpapers(this)
     /** Devices screen and auto-lock (Sessions.kt). */
     val sessions = SessionsModel(this)
+    /** Profile, privacy rules, default auto-delete timer, recent searches (AccountPrivacy.kt). */
+    val account = AccountPrivacy(this)
 
     internal fun showError(e: TreeException) = _state.update { it.copy(error = describe(e)) }
 
@@ -581,6 +583,7 @@ class AppModel(
     suspend fun chatWith(account: String): String? {
         _state.value.contacts.firstOrNull { it.account == account }?.chat?.let { openChat(it); return it }
         val g = call { it.createGroup() } ?: return null
+        call { it.applyDefaultTtl(g) } // reference default timer for chats the user starts
         call { it.invite(g, account) }
         refresh()
         openChat(g)
@@ -751,7 +754,7 @@ class AppModel(
     /** Deletes a chat: clears it, leaves quietly, hides it from the list. */
     suspend fun deleteChat(group: String, forEveryone: Boolean): Boolean = (call { it.deleteChat(group, forEveryone) } != null).also { refresh() }
 
-    suspend fun newChat(): String? = call { it.createGroup() }?.also { refresh(); openChat(it) }
+    suspend fun newChat(): String? = call { it.createGroup() }?.also { g -> call { it.applyDefaultTtl(g) }; refresh(); openChat(g) }
 
     suspend fun invite(group: String, who: String): Boolean = (call { it.invite(group, who.trim()) }?.accepted == true).also { refresh() }
 

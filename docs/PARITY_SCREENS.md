@@ -83,12 +83,12 @@
 
 | 항목 (키 = English) | 메모 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
-| 머리 `EditProfileName` "Your name" + 입력 `EditProfileFirstName` "First name", `EditProfileLastName` "Last name" | `ChangeNameActivity`: `EditName`, `FirstName` "First name (required)", `LastName` "Last name (optional)" | 🔴 이름 바꾸는 화면 없음(`People.kt` `editName` 변수만 있고 안 씀) | |
-| 소개 `EditProfileBioHint2` "Bio", 설명 `EditProfileBioInfo2` "A few words about you." + 공개 범위 링크 `EditProfileBioInfoEveryone/Contacts/Nobody…` | 길이 한도 `aboutLengthLimitDefault`=70 (프리미엄 140) | 🔴 | |
-| 머리 `EditAccountInfoHeader` "Your Info" | | | |
+| 머리 `EditProfileName` "Your name" + 입력 `EditProfileFirstName` "First name", `EditProfileLastName` "Last name" | `UserInfoActivity.fillItems` 341-451 (제목 `EditAccountInfo2` "Account", Save 버튼, 나가면 저장 107-109). 이름 64자 | ✅ 이름·성 고치기, 모든 대화에 새 이름 (엔진 `account.rs` `set_my_profile`, 내 기기끼리 동기화 `profile/me`) | `AccountScreens.kt` `EditAccountScreen` |
+| 소개 `EditProfileBioHint2` "Bio", 설명 `EditProfileBioInfo2` "A few words about you." + 공개 범위 링크 `EditProfileBioInfoEveryone/Contacts/Nobody…` | 길이 한도 `aboutLengthLimitDefault`=70 (프리미엄 140, MessagesController 1664-1665) | ✅ 남은 글자 수, 공개 범위 문장·링크(`updateBioInfo` 116-210). 소개는 `profile` 메시지의 `about`(옛 앱은 무시)으로 규칙이 허락한 대화에만 | `EditAccountScreen`, `account.rs` |
+| 머리 `EditAccountInfoHeader` "Your Info" | | ✅ | `EditAccountScreen` |
 | 전화 (GREEN) `TapToChangePhone` | | ⛔ 전화번호 없음 | |
-| 아이디 (ORANGE) `Username` / `AddUsername` "Add Username" | `ChangeUsernameActivity`: `SetUsernameHeader`, `UsernameHelp`, `UsernameHelpLink` "This link opens a chat with you", 검사 문구 `UsernameInvalid*`, `UsernameAvailable`, `UsernameChecking`, `UsernameInUse`, 여러 아이디 순서 `UsernamesProfileHeader`, 켬/끔 `UsernameActivateLink`/`UsernameDeactivateLink` | 🟡 하나만, 실시간 검사 문구 없음 | `AccountPage` |
-| 생일 (BLUE) `ContactBirthday` / `AddBirthday`, `EditProfileBirthdayTitle` "Date of Birth" | | 🔴 | |
+| 아이디 (ORANGE) `Username` / `AddUsername` "Add Username" | `ChangeUsernameActivity`: `SetUsernameHeader`, `UsernameHelp`, `UsernameHelpLink` "This link opens a chat with you", 검사 문구 `UsernameInvalid*`, `UsernameAvailable`, `UsernameChecking`, `UsernameInUse`, 여러 아이디 순서 `UsernamesProfileHeader`, 켬/끔 `UsernameActivateLink`/`UsernameDeactivateLink` | 🟡 행 ✅, 아이디 화면(머리·입력·도움말·형식 검사 문구 `UsernameInvalid*` 2076-2080) ✅, 쓸 수 있는지 실시간 확인·여러 아이디 🔴(서버가 해시만 앎) | `AccountScreens.kt` `UsernameScreen` |
+| 생일 (BLUE) `ContactBirthday` / `AddBirthday`, `EditProfileBirthdayTitle` "Date of Birth" | 고르기 창 `AlertsCreator.createBirthdayPickerDialog` 5003-5280 (일·월·연 3칸, 연 "—"=숨김, 149년 전까지, 공개 범위 문장, Save 48dp·Remove) | ✅ 연 없이도, 공개 범위 문장(`EditProfileBirthdayInfoContacts`/`EditProfileBirthdayInfo`) + 생일 규칙 화면 | `AccountScreens.kt` `BirthdayPicker`, `account.rs` |
 | 개인 채널 `EditProfileChannelTitle` "Personal channel" | | 🔴 | |
 | 영업시간·위치 `EditProfileHours`, `EditProfileLocation` | 비즈니스 | 💰 | |
 | 자동 응답 봇 `EditProfileChatAutomation` | | 🔴(봇 게이트웨이로 가능) | |
@@ -157,30 +157,31 @@
 | 구역 / 순서 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
 |---|---|---|---|---|
 | 보안 `SecurityTitle` | `TwoStepVerification` "Two-Step Verification" | msg2_permissions | ⛔ 전화 로그인 없음(복구 문구로 대신 ✅) | `AccountPage` |
-| | `AutoDeleteMessages` "Auto-Delete Messages" → 9장 | msg2_autodelete | 🔴 (대화별 사라지는 메시지만 ✅) | `ChatInfoScreen` 대화방 설정 |
+| | `AutoDeleteMessages` "Auto-Delete Messages" → 9장 | msg2_autodelete | ✅ 값(끔/1주…) | `AccountScreens.kt` `PrivacySettingsBody` |
 | | `Passcode` "Passcode Lock" → 6장 | | ✅ 앱 잠금 | `SecurityBlock`, android `DeviceScreens.kt` `AppLockSettings` |
 | | `Passkey` "Passkeys" → `PasskeysActivity` (`PasskeyAdd`, `PasskeyTopInfo`, `PasskeyDeleteTitle`) | | 🔴 | |
 | | 로그인 이메일 `EmailLogin…` | | ⛔ | |
-| | `BlockedUsers` "Blocked Users" → `PrivacyUsersActivity` | msg2_block2 | 🟡 연락처 탭 아래 "차단한 사람" 목록, 설정 안 행 없음 | `People.kt` `ContactsScreen` |
-| | `SessionsTitle` "Active Sessions" (+ `SessionsSettingsInfo`) | msg2_devices | ✅ 기기 화면(10장) | `SessionsSettings.kt` |
+| | `BlockedUsers` "Blocked Users" → `PrivacyUsersActivity` | msg2_block2 | ✅ 값(없음/수), 화면(사용자 차단·`BlockedUsersInfo`·목록·차단 해제) | `AccountScreens.kt` `BlockedUsersScreen` |
+| | `SessionsTitle` "Active Sessions" (+ `SessionsSettingsInfo`) | msg2_devices | ✅ 기기 수 + 설명, 기기 화면 | `PrivacySettingsBody`, `DevicesPage` |
 | 개인정보 `PrivacyTitle` | `PrivacyPhone` "Phone Number" | | ⛔ | |
-| | `PrivacyLastSeen` "Last Seen & Online" | | 🟡 켬/끔(대칭) | `FeatureRow` `user.last_seen` |
-| | `PrivacyProfilePhoto` "Profile Photo" | | ✅ 대화상대/연락처/아무도 | `user.profile_photo_visibility` |
-| | `PrivacyForwards` "Forwarded Messages" | | 🔴 | |
-| | `Calls` "Calls" | | 🔴 통화 없음 | |
-| | `PrivacyVoiceMessages` "Voice Messages" | | 🔴 | |
-| | `PrivacyMessages` "Messages" | | 🟡 메시지 요청함·모르는 사람 막기 | `user.message_requests`, `user.stranger_block` |
-| | `PrivacyBirthday` "Date of Birth" | | 🔴 | |
+| | `PrivacyLastSeen` "Last Seen & Online" | | ✅ 모두/연락처/아무도 + 예외, 값 `formatRulesString`(880-1010) "My Contacts (-1, +2)" | `PrivacySettingsBody` → 6장, `user.last_seen` + `account.rs` |
+| | `PrivacyProfilePhoto` "Profile Photo" | | ✅ + 예외 | `user.profile_photo_visibility` + `account.rs` |
+| | `PrivacyForwards` "Forwarded Messages" | | 🟡 행·화면 ✅, "아무도"로 고정(우리 전달은 보낸 사람 이름을 절대 안 붙임, `forward.rs`) | 6장 |
+| | `Calls` "Calls" | | 🔴 통화 없음(행 안 보임) | |
+| | `PrivacyVoiceMessages` "Voice Messages" | | 🔴 (기준은 프리미엄 기능, 행 안 보임) | |
+| | `PrivacyMessages` "Messages" | | 🟡 모두/내 연락처(`user.stranger_block`), "프리미엄 사용자도"·유료 💰 없음 | 6장 |
+| | `PrivacyBirthday` "Date of Birth" | | ✅ (기본 내 연락처) + 예외 | `account.rs` |
 | | `PrivacyGifts` "Gifts" | | 💰 | |
-| | `PrivacyBio` "Bio" | | 🔴 | |
-| | `PrivacyMusic` "Saved Music" | | 🔴 | |
-| | `PrivacyInvites` "Invites" (그룹·채널 초대) | | ✅ 연락처만/아무도 | `user.group_add` |
-| 새 대화 | `NewChatsFromNonContacts` "New chats from unknown users" / `ArchiveAndMute` "Archive and Mute" | | 🟡 요청함으로 대신 | `user.message_requests` |
+| | `PrivacyBio` "Bio" | | ✅ + 예외 | `account.rs` |
+| | `PrivacyMusic` "Saved Music" | | 🔴 (저장 음악 없음) | |
+| | `PrivacyInvites` "Invites" (그룹·채널 초대) | | ✅ 모두/연락처/아무도 + Always/Never Allow 예외 + `PrivacyInvitesInfo` | `user.group_add` + `requests.rs` |
+| 새 대화 | `NewChatsFromNonContacts` "New chats from unknown users" / `ArchiveAndMute` "Archive and Mute" | | 🟡 머리·스위치·설명 ✅, 보관만(알림 끄기 없음) | `user.archive_non_contacts` |
 | 고급 | `DeleteMyAccount` "Delete my account" / `DeleteAccountIfAwayFor3` "If away for" (1·3·6·12개월) | | 🟡 바로 삭제 ✅, 기간 자동 삭제 🔴 | `AccountPage` |
 | 봇·웹 | `PrivacyBots` "Bots and websites": `TelegramPassport`, `PrivacyPaymentsClear`, `PrivacyBiometryBotsButton`, `WebSessionsTitle` "Logged in with Telegram" | | ⛔/💰 | |
 | 연락처 | `SyncContactsDelete`, `SyncContacts` "Sync Contacts", `SuggestContacts` "Suggest Frequent Contacts" | | ⛔ 전화번호부 안 올림 | |
-| 비밀 대화 | `SecretChat` "Secret chats": `MapPreviewProvider` "Map Preview Provider", `SecretWebPage` "Link Previews" | | 🟡 링크 미리보기 ✅, 지도 제공자 🔴(지도 중계 `server.map_relay` 있음) | `user.link_preview` |
-| (우리만) | 읽음 표시, 입력 중 표시, 아이디로 찾기, 낯선 상대 표시, 모르는 그룹 안내, 아이디 링크·QR, 고스트 모드, 화면 캡처·키보드·PC 화면 보호, 키 새로 고침 | | ✅ | `Settings.kt` `META`, `PAGES["privacy"]`, `SecurityBlock` |
+| 비밀 대화 | `SecretChat` "Secret chats": `MapPreviewProvider` "Map Preview Provider", `SecretWebPage` "Link Previews" | | 🟡 링크 미리보기 ✅(설명은 우리 것: 보내는 기기가 만듦), 지도 제공자 🔴(지도 중계 `server.map_relay` 있음) | `PrivacySettingsBody`, `user.link_preview` |
+| (우리만) | 읽음 표시, 입력 중 표시, 아이디로 찾기, 메시지 요청함, 낯선 상대 표시, 모르는 그룹 안내, 아이디 링크·QR, 고스트 모드, 화면 캡처·키보드·PC 화면 보호, 키 새로 고침 | | ✅ 기준 행 아래 "Secretgram" 묶음 | `Settings.kt` `PAGES["privacy"]`, `SecurityBlock` |
+| | `Passcode` 행 값(켬/끔) | | ✅ → 기존 보안 화면 | `PrivacySettingsBody` |
 
 ---
 
@@ -192,20 +193,20 @@
 
 | 종류 (`PRIVACY_RULES_TYPE_*`) | 제목 키 = English | 추가 행 | 우리 상태 |
 |---|---|---|---|
-| LASTSEEN (0) | `LastSeenTitle` "Who can see your Last Seen time?" | `HideReadTime` "Hide Read Time" + `HideReadTimeInfo`; `PrivacyLastSeenPremium` "Subscribe to … Premium"; `CustomHelp` | 🟡 켬/끔만, 예외 🔴. 읽은 시간 숨기기 ≈ 고스트 `user.ghost_no_read` ✅ |
-| INVITE (1) | `WhoCanAddMe` "Who can add me to group chats?" | `WhoCanAddMeInfo`, `CustomShareInfo` | 🟡 연락처만/아무도, 예외 🔴 |
+| LASTSEEN (0) | `LastSeenTitle` "Who can see your Last Seen time?" | `HideReadTime` "Hide Read Time" + `HideReadTimeInfo`; `PrivacyLastSeenPremium` "Subscribe to … Premium"; `CustomHelp` | ✅ 3단계 + 예외(보내기: 모든 멤버가 허락될 때만 `seen`; 보기: 대칭), Hide Read Time ✅(1:1만, `account.rs` `read_time_hidden`). 프리미엄 행 🔴, 대략 시간("최근") 🔴 |
+| INVITE (1) | `WhoCanAddMe` "Who can add me to group chats?" | `WhoCanAddMeInfo`, `CustomShareInfo` | ✅ 3단계 + Always/Never Allow(`requests.rs`) |
 | CALLS (2) | `WhoCanCallMe` "Who can call me?" | P2P 하위 화면(3) | 🔴 |
 | P2P (3) | `P2PEnabledWith` "Use peer-to-peer with" (`P2PEverybody`/`P2PContacts`/`P2PNobody`) | `PrivacyCallsP2PHelp`, `CustomP2PInfo` | 🔴 |
-| PHOTO (4) | `PrivacyProfilePhotoTitle` "Who can see my profile photo?" | `SetPhotoForRest` "Set Public Photo" / `UpdatePhotoForRest` / `RemovePublicPhoto` + `PhotoForRestDescription` | 🟡 범위 3단계 ✅, 예외·공개용 다른 사진 🔴 |
-| FORWARDS (5) | `PrivacyForwardsTitle` "Who can add a link to my account when forwarding my messages?" | 미리보기 말풍선, `PrivacyForwardsInfo` | 🔴 |
+| PHOTO (4) | `PrivacyProfilePhotoTitle` "Who can see my profile photo?" | `SetPhotoForRest` "Set Public Photo" / `UpdatePhotoForRest` / `RemovePublicPhoto` + `PhotoForRestDescription` | 🟡 범위 3단계 + 예외 ✅(`profile.rs` `photo_allowed`), 공개용 다른 사진 🔴 |
+| FORWARDS (5) | `PrivacyForwardsTitle` "Who can add a link to my account when forwarding my messages?" | 미리보기 말풍선, `PrivacyForwardsInfo` | 🟡 화면·미리보기 ✅, "아무도" 고정(다른 칸 흐림) |
 | PHONE (6) / ADDED_BY_PHONE (7) | `PrivacyPhoneTitle`, `PrivacyPhoneTitle2` "Who can find me by my number?" | | ⛔ |
 | VOICE_MESSAGES (8) | `PrivacyVoiceMessagesTitle` "Who can send me voice messages?" | 프리미엄 | 🔴 |
-| BIO (9) | `PrivacyBioTitle` "Who can see my bio?" | | 🔴 |
-| MESSAGES (10) | `PrivacyMessagesTitle` "Who can send me messages?" | `PrivacyMessagesContactsAndPremium` "My Contacts and Premium users", `PrivateMessagesChargePrice` "Charge for Messages", 가격 슬라이더 `PrivateMessagesPriceHeader` | 🟡 요청함/막기, 유료 💰 |
-| BIRTHDAY (11) | `PrivacyBirthdayTitle` "Who can see my birthday?" | `PrivacyBirthdaySet` "Add my birthday >" | 🔴 |
+| BIO (9) | `PrivacyBioTitle` "Who can see my bio?" | | ✅ + 예외 |
+| MESSAGES (10) | `PrivacyMessagesTitle` "Who can send me messages?" | `PrivacyMessagesContactsAndPremium` "My Contacts and Premium users", `PrivateMessagesChargePrice` "Charge for Messages", 가격 슬라이더 `PrivateMessagesPriceHeader` | 🟡 모두/내 연락처(아무도 행 없음, 기준과 같음), 프리미엄 사용자 예외 🔴, 유료 💰 |
+| BIRTHDAY (11) | `PrivacyBirthdayTitle` "Who can see my birthday?" | `PrivacyBirthdaySet` "Add my birthday >" | ✅ + 예외 + 생일 추가 줄 |
 | GIFTS (12) | `PrivacyGiftsTitle` "Automatically display gifts from" | `PrivacyGiftsShowIcon`, 종류 `PrivacyGiftsTypeUnlimited/Limited/Unique/FromChannels/Premium` | 💰 |
 | MUSIC (14) | `PrivacyMusicTitle` "Who can see my saved music in profile?" | | 🔴 |
-| 예외 사람 고르기 `GroupCreateActivity` (모드: `AlwaysShareWithTitle`/`NeverShareWithTitle`) + `PrivacyUsersActivity` (목록·삭제) | | | 🔴 |
+| 예외 사람 고르기 `GroupCreateActivity` (모드: `AlwaysShareWithTitle`/`NeverShareWithTitle`) + `PrivacyUsersActivity` (목록·삭제) | | | 🟡 연락처 고르기 창(검색·체크·완료·`Delete All Exceptions`) ✅, 그룹 통째로 예외 🔴. Save 버튼·나갈 때 "Apply Changes?"(1757-1771) ✅. 예외는 기기에 저장(`privacy/<종류>`, 내 기기끼리 동기화) | `AccountScreens.kt` `PrivacyControlScreen`, `UsersPicker` |
 
 ---
 
@@ -231,8 +232,8 @@
 ## 9. 메시지 자동 삭제 기본값 `AutoDeleteMessagesActivity`
 | 항목 | 우리 상태 |
 |---|---|
-| `MessageLifetime` 머리, `ShortMessageLifetimeForever` "Off", `AutoDeleteAfter1Day` "After 1 day", `AutoDeleteAfter1Week`, `AutoDeleteAfter1Month`, `SetCustomTime` "Set Custom Time" | 🔴 (엔진 `chat.disappearing`은 대화별) |
-| 대화 안 팝업 `AutoDeletePopupWrapper`: `AutoDelete1Day` "1 day", `AutoDelete7Days` "1 week", `AutoDelete1Month` "1 month", `AutoDeleteDisable` "Disable", `AutoDeletePopupDescription` | 🟡 대화방 설정 스위치(기간 고르기 없음) | `People.kt` `ChatInfoScreen` "대화방 설정" |
+| `MessageLifetime` 머리, `ShortMessageLifetimeForever` "Off", `AutoDeleteAfter1Day` "After 1 day", `AutoDeleteAfter1Week`, `AutoDeleteAfter1Month`, `SetCustomTime` "Set Custom Time" | ✅ 1일·1주·31일(AutoDeleteMessagesActivity 42-44), 직접 고르기(값 17개, AlertsCreator 5933-5951), 켤 때 확인, `GlobalAutoDeleteInfo` 링크 → 지금 대화 고르기(`SelectChats`) 적용. 내가 시작하는 새 대화에 `chat.disappearing`(`account.rs` `apply_default_ttl`, `AppModel.newChat/chatWith`). 머리 그림은 Material 아이콘(기준 스티커 안 씀) | `AccountScreens.kt` `AutoDeleteScreen`, `TtlChatsScreen` |
+| 대화 안 팝업 `AutoDeletePopupWrapper`: `AutoDelete1Day` "1 day", `AutoDelete7Days` "1 week", `AutoDelete1Month` "1 month", `AutoDeleteDisable` "Disable", `AutoDeletePopupDescription` | ✅ 대화 정보의 "메시지 자동 삭제" 행 → 메뉴(1일·1주·1개월·직접·끄기 + 설명 + 기본값 링크), 관리자만 | `AccountScreens.kt` `ChatAutoDeleteRow` |
 
 ---
 
@@ -505,14 +506,14 @@
 ### 25.7 검색 `SearchViewPager` / `FiltersView`
 | 탭 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| `SearchAllChatsShort` "Chats" (대화·사람·최근 검색·전체 검색) | 🟡 메시지 검색 결과만(대화 이름·사람 섹션 없음) | `SearchResults` |
-| `ChannelsTab` "Channels" (추천 채널, `NoChannelsTitle`) | 🟡 공개 공간 화면 따로 | `Spaces.kt` `PublicScreen` |
+| `SearchAllChatsShort` "Chats" (대화·사람·최근 검색·전체 검색) | 🟡 탭 줄 ✅(SearchViewPager 1531-1560 순서), 최근(`Recent`+`Clear`, 엔진 `search/recent` 20개) ✅, 대화·연락처 이름 → "Chats", 메시지 → "Messages" 회색 머리(`GraySectionCell` 32dp) ✅, 결과 없음 문구 ✅. 사람 추천 줄(`ChatHints`)·전체 검색 🔴(서버가 이름을 모름) | `SearchAndMedia.kt` `SearchPager` |
+| `ChannelsTab` "Channels" (추천 채널, `NoChannelsTitle`) | 🟡 내 채널 목록·이름 거르기 ✅, 추천 🔴 (공개 공간은 따로) | `SearchPager`, `Spaces.kt` `PublicScreen` |
 | `AppsTab` "Apps" (미니앱 봇) | 🔴 | |
 | `SearchPosts` "Posts" / `PublicPostsTabs` "Public Posts" (해시태그) | 🔴 | |
-| `SharedMediaTab2` Media / `SharedLinksTab2` Links / `SharedFilesTab2` Files / `SharedMusicTab2` Music / `SharedVoiceTab2` Voice | 🔴 | |
-| `DownloadsTabs` "Downloads" (받는 중·받은 것) | 🔴 | |
+| `SharedMediaTab2` Media / `SharedLinksTab2` Links / `SharedFilesTab2` Files / `SharedMusicTab2` Music / `SharedVoiceTab2` Voice | ✅ 모든 대화(이 기기에 있는 것)에서 종류별, 검색어로 거르기 | `SearchPager` |
+| `DownloadsTabs` "Downloads" (받는 중·받은 것) | 🟡 받은 것 ✅, 받는 중 🔴 | `SearchPager` |
 | 날짜·대화 필터 칩(`ArchiveSearchFilter` 등), 고르기 모드(`Forward`, `Delete`, 메시지로 가기) | 🔴 | |
-| 최근 찾은 사람 줄(가로 사진), `ClearSearch` | 🔴 | |
+| 최근 찾은 사람 줄(가로 사진), `ClearSearch` | 🟡 최근 목록(세로)·지우기 ✅, 가로 사진 줄 🔴 | `SearchPager` |
 
 ---
 
@@ -692,9 +693,9 @@
 |---|---|---|
 | 액션 단추: `ProfileActionsMessage` Message, `ProfileButtonMute`/`ProfileButtonUnmute`, `ProfileActionsCall` Call, `ProfileActionsVideo` Video, `ProfileActionsGift` Gift, `ProfileActionsShare` Share, `ProfileActionsStop`(봇), `ProfileActionsReport` | 🟡 메시지·알림 끄기·검색·나가기 4개 | `People.kt` `ChatInfoScreen` `InfoAction` |
 | `PhoneMobile` "Mobile" / 번호 | ⛔ | |
-| `UserBio` "Bio" | 🔴 | |
-| `Username` @아이디(누르면 `ProfileCopyUsername`, `QrCode`) | 🔴 사람 프로필엔 없음 | |
-| `ContactBirthday` 생일 | 🔴 | |
+| `UserBio` "Bio" | ✅ 상대가 규칙대로 보낸 소개 | `AccountScreens.kt` `PeerAboutCard` |
+| `Username` @아이디(누르면 `ProfileCopyUsername`, `QrCode`) | ⛔ 서버가 아이디 해시만 알아 상대 아이디를 모름 | |
+| `ContactBirthday` 생일 | ✅ (연도 있으면 나이) | `PeerAboutCard` |
 | 비즈니스 영업시간·위치 | 💰 | |
 | 메모 `note` (연락처 메모 `AddNotes`) | 🔴 | |
 | 개인 채널 행 | 🔴 | |
@@ -741,12 +742,12 @@
 | 탭 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
 | `GroupMembers` "Members" | ✅ | `InfoTab.MEMBERS` |
-| `SharedMediaTab2` "Media" (사진·영상 격자, 확대·축소 핀치, 날짜 달력 `CalendarActivity`) | 🟡 사진 3칸 격자, 영상·달력·핀치 🔴 | `MediaGrid` |
+| `SharedMediaTab2` "Media" (사진·영상 격자, 확대·축소 핀치, 날짜 달력 `CalendarActivity`) | 🟡 사진·영상 3칸 격자 ✅, 달력·핀치 🔴. 탭은 내용 있을 때만(6836-6876) | `MediaGrid` |
 | `SharedFilesTab2` "Files" | ✅ | `InfoTab.FILES` |
 | `SharedLinksTab2` "Links" | ✅ (주소만, 미리보기 카드 🔴) | `InfoTab.LINKS` |
-| `SharedVoiceTab2` "Voice" (음성·동그란 영상) | 🔴 | |
-| `SharedMusicTab2` "Music" | 🔴 | |
-| `SharedGIFsTab2` "GIFs" | 🔴 | |
+| `SharedVoiceTab2` "Voice" (음성·동그란 영상) | ✅ 목록 | `SearchAndMedia.kt` `SharedMediaList` |
+| `SharedMusicTab2` "Music" | ✅ 목록 | `SharedMediaList` |
+| `SharedGIFsTab2` "GIFs" | ✅ 격자 | `SharedMediaList` |
 | `SharedGroupsTab2` "Groups" (공통 그룹) | 🔴 | |
 | `ProfileStories` "Posts" / `ProfileArchivedStories` | 🔴 | |
 | `SavedDialogsTab` "Chats" / `SavedMessagesTab2` "Saved" (저장한 메시지) | 🔴 | |

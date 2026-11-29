@@ -60,6 +60,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,8 +86,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState) {
     val scope = rememberCoroutineScope()
-    var searching by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(nav.startSearch != null) }
+    var query by remember { mutableStateOf(nav.startSearch ?: "") }
+    LaunchedEffect(Unit) { nav.startSearch?.takeIf { it.isNotBlank() }?.let { model.device.search(it) }; nav.startSearch = null }
     val botFatherLines by model.botFather.lines.collectAsState()
     var fabMenu by remember { mutableStateOf(false) }
     var joinDialog by remember { mutableStateOf(false) }
@@ -177,9 +179,11 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     Text(t("대화 검색", "Search Chats"), fontSize = 15.sp, color = ink.copy(alpha = 0.5f))
                 }
             }
-            if (searching && query.isNotBlank()) {
-                if (botFatherMatches(query)) BotFatherRow(model) { nav.push(Route.BotFather) }
-                SearchResults(model, nav, state, search.results)
+            // Reference search pager (SearchViewPager: tabs, recent, chats, messages; SearchAndMedia.kt).
+            if (searching) {
+                SearchPager(model, platform, nav, state, query, search.results) {
+                    if (query.isNotBlank() && botFatherMatches(query)) BotFatherRow(model) { nav.push(Route.BotFather) }
+                }
                 return@Column
             }
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 110.dp)) {

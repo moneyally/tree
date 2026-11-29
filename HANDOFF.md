@@ -49,6 +49,12 @@ cd tg && git sparse-checkout set TMessagesProj/src/main/res/values TMessagesProj
 - 반응형: 너비 720dp 이상이면 왼쪽 탭 + 오른쪽에 연 화면(`AppRoot.kt` BoxWithConstraints).
 - 화면 점검: `ScreenshotTest`가 폰(412)·작은 폰(360)·PC(1180) 46장을 찍음. 바꾸면 전부 다시 보고 폰트·간격·겹침 확인.
 
+**입력창(2026-11-29, 정원 요청 "입력창 전부 텔레그램에 맞춰"):** 기준 앱 소스에서 뽑은 명세 `docs/COMPOSER_SPEC.md`(숫자마다 file:line).
+구현 `apps/ui/.../Composer.kt`: 유리 알약(좌우 7·아래 9dp, 반지름 22, 최소 44), 칸 44×44, 이모지(왼쪽 2dp)·입력(18sp, 52dp부터, 6줄)·클립(글 쓰면 접힘)·
+38dp 파란 원 보내기/마이크(알약 안), 답장/인용/다른 대화 답장 패널 48dp(알약 안), 길게 눌러 녹음(150ms, 왼쪽 140dp 밀면 취소, 위 57dp 고정, 82dp 큰 원),
+보내기 길게 = 예약 → 접속하면 보내기 → 소리 없이(기준 순서), 채널 관리자 "방송" 힌트+종, 느린 모드 m:ss, 제한 문구, 채널/방송 그룹 멤버는 알림 켜기/끄기 알약.
+아직: 말풍선 미리보기식 보내기 메뉴, 영상 메시지 토글(카메라), 잠금 뒤 일시정지·미리듣기 다듬기, 유리 뒤 흐림(블러) — Android 12+에서 추가 예정.
+
 **B2 엔진 메모:** 인용 = `Payload::Text.q`(답장 `re`가 있어야 하고, 보내는 쪽·받는 쪽 모두 원문 안에 있는 글인지 검사 — 서식 기호 `*_~`|`는 빼고 비교).
 퀴즈 = `PollDef.correct/expl/hide`(답 하나, 바꾸기 불가, 정답은 답했거나 마감됐거나 만든 사람일 때만 보임). 체크리스트·연락처 카드 = `crates/tree-client/src/checklist.rs`
 (`todo`/`todo_mark`/`todo_add`/`contact`, 상태는 기기 앱 데이터 `todo/<그룹>/<id>`, 권한은 받는 기기마다 검사). 나만 지우기 = `delete_for_me`. 테스트 `tests/b2_extras.rs`.

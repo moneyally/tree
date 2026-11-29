@@ -115,7 +115,7 @@ class ScreenshotTest {
         bob.send(g, "넵 ㅎㅎ")
         val voice = ByteArray(app.tree.shared.media.Wav.RATE * 2 * 4) { i -> ((kotlin.math.sin(i / 40.0) * (i % 9000) / 60).toInt()).toByte() }
         bob.sendMedia(g, app.tree.shared.media.Wav.encode(voice), "voice.wav", "audio/wav", AppModel.plainFile().copy(voice = true, durationMs = 4000u))
-        val created = carol.createPoll(g, "몇 시에 만날까요?", listOf("9시", "10시", "11시"))
+        val created = carol.createPoll(g, "몇 시에 만날까요?", listOf("9시", "10시", "11시"), closeIn = 8 * 3600L, addOptions = true)
         // Carol has Secretgram Premium: her name colour, reply emoji and status show to the others.
         System.getenv("TREE_ADMIN")?.let { admin ->
             val c = java.net.URI("$url/v1/accounts/${carol.state.value.account}/premium").toURL().openConnection() as java.net.HttpURLConnection

@@ -1410,7 +1410,7 @@ impl Session {
                     self.on_message(gid, from, p, franking, events)?;
                 }
             }
-            Some(p @ (Payload::Pin { .. } | Payload::Poll(_) | Payload::Vote { .. } | Payload::PollClose { .. })) => {
+            Some(p @ (Payload::Pin { .. } | Payload::Poll(_) | Payload::Vote { .. } | Payload::PollClose { .. } | Payload::PollOption { .. })) => {
                 self.on_rich(gid, from, p, franking, events)?
             }
             Some(Payload::Topic { id, name, closed }) => self.on_topic(gid, from, id, name, closed, events)?,

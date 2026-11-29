@@ -54,6 +54,14 @@ pub struct PollInfo {
     pub quiz: bool,
     /// Counts are hidden until the poll closes.
     pub results_hidden: bool,
+    /// Votes cannot be changed once given.
+    pub no_revote: bool,
+    /// Option indexes in the order to show them on this device.
+    pub order: Vec<u32>,
+    /// Member id of who added each option; null for the creator's own.
+    pub added_by: Vec<Option<String>>,
+    /// This device may add an option now.
+    pub may_add: bool,
 }
 
 /// A checklist with its state on this device.
@@ -94,6 +102,10 @@ impl From<tree_client::polls::PollView> for PollInfo {
             explanation: p.explanation,
             quiz: p.quiz,
             results_hidden: p.results_hidden,
+            no_revote: p.no_revote,
+            order: p.order,
+            added_by: p.added_by.into_iter().map(|m| m.map(|m| m.to_hex())).collect(),
+            may_add: p.may_add,
         }
     }
 }
@@ -196,14 +208,22 @@ impl TreeSession {
         correct: Option<u32>,
         explanation: Option<String>,
         hide_results: bool,
+        no_revote: bool,
+        shuffle: bool,
+        add_options: bool,
     ) -> R<String> {
-        let o = tree_client::polls::PollOptions { multi, anonymous, close_in: close_in_secs, correct, explanation, hide_results };
+        let o = tree_client::polls::PollOptions { multi, anonymous, close_in: close_in_secs, correct, explanation, hide_results, no_revote, shuffle, add_options };
         Ok(self.s().create_poll(&unhex(&group, "group")?, &question, &options, &o)?)
     }
 
     /// This member's whole vote (option indexes); empty takes it back.
     pub fn vote(&self, group: String, poll: String, choices: Vec<u32>) -> R<()> {
         Ok(self.s().vote(&unhex(&group, "group")?, &poll, &choices)?)
+    }
+
+    /// Adds an option to a poll that takes them.
+    pub fn add_poll_option(&self, group: String, poll: String, option: String) -> R<()> {
+        Ok(self.s().add_poll_option(&unhex(&group, "group")?, &poll, &option)?)
     }
 
     pub fn close_poll(&self, group: String, poll: String) -> R<()> {

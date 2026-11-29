@@ -59,6 +59,12 @@ pub struct PollOptions {
     pub explanation: Option<String>,
     /// Results hidden until the poll closes (reference "Hide Results").
     pub hide_results: bool,
+    /// Votes cannot be changed (reference "Allow Revoting" off; always so for quizzes).
+    pub no_revote: bool,
+    /// Options in a random order for each voter.
+    pub shuffle: bool,
+    /// Members may add options (not with quizzes or anonymous polls).
+    pub add_options: bool,
 }
 
 pub const MAX_EXPLANATION: usize = 200;
@@ -78,6 +84,9 @@ struct Votes {
     votes: BTreeMap<String, Vec<u32>>,
     #[serde(default)]
     closed: bool,
+    /// Options members added: text and who (member hex).
+    #[serde(default)]
+    added: Vec<(String, String)>,
 }
 
 /// A poll as the apps show it.
@@ -107,6 +116,14 @@ pub struct PollView {
     pub quiz: bool,
     /// Results are hidden now (counts are zero here until it closes).
     pub results_hidden: bool,
+    /// Votes cannot be changed once given.
+    pub no_revote: bool,
+    /// Indexes of `options` in the order to show them here (shuffled per voter, or as made).
+    pub order: Vec<u32>,
+    /// Who added each option; `None` for the creator's own.
+    pub added_by: Vec<Option<MemberId>>,
+    /// This device may add an option now.
+    pub may_add: bool,
 }
 
 fn votes_key(gid: &[u8], id: &str) -> String {
@@ -123,17 +140,31 @@ fn valid_def(d: &PollDef) -> bool {
         && d.close_in.is_none_or(|c| (1..=MAX_CLOSE_IN).contains(&c))
         && d.correct.is_none_or(|c| (c as usize) < d.opts.len() && !d.multi)
         && d.expl.as_ref().is_none_or(|e| d.correct.is_some() && n(e) <= MAX_EXPLANATION)
+        && !(d.addopt && (d.correct.is_some() || d.anon))
         && !d.id.is_empty()
         && d.id.len() <= 64
 }
 
 /// A vote that fits the poll: indexes in range, no repeats, one unless
 /// the poll allows several (empty = take the vote back).
-fn valid_vote(def: &PollDef, choices: &[u32]) -> bool {
+fn valid_vote(def: &PollDef, options: usize, choices: &[u32]) -> bool {
     let mut c = choices.to_vec();
     c.sort_unstable();
     c.dedup();
-    c.len() == choices.len() && choices.iter().all(|&i| (i as usize) < def.opts.len()) && (def.multi || choices.len() <= 1)
+    c.len() == choices.len() && choices.iter().all(|&i| (i as usize) < options) && (def.multi || choices.len() <= 1)
+}
+
+/// Votes are final: quizzes, and polls made without revoting.
+fn final_votes(def: &PollDef) -> bool {
+    def.correct.is_some() || def.norevote
+}
+
+/// A stable random order of `n` options for one voter (hash of voter and poll).
+fn shuffled(n: usize, voter: &str, poll: &str) -> Vec<u32> {
+    use sha2::{Digest, Sha256};
+    let mut idx: Vec<u32> = (0..n as u32).collect();
+    idx.sort_by_key(|i| Sha256::digest(format!("{voter}/{poll}/{i}").as_bytes()).to_vec());
+    idx
 }
 
 impl Session {
@@ -178,6 +209,9 @@ impl Session {
             correct: o.correct,
             expl: o.explanation.clone().filter(|e| !e.trim().is_empty()),
             hide: o.hide_results,
+            norevote: o.no_revote && o.correct.is_none(),
+            shuffle: o.shuffle,
+            addopt: o.add_options,
         };
         if !valid_def(&def) {
             return Err(Error::Usage(format!(
@@ -203,18 +237,74 @@ impl Session {
         if self.poll_closed(gid, poll, &p)? {
             return Err(Error::Usage("the poll is closed".into()));
         }
-        if !valid_vote(&p.def, choices) {
+        let v = self.votes(gid, poll)?;
+        if !valid_vote(&p.def, p.def.opts.len() + v.added.len(), choices) {
             return Err(Error::Usage("that vote does not fit the poll".into()));
         }
-        // A quiz answer is final.
-        if p.def.correct.is_some() && self.votes(gid, poll)?.votes.contains_key(&self.member_id().to_hex()) {
-            return Err(Error::Usage("a quiz answer cannot be changed".into()));
+        // A quiz answer, or any vote in a poll without revoting, is final.
+        if final_votes(&p.def) && v.votes.contains_key(&self.member_id().to_hex()) {
+            return Err(Error::Usage("a vote in this poll cannot be changed".into()));
         }
         let me = self.member_id().to_hex();
         let choices = choices.to_vec();
         self.queue_payload(gid, &Payload::Vote { id: poll.into(), choices: choices.clone() }, None, |s| {
             s.record_vote(gid, poll, &me, choices)
         })?;
+        Ok(())
+    }
+
+    /// Adds an option (polls that allow it; 1 to 100 characters, 10 options in all).
+    pub fn add_poll_option(&mut self, gid: &[u8], poll: &str, option: &str) -> Result<(), Error> {
+        self.polls_on(gid)?;
+        let (_, p) = self.stored_poll(gid, poll)?.ok_or_else(|| Error::Usage("no such poll".into()))?;
+        let opt = option.trim().to_string();
+        if let Some(why) = self.option_refused(gid, poll, &p, &opt)? {
+            return Err(Error::Usage(why.into()));
+        }
+        let me = self.member_id().to_hex();
+        let o2 = opt.clone();
+        self.queue_payload(gid, &Payload::PollOption { id: poll.into(), opt }, None, |s| s.record_option(gid, poll, o2, &me))?;
+        Ok(())
+    }
+
+    fn option_refused(&self, gid: &[u8], poll: &str, p: &StoredPoll, opt: &str) -> Result<Option<&'static str>, Error> {
+        let v = self.votes(gid, poll)?;
+        Ok(if !p.def.addopt {
+            Some("this poll does not take new options")
+        } else if self.poll_closed(gid, poll, p)? {
+            Some("the poll is closed")
+        } else if opt.trim().is_empty() || opt.chars().count() > MAX_OPTION {
+            Some("an option is 1 to 100 characters")
+        } else if p.def.opts.len() + v.added.len() >= MAX_OPTIONS {
+            Some("the poll has the most options it can")
+        } else if p.def.opts.iter().chain(v.added.iter().map(|a| &a.0)).any(|o| o.trim() == opt.trim()) {
+            Some("the poll has that option already")
+        } else {
+            None
+        })
+    }
+
+    fn record_option(&self, gid: &[u8], poll: &str, opt: String, by: &str) -> Result<(), Error> {
+        let mut v = self.votes(gid, poll)?;
+        v.added.push((opt, by.to_string()));
+        self.save_votes(gid, poll, &v)
+    }
+
+    pub(crate) fn on_poll_option(&mut self, gid: &[u8], from: MemberId, id: String, opt: String, events: &mut Vec<Event>) -> Result<(), Error> {
+        let why = if !self.chat_on(gid, "chat.polls")? {
+            Some("polls are released in this group (chat.polls)")
+        } else {
+            match self.stored_poll(gid, &id)? {
+                None => Some("option for an unknown poll"),
+                Some((_, p)) => self.option_refused(gid, &id, &p, &opt)?,
+            }
+        };
+        if let Some(why) = why {
+            events.push(Event::Dropped { reason: why.into() });
+            return Ok(());
+        }
+        self.record_option(gid, &id, opt.trim().to_string(), &from.to_hex())?;
+        events.push(Event::PollUpdated { group: gid.to_vec(), id });
         Ok(())
     }
 
@@ -277,7 +367,9 @@ impl Session {
         let v = self.votes(gid, poll)?;
         let current: Vec<String> = self.group(gid)?.members().iter().map(MemberId::to_hex).collect();
         let me = self.member_id().to_hex();
-        let n = p.def.opts.len();
+        let mut options = p.def.opts.clone();
+        options.extend(v.added.iter().map(|a| a.0.clone()));
+        let n = options.len();
         let mut counts = vec![0u32; n];
         let mut by: Vec<Vec<MemberId>> = vec![vec![]; n];
         let mut voters = 0;
@@ -315,8 +407,12 @@ impl Session {
         Ok(Some(PollView {
             id: poll.to_string(),
             creator: MemberId::from_hex(&creator).ok_or_else(|| Error::Protocol("damaged poll".into()))?,
-            question: p.def.q,
-            options: p.def.opts,
+            question: p.def.q.clone(),
+            order: if p.def.shuffle { shuffled(n, &me, poll) } else { (0..n as u32).collect() },
+            added_by: std::iter::repeat_n(None, p.def.opts.len()).chain(v.added.iter().map(|a| MemberId::from_hex(&a.1))).collect(),
+            may_add: p.def.addopt && !closed && n < MAX_OPTIONS,
+            no_revote: final_votes(&p.def),
+            options,
             multi: p.def.multi,
             anonymous: p.def.anon,
             closed,
@@ -370,8 +466,8 @@ impl Session {
             match self.stored_poll(gid, &id)? {
                 None => Some("vote in an unknown poll"),
                 Some((_, p)) if self.poll_closed(gid, &id, &p)? => Some("vote after the poll closed"),
-                Some((_, p)) if !valid_vote(&p.def, &choices) => Some("vote does not fit the poll"),
-                Some((_, p)) if p.def.correct.is_some() && self.votes(gid, &id)?.votes.contains_key(&from.to_hex()) => Some("a quiz answer cannot be changed"),
+                Some((_, p)) if !valid_vote(&p.def, p.def.opts.len() + self.votes(gid, &id)?.added.len(), &choices) => Some("vote does not fit the poll"),
+                Some((_, p)) if final_votes(&p.def) && self.votes(gid, &id)?.votes.contains_key(&from.to_hex()) => Some("a vote in this poll cannot be changed"),
                 Some(_) => None,
             }
         };
@@ -409,7 +505,7 @@ mod tests {
     use super::*;
 
     fn def(multi: bool) -> PollDef {
-        PollDef { id: "01".into(), q: "Where?".into(), opts: vec!["a".into(), "b".into(), "c".into()], multi, anon: false, close_in: None, correct: None, expl: None, hide: false }
+        PollDef { id: "01".into(), q: "Where?".into(), opts: vec!["a".into(), "b".into(), "c".into()], multi, anon: false, close_in: None, correct: None, expl: None, hide: false, norevote: false, shuffle: false, addopt: false }
     }
 
     #[test]
@@ -435,11 +531,11 @@ mod tests {
 
     #[test]
     fn votes_fit_the_poll() {
-        assert!(valid_vote(&def(false), &[]));
-        assert!(valid_vote(&def(false), &[2]));
-        assert!(!valid_vote(&def(false), &[0, 1]), "single choice");
-        assert!(valid_vote(&def(true), &[0, 2]));
-        assert!(!valid_vote(&def(true), &[1, 1]), "no repeats");
-        assert!(!valid_vote(&def(true), &[3]), "in range");
+        assert!(valid_vote(&def(false), 3, &[]));
+        assert!(valid_vote(&def(false), 3, &[2]));
+        assert!(!valid_vote(&def(false), 3, &[0, 1]), "single choice");
+        assert!(valid_vote(&def(true), 3, &[0, 2]));
+        assert!(!valid_vote(&def(true), 3, &[1, 1]), "no repeats");
+        assert!(!valid_vote(&def(true), 3, &[3]), "in range");
     }
 }

@@ -78,6 +78,13 @@ object Format {
         }
     }
 
+    /** A time left, roughly: "2일", "5시간", "12분" (days, hours, minutes). */
+    fun span(seconds: Long): String = when {
+        seconds >= 86400 -> t("${seconds / 86400}일", "${seconds / 86400}d")
+        seconds >= 3600 -> t("${seconds / 3600}시간", "${seconds / 3600}h")
+        else -> t("${(seconds / 60).coerceAtLeast(1)}분", "${(seconds / 60).coerceAtLeast(1)}m")
+    }
+
     fun sameDay(a: Long, b: Long): Boolean =
         Instant.ofEpochSecond(a).atZone(zone).toLocalDate() == Instant.ofEpochSecond(b).atZone(zone).toLocalDate()
 

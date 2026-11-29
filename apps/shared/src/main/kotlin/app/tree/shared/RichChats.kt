@@ -89,9 +89,13 @@ suspend fun AppModel.createPoll(
     group: String, question: String, options: List<String>,
     multi: Boolean = false, anonymous: Boolean = false, closeIn: Long? = null,
     correct: Int? = null, explanation: String? = null, hideResults: Boolean = false,
+    noRevote: Boolean = false, shuffle: Boolean = false, addOptions: Boolean = false,
 ): String? = call {
-    it.createPoll(group, question, options.filter { o -> o.isNotBlank() }, multi, anonymous, closeIn, correct?.toUInt(), explanation?.takeIf { e -> e.isNotBlank() }, hideResults)
+    it.createPoll(group, question, options.filter { o -> o.isNotBlank() }, multi, anonymous, closeIn, correct?.toUInt(), explanation?.takeIf { e -> e.isNotBlank() }, hideResults, noRevote, shuffle, addOptions)
 }.also { refresh() }
+
+suspend fun AppModel.addPollOption(group: String, poll: String, option: String): Boolean =
+    (call { it.addPollOption(group, poll, option.trim()) } != null).also { refresh() }
 
 /** A checklist; others may add tasks or tick them only if allowed. */
 suspend fun AppModel.createTodo(group: String, title: String, tasks: List<String>, othersAdd: Boolean, othersMark: Boolean): String? =

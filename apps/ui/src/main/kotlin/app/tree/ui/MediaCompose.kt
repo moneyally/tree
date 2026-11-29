@@ -29,6 +29,9 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -110,7 +113,7 @@ fun AttachSheet(model: AppModel, platform: TreePlatform, state: UiState, chat: C
             }
         }
     }
-    if (poll) PollDialog(model, chat) { poll = false; onClose() }
+    if (poll) PollDialog(model, state, chat) { poll = false; onClose() }
     if (event) EventDialog(model, chat) { event = false; onClose() }
     if (todo) TodoDialog(model, chat) { todo = false; onClose() }
     if (contact) ContactPickDialog(model, state, chat) { contact = false; onClose() }
@@ -169,53 +172,91 @@ fun LiveShareBar(model: AppModel, platform: TreePlatform, media: RichState, chat
     }
 }
 
-/** A new poll: question, 2 to 10 options, several answers, anonymous. */
+/**
+ * A new poll, as the reference poll sheet (ChatAttachAlertPollLayout, poll v2):
+ * question, options, then Show Who Voted, Allow Multiple Answers, Allow
+ * Adding Options, Allow Revoting, Shuffle Options, Set Correct Answer
+ * (+ explanation), Limit Duration (1/3/8/24/72 hours + Hide results).
+ * Defaults as there: everything on except quiz and duration; a channel's
+ * polls are anonymous and take no added options.
+ */
 @Composable
-private fun PollDialog(model: AppModel, chat: Chat, onDone: () -> Unit) {
+private fun PollDialog(model: AppModel, state: UiState, chat: Chat, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val channel = state.channel.isChannel
     var question by remember { mutableStateOf("") }
     val options = remember { mutableStateListOf("", "") }
-    var multi by remember { mutableStateOf(false) }
-    var anon by remember { mutableStateOf(false) }
+    var showVoters by remember { mutableStateOf(!channel) }
+    var multi by remember { mutableStateOf(true) }
+    var adding by remember { mutableStateOf(!channel) }
+    var revote by remember { mutableStateOf(true) }
+    var shuffle by remember { mutableStateOf(true) }
     var quiz by remember { mutableStateOf(false) }
     var correct by remember { mutableStateOf<Int?>(null) }
     var explanation by remember { mutableStateOf("") }
+    var duration by remember { mutableStateOf<Long?>(null) }
     var hide by remember { mutableStateOf(false) }
     val filled = options.withIndex().filter { it.value.isNotBlank() }
     val ok = question.isNotBlank() && filled.size >= 2 && (!quiz || filled.any { it.index == correct })
+    val addAllowed = !quiz && showVoters && !channel
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(if (quiz) t("새 퀴즈", "New quiz") else t("투표 만들기", "New poll")) },
+        title = { Text(if (quiz) t("새 퀴즈", "New quiz") else t("새 투표", "New poll")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(question, { question = it.take(300) }, placeholder = { Text(t("질문", "Question")) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(question, { question = it.take(300) }, placeholder = { Text(t("질문", "Ask a question")) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                Text(if (quiz) t("퀴즈 답", "Quiz answers") else t("선택지", "Poll options"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 options.forEachIndexed { i, o ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (quiz) QuizRadio(correct == i) { correct = i }
-                        OutlinedTextField(o, { options[i] = it.take(100) }, placeholder = { Text(t("선택지 ${i + 1}", "Option ${i + 1}")) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(o, { options[i] = it.take(100) }, placeholder = { Text(t("선택지", "Option")) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
                         if (options.size > 2) IconButton(onClick = { options.removeAt(i); correct = correct?.let { c -> if (c == i) null else if (c > i) c - 1 else c } }) { Icon(Icons.Rounded.Remove, t("빼기", "Remove"), tint = extra.muted) }
                     }
                 }
                 if (options.size < 10) TextButton(onClick = { options.add("") }) {
-                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("선택지 추가", "Add option"))
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("선택지 추가", "Add an Option"))
                 }
-                SwitchRow(t("익명 투표", "Anonymous voting"), null, anon) { anon = it }
-                if (!quiz) SwitchRow(t("여러 답 고르기", "Multiple answers"), null, multi) { multi = it }
-                SwitchRow(t("퀴즈 모드", "Quiz mode"), t("정답이 하나이고, 고른 답은 바꿀 수 없어요.", "One correct answer. Answers can't be changed."), quiz) { quiz = it; if (it) multi = false }
+                if (!channel) SwitchRow(t("투표한 사람 보이기", "Show Who Voted"), t("선택지마다 투표한 사람 이름을 보여요", "Display voter name on each option"), showVoters, Icons.Rounded.Visibility, TreeColors.TileBlue) { showVoters = it }
+                if (!quiz) SwitchRow(t("여러 답 허용", "Allow Multiple Answers"), t("둘 이상 고를 수 있어요", "Voters can select more than one option"), multi, Icons.Rounded.BarChart, TreeColors.TileOrange) { multi = it }
+                if (!channel) SwitchRow(t("선택지 추가 허용", "Allow Adding Options"), t("참여자가 새 선택지를 낼 수 있어요", "Participants can suggest new options"), adding && addAllowed, Icons.Rounded.Add, TreeColors.TileTeal,
+                    locked = if (addAllowed) null else t("퀴즈·익명 투표에서는 안 돼요", "Not with quizzes or anonymous polls")) { adding = it }
+                SwitchRow(t("다시 투표 허용", "Allow Revoting"), t("투표를 바꿀 수 있어요", "Voters can change their vote"), revote && !quiz, Icons.Rounded.Refresh, TreeColors.TileViolet,
+                    locked = if (quiz) t("퀴즈 답은 바꿀 수 없어요", "Quiz answers are final") else null) { revote = it }
+                SwitchRow(t("선택지 섞기", "Shuffle Options"), t("사람마다 순서가 달라요", "Answers appear in random order for each voter"), shuffle, Icons.Rounded.Shuffle, TreeColors.TileOrange) { shuffle = it }
+                SwitchRow(t("정답 정하기", "Set Correct Answer"), t("선택지 하나를 정답으로 표시해요", "Mark one option as the right answer"), quiz, Icons.Rounded.CheckCircle, TreeColors.TileGreen) { quiz = it; if (it) multi = false }
                 if (quiz) {
                     if (correct == null) Text(t("선택지 옆 동그라미로 정답을 고르세요", "Tap the circle next to the correct answer"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    OutlinedTextField(explanation, { explanation = it.take(200) }, placeholder = { Text(t("해설 (선택)", "Explanation (optional)")) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(explanation, { explanation = it.take(200) }, placeholder = { Text(t("해설 추가", "Add an explanation")) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    Text(t("틀린 답을 고른 사람에게 보여요. 공부할 때 좋아요.", "Users will see this text after choosing the wrong answer, good for educational purposes."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
-                SwitchRow(t("마감 전까지 결과 숨기기", "Hide results until closed"), null, hide) { hide = it }
+                SwitchRow(t("기간 제한", "Limit Duration"), t("정한 시간에 투표를 자동으로 마감해요", "Automatically close the poll at a set time"), duration != null, Icons.Rounded.Timer, TreeColors.TileRed) { duration = if (it) 24 * 3600L else null; if (!it) hide = false }
+                duration?.let { d ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        POLL_DURATIONS.forEach { h ->
+                            val on = d == h * 3600L
+                            Text(t("${h}시간", "${h}h"), style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.primary else extra.muted.copy(alpha = 0.14f)).clickable { duration = h * 3600L }.padding(horizontal = 10.dp, vertical = 6.dp))
+                        }
+                    }
+                    SwitchRow(t("결과 숨기기", "Hide results"), t("켜면 투표가 마감된 뒤에만 결과가 보여요", "If you switch this on, results will appear only after the poll closes."), hide) { hide = it }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { scope.launch { 
-                // Indexes count only the filled options, as sent.
-                val idx = correct?.let { c -> filled.indexOfFirst { it.index == c }.takeIf { it >= 0 } }
-                model.createPoll(chat.id, question.trim(), filled.map { it.value.trim() }, multi, anon, correct = if (quiz) idx else null, explanation = if (quiz) explanation else null, hideResults = hide); onDone() } }, enabled = ok) { Text(t("보내기", "Send"), fontWeight = FontWeight.Medium) } },
+        confirmButton = { TextButton(onClick = { scope.launch {
+            // Indexes count only the filled options, as sent.
+            val idx = correct?.let { c -> filled.indexOfFirst { it.index == c }.takeIf { it >= 0 } }
+            model.createPoll(
+                chat.id, question.trim(), filled.map { it.value.trim() }, multi && !quiz, !showVoters || channel, duration,
+                correct = if (quiz) idx else null, explanation = if (quiz) explanation else null, hideResults = hide && duration != null,
+                noRevote = !revote || quiz, shuffle = shuffle, addOptions = adding && addAllowed,
+            ); onDone()
+        } }, enabled = ok) { Text(t("보내기", "Send"), fontWeight = FontWeight.Medium) } },
         dismissButton = { TextButton(onClick = onDone) { Text(t("취소", "Cancel")) } },
     )
 }
+
+/** Reference POLL_DURATION_OPTIONS: 1, 3, 8, 24, 72 hours. */
+private val POLL_DURATIONS = listOf(1L, 3L, 8L, 24L, 72L)
 
 /** A new event: title, day, time, place. */
 @Composable

@@ -143,6 +143,8 @@ pub enum Payload {
     },
     /// The poll's creator closes poll `id`.
     PollClose { id: String },
+    /// A member adds an option to poll `id` (only while the poll allows it).
+    PollOption { id: String, opt: String },
     /// A sticker: item `index` of the pack whose manifest is `pack`
     /// (`chat.stickers`, APP_PROTOCOL.md 8.1). `emoji`: the item's plain
     /// emoji, shown where the image cannot be.
@@ -314,6 +316,15 @@ pub struct PollDef {
     /// Results stay hidden until the poll closes (the creator still sees them).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hide: bool,
+    /// A vote, once given, cannot be changed (reference "Allow Revoting" off).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub norevote: bool,
+    /// Each voter's app shows the options in its own random order.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shuffle: bool,
+    /// Members may add options (not for quizzes or anonymous polls).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub addopt: bool,
 }
 
 /// Lowercase hex SHA-256, as in `pt_sha256` fields.
@@ -663,7 +674,7 @@ mod rich_tests {
         assert_eq!(String::from_utf8(pin.encode()).unwrap(), r#"{"t":"pin","id":"01","ttl":86400}"#);
         let unpin = Payload::Pin { id: "01".into(), ttl: None, remove: true };
         assert_eq!(String::from_utf8(unpin.encode()).unwrap(), r#"{"t":"pin","id":"01","remove":true}"#);
-        let poll = Payload::Poll(PollDef { id: "02".into(), q: "Lunch?".into(), opts: vec!["a".into(), "b".into()], multi: true, anon: false, close_in: None, correct: None, expl: None, hide: false });
+        let poll = Payload::Poll(PollDef { id: "02".into(), q: "Lunch?".into(), opts: vec!["a".into(), "b".into()], multi: true, anon: false, close_in: None, correct: None, expl: None, hide: false, norevote: false, shuffle: false, addopt: false });
         assert_eq!(String::from_utf8(poll.encode()).unwrap(), r#"{"t":"poll","id":"02","q":"Lunch?","opts":["a","b"],"multi":true}"#);
         assert!(poll.is_franked_kind(), "a poll is content a member can report");
         let vote = Payload::Vote { id: "02".into(), choices: vec![1] };

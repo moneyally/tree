@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import app.tree.shared.deleteForMe
+import app.tree.shared.addPollOption
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material3.HorizontalDivider
@@ -607,7 +608,7 @@ private fun MessageBubble(
                         m.kind == "event" -> { EventContent(model, chat, media, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "todo" -> { state.rich.todos[m.id]?.let { TodoContent(model, state, chat.id, it, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "contact" -> { ContactContent(model, m, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
-                        m.kind == "poll" -> { state.rich.polls[m.id]?.let { PollContent(model, chat.id, it, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
+                        m.kind == "poll" -> { state.rich.polls[m.id]?.let { PollContent(model, state, chat.id, it, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         else -> {
                             val formatted = m.formatted && state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
                             val uri = LocalUriHandler.current
@@ -1152,24 +1153,33 @@ private fun FileContent(model: AppModel, platform: TreePlatform, state: UiState,
 }
 
 @Composable
-private fun PollContent(model: AppModel, group: String, p: uniffi.tree_ffi.PollInfo, textColor: Color, accent: Color) {
+private fun PollContent(model: AppModel, state: UiState, group: String, p: uniffi.tree_ffi.PollInfo, textColor: Color, accent: Color) {
     val scope = rememberCoroutineScope()
     val total = p.counts.sum().toInt().coerceAtLeast(1)
+    val me = model.session?.memberId()
+    var adding by remember(p.id) { mutableStateOf<String?>(null) }
     Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(p.question, color = textColor, style = MaterialTheme.typography.titleSmall)
-        // Reference labels: Anonymous Quiz / Quiz / Anonymous Poll / Public Poll.
+        // Reference labels: Anonymous Quiz / Quiz / Anonymous Poll / Public Poll, and "ends in".
         val kind = when {
             p.quiz && p.anonymous -> t("익명 퀴즈", "Anonymous quiz")
             p.quiz -> t("퀴즈", "Quiz")
             p.anonymous -> t("익명 투표", "Anonymous poll")
             else -> t("공개 투표", "Public poll")
         }
+        val left = p.closesAt?.let { it - System.currentTimeMillis() / 1000 }?.takeIf { it > 0 && !p.closed }
         Text(
-            kind + " · " + t("${p.voters}명 참여", "${p.voters} voted") + if (p.closed) t(" · 마감", " · closed") else "",
+            kind + " · " + t("${p.voters}명 참여", "${p.voters} voted") + when {
+                p.closed -> t(" · 마감", " · closed")
+                left != null -> " · " + t("${Format.span(left)} 후 마감", "ends in ${Format.span(left)}")
+                else -> ""
+            },
             color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall,
         )
         val answered = p.mine.isNotEmpty()
-        p.options.forEachIndexed { i, o ->
+        val locked = p.closed || (p.noRevote && answered)
+        p.order.map { it.toInt() }.filter { it < p.options.size }.forEach { i ->
+            val o = p.options[i]
             val n = p.counts.getOrNull(i)?.toInt() ?: 0
             val chosen = i.toUInt() in p.mine
             // A quiz shows right (green) and a wrong pick (red) once answered.
@@ -1179,7 +1189,7 @@ private fun PollContent(model: AppModel, group: String, p: uniffi.tree_ffi.PollI
                 p.quiz && chosen && !right && p.correct != null -> extra.danger
                 else -> null
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !p.closed && !(p.quiz && answered)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !locked) {
                 val now = if (p.multi) (if (chosen) p.mine - i.toUInt() else p.mine + i.toUInt()) else listOf(i.toUInt())
                 scope.launch { model.vote(group, p.id, now.map { it.toInt() }) }
             }.padding(vertical = 2.dp)) {
@@ -1188,9 +1198,22 @@ private fun PollContent(model: AppModel, group: String, p: uniffi.tree_ffi.PollI
                     Text(mark + o, color = quizInk ?: textColor, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     if (!p.resultsHidden) Text("${n * 100 / total}%", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
                 }
+                // Reference PollAddedByAtTime: "Added by X".
+                p.addedBy.getOrNull(i)?.let { by ->
+                    Text(t("${if (by == me) "나" else state.names[by] ?: by.take(6)} 추가", "Added by ${if (by == me) "you" else state.names[by] ?: by.take(6)}"), color = textColor.copy(alpha = 0.5f), style = MaterialTheme.typography.labelSmall)
+                }
                 if (!p.resultsHidden) Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(textColor.copy(alpha = 0.12f))) {
                     Box(Modifier.fillMaxWidth(n.toFloat() / total).height(6.dp).clip(RoundedCornerShape(3.dp)).background(quizInk ?: if (chosen) accent else textColor.copy(alpha = 0.45f)))
                 }
+            }
+        }
+        if (p.mayAdd) {
+            val a = adding
+            if (a == null) Text(t("선택지 추가", "Add an Option"), color = accent, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { adding = "" }.padding(vertical = 4.dp))
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.OutlinedTextField(a, { adding = it.take(100) }, singleLine = true, placeholder = { Text(t("선택지…", "Option...")) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { scope.launch { if (a.isNotBlank()) model.addPollOption(group, p.id, a); adding = null } }) { Text(t("추가", "Add")) }
             }
         }
         if (p.resultsHidden) Text(t("결과는 마감 후에 보여요", "Results appear when it closes"), color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
@@ -1198,7 +1221,7 @@ private fun PollContent(model: AppModel, group: String, p: uniffi.tree_ffi.PollI
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(textColor.copy(alpha = 0.08f)).padding(8.dp),
         ) { Text("💡 " + p.explanation, color = textColor, style = MaterialTheme.typography.bodySmall) }
         // The one who asked can close it for everyone.
-        if (!p.closed && p.creator == model.session?.memberId()) {
+        if (!p.closed && p.creator == me) {
             Text(t("투표 마감", "Close poll"), color = accent, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { scope.launch { model.closePoll(group, p.id) } }.padding(vertical = 4.dp))
         }

@@ -71,6 +71,53 @@ fn quiz_is_final_and_hides_results() {
 }
 
 #[test]
+fn poll_revote_shuffle_and_added_options() {
+    let env = Env::new("b2poll");
+    let (mut alice, mut bob, mut carol, g) = trio(&env);
+    let o = PollOptions { no_revote: true, shuffle: true, add_options: true, ..Default::default() };
+    let opts: Vec<String> = (1..=8).map(|i| format!("o{i}")).collect();
+    let p = alice.create_poll(&g, "Pick", &opts, &o).unwrap();
+    bob.sync(0).unwrap();
+    carol.sync(0).unwrap();
+    // Shuffled per voter, the same order every time on one device.
+    let a = bob.poll(&g, &p).unwrap().unwrap().order;
+    assert_eq!(a, bob.poll(&g, &p).unwrap().unwrap().order);
+    assert_ne!(a, carol.poll(&g, &p).unwrap().unwrap().order, "8 options: orders differ between voters");
+    let mut sorted = a.clone();
+    sorted.sort();
+    assert_eq!(sorted, (0..8).collect::<Vec<u32>>());
+    // No revoting.
+    bob.vote(&g, &p, &[0]).unwrap();
+    assert!(bob.vote(&g, &p, &[1]).is_err());
+    assert!(bob.vote(&g, &p, &[]).is_err(), "nor taking it back");
+    // Adding options: shown with who added them, voteable, limited to 10, no duplicates.
+    carol.add_poll_option(&g, &p, "o9").unwrap();
+    assert!(carol.add_poll_option(&g, &p, "o1").is_err());
+    for s in [&mut alice, &mut bob] {
+        s.sync(0).unwrap();
+    }
+    let v = alice.poll(&g, &p).unwrap().unwrap();
+    assert_eq!(v.options.len(), 9);
+    assert_eq!(v.added_by[8], Some(carol.member_id()));
+    assert_eq!(v.added_by[0], None);
+    alice.vote(&g, &p, &[8]).unwrap();
+    bob.add_poll_option(&g, &p, "o10").unwrap();
+    assert!(bob.add_poll_option(&g, &p, "o11").is_err(), "10 options at most");
+    carol.sync(0).unwrap();
+    let v = carol.poll(&g, &p).unwrap().unwrap();
+    assert_eq!(v.options.len(), 10);
+    assert_eq!(v.counts[8], 1);
+    assert!(!v.may_add);
+    // Not with quizzes or anonymous polls.
+    assert!(alice.create_poll(&g, "q", &["a".into(), "b".into()], &PollOptions { add_options: true, anonymous: true, ..Default::default() }).is_err());
+    assert!(alice.create_poll(&g, "q", &["a".into(), "b".into()], &PollOptions { add_options: true, correct: Some(0), ..Default::default() }).is_err());
+    // A poll that does not take options drops one sent anyway.
+    let plain = alice.create_poll(&g, "plain", &["a".into(), "b".into()], &PollOptions::default()).unwrap();
+    bob.sync(0).unwrap();
+    assert!(bob.add_poll_option(&g, &plain, "c").is_err());
+}
+
+#[test]
 fn checklist_marks_and_adds_by_rule() {
     let env = Env::new("b2todo");
     let (mut alice, mut bob, mut carol, g) = trio(&env);

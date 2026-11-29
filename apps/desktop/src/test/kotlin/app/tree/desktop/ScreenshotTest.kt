@@ -223,6 +223,7 @@ class ScreenshotTest {
         alice.syncNow(); alice.openChat(dm)
         val course = alice.state.value.messages.last { it.text?.startsWith("토요일 코스") == true }
         assertTrue(alice.send(dm, "좋아요! 저도 처음이에요", replyTo = course.id, quote = "초보도 갈 만해요"))
+        assertTrue(alice.send(dm, "__꼭__ 읽어봐요: [등산로 안내](https://example.com/trail) · https://example.org", formatted = true))
         val quiz = alice.createPoll(dm, "백운대 높이는?", listOf("736m", "836m", "936m"), correct = 1, explanation = "북한산 최고봉 836m")
         assertTrue(quiz != null)
         assertTrue(alice.createTodo(dm, "준비물", listOf("물 1L", "등산화", "간식"), othersAdd = true, othersMark = true) != null)

@@ -86,7 +86,8 @@ object Format {
     fun stripMarkup(s: String): String = s.lines().joinToString("\n") { l -> l.removePrefix("> ").removePrefix("- ") }
         .replace(Regex("\\|\\|(.+?)\\|\\|")) { "▒".repeat(it.groupValues[1].length.coerceAtMost(8)) }
         .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1").replace(Regex("~~(.+?)~~"), "$1")
-        .replace(Regex("(?<![A-Za-z0-9])_(.+?)_(?![A-Za-z0-9])"), "$1").replace(Regex("`(.+?)`"), "$1")
+        .replace(Regex("__(.+?)__"), "$1").replace(Regex("\\[([^\\]\n]+)\\]\\((https?://[^\\s)]+)\\)"), "$1")
+        .replace(Regex("(?<![A-Za-z0-9_])_([^_].*?)_(?![A-Za-z0-9_])"), "$1").replace(Regex("`(.+?)`"), "$1")
 
     fun preview(m: Message): String = when {
         m.deleted -> "삭제된 메시지"

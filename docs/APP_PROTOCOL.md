@@ -78,8 +78,11 @@ in `react`, `chat` in `profile`), which are left out when unused.
 
 ### 1.1 Formatting markup (`fmt: true`)
 
-`**bold**`, `_italic_`, `~~strike~~`, `||spoiler||`, `` `code` ``, a line
-starting with `> ` is a quote, a line starting with `- ` a list item. Apps
+`**bold**`, `_italic_`, `__underline__`, `~~strike~~`, `||spoiler||`,
+`` `code` ``, `[text](https://address)` a link (http and https only; when the
+text differs from the address the app shows the address and asks before
+opening it), a line starting with `> ` is a quote, a line starting with `- `
+a list item. Bare http(s) addresses are links in any text. Apps
 render it; the text itself is sent unchanged, so a device that shows plain
 text loses nothing. With `chat.formatting` released the sender sends no
 `fmt` and receivers ignore one (plain text).

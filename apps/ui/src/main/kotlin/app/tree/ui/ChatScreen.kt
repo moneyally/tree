@@ -53,6 +53,9 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import app.tree.shared.deleteForMe
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -507,6 +510,9 @@ private fun MessageBubble(
     var deleting by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var seenBy by remember { mutableStateOf(false) }
+    var openingLink by remember { mutableStateOf<String?>(null) }
+    val uriHandler = LocalUriHandler.current
+    openingLink?.let { url -> OpenLinkDialog(url, onClose = { openingLink = null }) { openingLink = null; runCatching { uriHandler.openUri(url) } } }
     val sticker = if (m.kind == "sticker" && !m.deleted) media.stickers[m.id] else null
     val bare = sticker != null || (look.bigEmoji && m.kind == "text" && !m.deleted && m.replyTo == null && bigEmoji(m.text))
     val bubble = if (mine) extra.bubbleMine else extra.bubbleTheirs
@@ -604,9 +610,12 @@ private fun MessageBubble(
                         m.kind == "poll" -> { state.rich.polls[m.id]?.let { PollContent(model, chat.id, it, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         else -> {
                             val formatted = m.formatted && state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
+                            val uri = LocalUriHandler.current
                             val ink = TextInk(
                                 mention = if (mine) textColor else MaterialTheme.colorScheme.primary,
                                 code = textColor.copy(alpha = 0.10f), spoiler = textColor.copy(alpha = 0.55f), quote = MaterialTheme.colorScheme.primary,
+                                link = if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary,
+                                onLink = { url, hidden -> if (hidden) openingLink = url else runCatching { uri.openUri(url) } },
                             )
                             TextWithMeta(remember(m.text, formatted, revealed, ink) { messageText(m.text ?: Format.preview(m), formatted, ink, revealed) }, textColor, m, mine, state, replyCount)
                         }
@@ -847,7 +856,11 @@ private fun StickerImage(model: AppModel, platform: TreePlatform, pack: String, 
 @Composable
 private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, media: RichState, chat: Chat, replyTo: Message?, quote: String?, byId: Map<String, Message>, onEdit: (Boolean) -> Unit, onGardener: () -> Unit, clearReply: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var text by remember(chat.id) { mutableStateOf(chat.draft ?: "") }
+    // The field keeps the selection: selecting text shows the format bar (reference FormatSelection menu).
+    var field by remember(chat.id) { mutableStateOf(TextFieldValue(chat.draft ?: "")) }
+    val text = field.text
+    fun setText(v: String) { field = TextFieldValue(v, TextRange(v.length)) }
+    var linking by remember { mutableStateOf<TextRange?>(null) }
     var attach by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(false) }
     var recordingSince by remember(chat.id) { mutableStateOf<Long?>(null) }
@@ -872,14 +885,14 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                 }
             }
             if (chat.others > 1) mentionQuery(text)?.let { q ->
-                MentionBar(state, q) { name -> text = text.substring(0, text.lastIndexOf('@')) + "@" + name + " " }
+                MentionBar(state, q) { name -> setText(text.substring(0, text.lastIndexOf('@')) + "@" + name + " ") }
             }
             fun send(silent: Boolean) {
                 val v = text.trim()
                 if (v.isEmpty()) return
                 val r = replyTo
                 val q = quote
-                text = ""
+                setText("")
                 clearReply()
                 // Markup only where the chat allows it; mentions by the names shown here.
                 val formatted = hasMarkup(v) && state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
@@ -891,6 +904,13 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                     model.saveDraft(chat.id, "")
                 }
             }
+            val formatting = state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
+            if (formatting && !field.selection.collapsed) FormatBar(
+                onWrap = { open, close -> field = wrapSelection(field, open, close) },
+                onQuote = { field = quoteLines(field) },
+                onLink = { linking = field.selection },
+                onPlain = { field = plainSelection(field) },
+            )
             val enterSends = Looks.state.collectAsState().value.enterSends
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.Bottom) {
                 IconButton(onClick = { panel = !panel; attach = false }) {
@@ -899,14 +919,16 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                 if (recordingSince != null) Box(Modifier.weight(1f)) {
                     RecordingBar(recordingSince!!) { platform.stopRecording(cancel = true); recordingSince = null }
                 } else Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 13.dp)) {
-                    if (text.isEmpty()) Text(t("메시지", "Message"), color = extra.muted, style = MaterialTheme.typography.bodyLarge)
+                    // Reference composer text is 18dp (ChatActivityEnterView messageEditText).
+                    if (text.isEmpty()) Text(t("메시지", "Message"), color = extra.muted, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp))
                     BasicTextField(
-                        text, { v ->
+                        field, { v ->
                             val was = text.isNotEmpty()
-                            text = v
-                            scope.launch { model.saveDraft(chat.id, v); if (was != v.isNotEmpty()) model.typing(chat.id, v.isNotEmpty()) }
+                            val changed = v.text != text
+                            field = v
+                            if (changed) scope.launch { model.saveDraft(chat.id, v.text); if (was != v.text.isNotEmpty()) model.typing(chat.id, v.text.isNotEmpty()) }
                         },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), maxLines = 6,
                         // Computer: Enter sends and Shift+Enter breaks the line (or Ctrl+Enter sends, per 대화 설정).
                         modifier = Modifier.fillMaxWidth().let { mod ->
@@ -959,8 +981,12 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                     }
                 }
             }
-            if (panel) StickerPanel(model, platform, media, chat, onGardener) { e -> text += e }
-            scheduling?.let { v -> ScheduleDialog(model, chat, v) { ok -> scheduling = null; if (ok) { text = ""; scope.launch { model.saveDraft(chat.id, "") } } } }
+            if (panel) StickerPanel(model, platform, media, chat, onGardener) { e -> setText(text + e) }
+            scheduling?.let { v -> ScheduleDialog(model, chat, v) { ok -> scheduling = null; if (ok) { setText(""); scope.launch { model.saveDraft(chat.id, "") } } } }
+            linking?.let { sel -> LinkDialog(text.substring(sel.min, sel.max), onClose = { linking = null }) { url ->
+                linking = null
+                field = wrapLink(field.copy(selection = sel), url)
+            } }
             if (attach) {
                 HorizontalDivider(color = extra.divider)
                 AttachSheet(model, platform, state, chat, onEdit = onEdit) { attach = false }

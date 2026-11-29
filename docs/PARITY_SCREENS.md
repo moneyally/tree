@@ -606,7 +606,7 @@
 | 보내는 사람 고르기 `AccDescrSendAs` (채널로 보내기) | | 🔴 | |
 | 선물 단추 `GiftPremium`, 제안 단추, AI 단추 `AIEditor`, 글 편집기 `ArticleEditor` | | 💰/🔴 | |
 | 수정 중 `EditMessage` 완료 단추 | | 🟡 대화상자로 수정 | `EditDialog` |
-| 서식 메뉴(글 고르면): 굵게·기울임·고정폭·취소선·밑줄·가림·인용·링크·날짜 | | 🟡 표기 문법(`**`, `_`, `` ` ``, `||`, `> `)은 ✅, 고르고 메뉴 🔴, 밑줄·링크 🔴 | `ChatExtras.kt` `hasMarkup` |
+| 서식 메뉴(글 고르면): 굵게·기울임·고정폭·취소선·밑줄·가림·인용·링크·날짜 | | 🟡 표기 문법 + 글 고르면 서식 막대(굵게·기울임·고정폭·취소선·밑줄·가리기·링크·인용·서식 없음) ✅, 링크는 주소가 숨으면 열기 전에 물어봄, 맨 주소 자동 링크 ✅, 날짜 서식 🔴 | `Formatting.kt` `FormatBar`, `ChatExtras.kt` |
 | @멘션 고르기, /명령, 해시태그 제안, 이모지 제안 `SuggestEmojiView` | | 🟡 @멘션만 | `MentionBar` |
 | 제한 안내 `SendPlainTextRestrictionHint`, 느린 모드 남은 시간 | | 🟡 채널 "관리자만" 안내 | `Composer` |
 

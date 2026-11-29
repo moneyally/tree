@@ -53,5 +53,22 @@ class MarkupPreviewTest {
         assertEquals("저도 갈게요. 김밥 싸 갈게요 @정원 참치로요", app.tree.ui.Format.stripMarkup("저도 갈게요. **김밥** 싸 갈게요 @정원 _참치로요_"))
         assertEquals("a ▒▒▒ c code", app.tree.ui.Format.stripMarkup("a ||abc|| ~~c~~ `code`"))
         assertEquals("snake_case_name", app.tree.ui.Format.stripMarkup("snake_case_name"))
+        assertEquals("밑줄 and 여기 링크", app.tree.ui.Format.stripMarkup("__밑줄__ and [여기 링크](https://example.com/a)"))
+        assertEquals("[x](javascript:alert(1))", app.tree.ui.Format.stripMarkup("[x](javascript:alert(1))"))
+    }
+
+    @Test
+    fun formatBarWrapsTheSelection() {
+        val v = androidx.compose.ui.text.input.TextFieldValue("say hello now", androidx.compose.ui.text.TextRange(3, 10))
+        val b = app.tree.ui.wrapSelection(v, "**", "**")
+        assertEquals("say **hello** now", b.text)
+        assertEquals("hello", b.text.substring(b.selection.min, b.selection.max))
+        assertEquals("say hello now", app.tree.ui.plainSelection(b.copy(selection = androidx.compose.ui.text.TextRange(0, b.text.length))).text)
+        val l = app.tree.ui.wrapLink(v.copy(selection = androidx.compose.ui.text.TextRange(4, 9)), "https://example.com")
+        assertEquals("say [hello](https://example.com) now", l.text)
+        assertEquals("> a\n> b", app.tree.ui.quoteLines(androidx.compose.ui.text.input.TextFieldValue("a\nb", androidx.compose.ui.text.TextRange(0, 3))).text)
+        assertEquals("https://example.com", app.tree.ui.cleanUrl("example.com"))
+        assertEquals(null, app.tree.ui.cleanUrl("javascript:alert(1)"))
+        assertEquals(null, app.tree.ui.cleanUrl("file:///etc/passwd"))
     }
 }

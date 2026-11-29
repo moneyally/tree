@@ -56,6 +56,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import app.tree.shared.AppModel
 import app.tree.shared.Chat
@@ -66,11 +70,19 @@ import uniffi.tree_ffi.Message
 
 // --- text: markup and mentions --------------------------------------------
 
-private val INLINE = Regex("""\*\*(.+?)\*\*|~~(.+?)~~|\|\|(.+?)\|\||`([^`\n]+)`|(?<![\p{L}\p{N}])_(.+?)_(?![\p{L}\p{N}])""")
+// Groups: 1 bold, 2 strike, 3 spoiler, 4 code, 5 underline, 6+7 link text and address, 8 italic.
+private val INLINE = Regex("""\*\*(.+?)\*\*|~~(.+?)~~|\|\|(.+?)\|\||`([^`\n]+)`|__(.+?)__|\[([^\]\n]+)\]\((https?://[^\s)]+)\)|(?<![\p{L}\p{N}_])_([^_].*?)_(?![\p{L}\p{N}_])""")
+/** Bare web addresses become links too (reference: autolinks), only http(s). */
+private val URL = Regex("""https?://[^\s<>"]+[^\s<>".,;:!?)\]]""")
 private val MENTION = Regex("""@[\p{L}\p{N}_]+""")
 
 /** Colours a message text needs: mentions, code background, a hidden spoiler. */
-data class TextInk(val mention: Color, val code: Color, val spoiler: Color, val quote: Color)
+data class TextInk(
+    val mention: Color, val code: Color, val spoiler: Color, val quote: Color,
+    val link: Color = mention,
+    /** A link was tapped: its address, and whether its text hid the address (then ask first). */
+    val onLink: ((url: String, hidden: Boolean) -> Unit)? = null,
+)
 
 /**
  * A message text as drawn: Tree markup (APP_PROTOCOL.md 1.1) when the
@@ -105,14 +117,33 @@ private fun AnnotatedString.Builder.inline(s: String, formatted: Boolean, ink: T
             g[3].isNotEmpty() -> if (revealed) withStyle(SpanStyle(background = ink.spoiler.copy(alpha = 0.18f))) { append(g[3]) }
                 else withStyle(SpanStyle(color = ink.spoiler, background = ink.spoiler)) { append(g[3]) }
             g[4].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = ink.code)) { append(" ${g[4]} ") }
-            else -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { mentions(g[5], ink) }
+            g[5].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) { mentions(g[5], ink) }
+            g[6].isNotEmpty() -> link(g[6], g[7], hidden = g[6] != g[7], ink)
+            else -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { mentions(g[8], ink) }
         }
         at = m.range.last + 1
     }
     mentions(s.substring(at), ink)
 }
 
+private fun AnnotatedString.Builder.link(text: String, url: String, hidden: Boolean, ink: TextInk) {
+    // Reference: links in the link colour, not underlined (URLSpanNoUnderline).
+    val style = TextLinkStyles(SpanStyle(color = ink.link))
+    val listener = ink.onLink?.let { f -> LinkInteractionListener { f(url, hidden) } }
+    withLink(LinkAnnotation.Url(url, style, listener)) { append(text) }
+}
+
 private fun AnnotatedString.Builder.mentions(s: String, ink: TextInk) {
+    var at = 0
+    for (u in URL.findAll(s)) {
+        mentionsOnly(s.substring(at, u.range.first), ink)
+        link(u.value, u.value, hidden = false, ink)
+        at = u.range.last + 1
+    }
+    mentionsOnly(s.substring(at), ink)
+}
+
+private fun AnnotatedString.Builder.mentionsOnly(s: String, ink: TextInk) {
     var at = 0
     for (m in MENTION.findAll(s)) {
         append(s.substring(at, m.range.first))

@@ -622,7 +622,7 @@
 | `ChatLocation` "Location" — 지도(종류 `Map`/`Satellite`/`Hybrid`), 현재 위치 보내기, 실시간 위치(15분/1시간/8시간), 근처 장소 `NoPlacesFound`, 검색 | 🟡 현재 위치·실시간 ✅, 지도 고르기·장소 🔴 | `PlaceDialog` |
 | `Poll` "Poll" — 질문·선택지 + `PollV2ShowWhoVoted` "Show Who Voted"(익명 반대), `PollV2AllowMultipleAnswers`, `PollV2AllowRevoting`, `PollV2AllowAddingOptions`, `PollV2ShuffleOptions`, `PollV2SetCorrectAnswer`(퀴즈) + `AddAnExplanationHeader`, `PollV2HideResults`, `PollV2PollDuration`/`PollV2PollEnds`, `PollV2LimitByCountry` | ✅ 기준 행 순서·기본값 그대로: 투표한 사람 보이기·여러 답·선택지 추가(누가 추가했는지 표시)·다시 투표·섞기(사람마다 순서)·정답(해설)·기간 제한(1/3/8/24/72시간)+결과 숨기기. 채널은 익명·추가 없음. 🔴 설명 줄·직접 날짜·나라/구독자 제한(채널 공개 기능) | `PollDialog`, `PollContent`, `polls.rs` |
 | `AttachContact` "Contact" | ✅ 내 연락처 고르기 → 연락처 카드(이름·"메시지 보내기"), 첨부 순서도 기준과 같게 | `ContactPickDialog`, `ContactContent` |
-| `AttachMusic` "Music" — `AudioSearchLocal`, `AudioSearchChats`, `AudioSearchGlobal` | 🔴 | |
+| `AttachMusic` "Music" — `AudioSearchLocal`, `AudioSearchChats`, `AudioSearchGlobal` | 🟡 음악 칸 → 오디오 파일 고르기 → 음악 줄(제목·크기) ✅, 기기 음악 목록·검색·앱 안 재생(mp3) 🔴 | `AttachSheet`, `FileContent` |
 | `Todo` "Checklist" — `TodoTitle`, `TodoNewTask`, `TodoAllowAddingTasks`, `TodoAllowMarkingDone` | ✅ 만들기·완료 표시(누가)·할 일 추가, 권한 규칙은 받는 기기마다 검사 (`checklist.rs`) | `TodoDialog`, `TodoContent` |
 | `AttachQuickReplies` "Replies" | 💰(비즈니스) | |
 | `AttachArticle` "Article" | 🔴 | |

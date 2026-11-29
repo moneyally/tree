@@ -104,6 +104,7 @@ object Format {
             m.file?.videoNote == true -> "🎥 영상 메시지"
             m.file?.mime?.startsWith("image/") == true -> "📷 사진"
             m.file?.mime?.startsWith("video/") == true -> "🎬 동영상"
+            m.file?.mime?.startsWith("audio/") == true -> "🎵 " + (m.file?.name?.substringBeforeLast('.') ?: "음악")
             else -> "📎 " + (m.file?.name ?: m.text ?: "파일")
         }
         m.kind == "sticker" -> "스티커"

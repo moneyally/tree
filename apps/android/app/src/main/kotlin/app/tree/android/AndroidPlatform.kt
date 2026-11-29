@@ -108,7 +108,7 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
                 }
                 image != null -> withContext(Dispatchers.Default) { reencode(bytes, 1024) }?.let { (jpeg, _) -> image(jpeg, "image/jpeg") }
                 group == null -> {}
-                kind != AttachKind.FILE && mime.startsWith("image/") -> {
+                kind != AttachKind.FILE && kind != AttachKind.MUSIC && mime.startsWith("image/") -> {
                     // Re-encoded here, so the original's metadata (place, camera) stays on the phone.
                     val out = withContext(Dispatchers.Default) { reencode(bytes, 2560) }
                     if (out == null) { if (kind == AttachKind.PHOTO) model.sendBytes(group, bytes, name, mime) }
@@ -190,7 +190,7 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
     override fun pickAndSend(group: String, kind: AttachKind) {
         pendingGroup = group
         pendingKind = kind
-        (if (kind == AttachKind.FILE) pickFile else pickPhoto)?.invoke("")
+        (if (kind == AttachKind.FILE || kind == AttachKind.MUSIC) pickFile else pickPhoto)?.invoke("")
     }
 
     override fun pickImage(onPicked: (ByteArray, String) -> Unit) {

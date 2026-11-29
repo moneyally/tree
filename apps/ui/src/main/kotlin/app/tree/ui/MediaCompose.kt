@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
@@ -89,6 +90,7 @@ fun AttachSheet(model: AppModel, platform: TreePlatform, state: UiState, chat: C
         if (allowed("chat.location") && platform.hasLocation) add(Triple(Icons.Rounded.LocationOn, t("위치", "Location"), TreeColors.TileGreen) to { place = true })
         if (allowed("chat.polls")) add(Triple(Icons.Rounded.BarChart, t("투표", "Poll"), TreeColors.TileAmber) to { poll = true })
         add(Triple(Icons.Rounded.Person, t("연락처", "Contact"), TreeColors.TileOrange) to { contact = true })
+        if (allowed("chat.media")) add(Triple(Icons.Rounded.MusicNote, t("음악", "Music"), TreeColors.TileRed) to { platform.pickAndSend(chat.id, AttachKind.MUSIC); onClose() })
         if (allowed("chat.polls")) add(Triple(Icons.Rounded.Checklist, t("체크리스트", "Checklist"), TreeColors.TileTeal) to { todo = true })
         if (allowed("chat.media") && allowed("chat.view_once")) add(Triple(Icons.Rounded.Visibility, t("한 번 보기", "View once"), TreeColors.TileViolet) to { onEdit(true); onClose() })
         if (allowed("chat.events")) add(Triple(Icons.Rounded.Event, t("일정", "Event"), TreeColors.TileRed) to { event = true })

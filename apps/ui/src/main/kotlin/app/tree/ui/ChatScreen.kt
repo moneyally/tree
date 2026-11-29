@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -1181,14 +1182,16 @@ private fun FileContent(model: AppModel, platform: TreePlatform, state: UiState,
         SpoilerImage(bitmap, f.name, f.spoiler, Modifier.widthIn(max = 280.dp).heightIn(max = 300.dp).clip(RoundedCornerShape(12.dp))) { platform.saveAs(m.id, f.name) }
         return
     }
+    // Music (an audio file, not a voice note): the reference audio row, title from the name.
+    val music = f?.mime?.startsWith("audio/") == true && !f.voice
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { f?.let { platform.saveAs(m.id, it.name) } }) {
         Box(Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-            Icon(if (image) Icons.Rounded.Image else if (m.id in state.downloaded) Icons.Rounded.InsertDriveFile else Icons.Rounded.Download, null, tint = MaterialTheme.colorScheme.onPrimary)
+            Icon(if (music) Icons.Rounded.MusicNote else if (image) Icons.Rounded.Image else if (m.id in state.downloaded) Icons.Rounded.InsertDriveFile else Icons.Rounded.Download, null, tint = MaterialTheme.colorScheme.onPrimary)
         }
         Spacer(Modifier.width(10.dp))
         Column {
-            Text(f?.name ?: m.text ?: t("파일", "File"), color = textColor, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(f?.let { Format.size(it.size.toLong()) } ?: "", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
+            Text((if (music) f?.name?.substringBeforeLast('.') else f?.name) ?: m.text ?: t("파일", "File"), color = textColor, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(f?.let { (if (music) t("음악 · ", "Music · ") else "") + Format.size(it.size.toLong()) } ?: "", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
         }
     }
     state.transfers[m.id]?.let { tr ->

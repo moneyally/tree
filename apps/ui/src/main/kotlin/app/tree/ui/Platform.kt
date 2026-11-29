@@ -95,7 +95,8 @@ interface TreePlatform {
 }
 
 /** PHOTO_ONCE: a picture the receiver can open once (chat.view_once). */
-enum class AttachKind { PHOTO, PHOTO_ONCE, FILE }
+/** MUSIC: an audio file (reference attach "Music"), sent as a file and shown with a music row. */
+enum class AttachKind { PHOTO, PHOTO_ONCE, FILE, MUSIC }
 
 /** Short Korean / English text by the app's language. */
 fun t(ko: String, en: String): String = if (app.tree.shared.Strings.lang == app.tree.shared.Lang.KO) ko else en

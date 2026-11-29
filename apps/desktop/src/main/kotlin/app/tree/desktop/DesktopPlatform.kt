@@ -67,9 +67,9 @@ class DesktopPlatform(private val model: AppModel, private val scope: CoroutineS
     }
 
     override fun pickAndSend(group: String, kind: AttachKind) {
-        val f = open(if (kind == AttachKind.FILE) t("파일 보내기", "Send file") else t("사진 보내기", "Send photo")) ?: return
+        val f = open(when (kind) { AttachKind.FILE -> t("파일 보내기", "Send file"); AttachKind.MUSIC -> t("음악 보내기", "Send music"); else -> t("사진 보내기", "Send photo") }) ?: return
         scope.launch {
-            val picture = if (kind != AttachKind.FILE) DesktopMedia.load(f) else null
+            val picture = if (kind != AttachKind.FILE && kind != AttachKind.MUSIC) DesktopMedia.load(f) else null
             val once = kind == AttachKind.PHOTO_ONCE
             if (picture == null) {
                 // Not a picture this computer can read: a view-once one is not sent as a plain file.

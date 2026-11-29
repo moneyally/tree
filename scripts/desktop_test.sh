@@ -15,7 +15,7 @@ trap 'kill $SERVER 2>/dev/null || true; rm -rf "$DIR"' EXIT
 TOKEN=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 TOKEN_SHA=$(printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1)
 # Every model test signs up its own accounts: more than the default per-IP burst.
-ADMIN_TOKEN_SHA256="$TOKEN_SHA" DATABASE_URL="sqlite://$DIR/server.db" BIND_ADDR="127.0.0.1:$PORT" POW_BITS=8 RUST_LOG=warn SIGNUP_BURST=50 \
+ADMIN_TOKEN_SHA256="$TOKEN_SHA" DATABASE_URL="sqlite://$DIR/server.db" BIND_ADDR="127.0.0.1:$PORT" POW_BITS=8 RUST_LOG=warn SIGNUP_BURST=1000 SIGNUP_PER_HOUR=100000 \
   ATTACHMENT_DIR="$DIR/att" "$BIN/tree-server" &
 SERVER=$!
 # Wait for the server (up to 30 s; a busy machine starts it slowly).

@@ -4,7 +4,7 @@ import app.tree.shared.AppModel
 import app.tree.shared.Lang
 import app.tree.shared.Strings
 import app.tree.shared.loadBots
-import app.tree.ui.botMotherMatches
+import app.tree.ui.botFatherMatches
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
@@ -14,19 +14,19 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** @BotMother, the app's own helper: bots and sticker packs by commands, on a real server. */
-class BotMotherTest {
+/** @BotFather, the app's own helper: bots and sticker packs by commands, on a real server. */
+class BotFatherTest {
     private val url = System.getenv("TREE_URL")!!
 
     @Test
     fun botsAndPacksByCommands() = runBlocking {
         Strings.lang = Lang.KO
-        val dir = Files.createTempDirectory("tree-botMother").toString()
+        val dir = Files.createTempDirectory("tree-botFather").toString()
         val a = AppModel(this, Dispatchers.IO)
         val b = AppModel(this, Dispatchers.IO)
         a.createAccount("$dir/a.db", "pw", "A", url, 8u)
         b.createAccount("$dir/b.db", "pw", "B", url, 8u)
-        val g = a.botMother
+        val g = a.botFather
         g.greet()
         assertTrue(g.lines.value.single().fromBot)
 
@@ -42,7 +42,7 @@ class BotMotherTest {
         // The reserved names are refused by the server (and asked again).
         g.send("/newbot")
         g.send("Helper")
-        g.send("botmother_helperbot")
+        g.send("botfather_helperbot")
         assertEquals(null, g.lines.value.last().secret)
         g.send("treehelpbot")
         assertEquals(null, g.lines.value.last().secret)
@@ -67,10 +67,10 @@ class BotMotherTest {
         g.send("🌲")
         g.send("/publish")
         val link = assertNotNull(g.lines.value.last().secret)
-        b.botMother.send("/addpack $link")
-        assertEquals(Strings.t("g_pack_installed"), b.botMother.lines.value.last().text)
+        b.botFather.send("/addpack $link")
+        assertEquals(Strings.t("g_pack_installed"), b.botFather.lines.value.last().text)
         assertTrue(b.rich.state.value.packs.any { it.title == "산 스티커" })
-        b.botMother.send("/delpack 산 스티커")
+        b.botFather.send("/delpack 산 스티커")
         assertFalse(b.rich.state.value.packs.any { it.title == "산 스티커" })
 
         // Delete needs the confirmation sentence typed back.
@@ -86,10 +86,10 @@ class BotMotherTest {
 
     @Test
     fun searchFindsIt() {
-        assertTrue(botMotherMatches("@BotMother"))
-        assertTrue(botMotherMatches("봇마"))
-        assertTrue(botMotherMatches("BotMo"))
-        assertFalse(botMotherMatches("민준"))
-        assertFalse(botMotherMatches("g"))
+        assertTrue(botFatherMatches("@BotFather"))
+        assertTrue(botFatherMatches("botfa"))
+        assertTrue(botFatherMatches("BotFa"))
+        assertFalse(botFatherMatches("민준"))
+        assertFalse(botFatherMatches("g"))
     }
 }

@@ -148,7 +148,7 @@ internal fun HelpPage(page: String) {
             t("폰을 잃어버리면요?", "What if I lose my phone?") to t("복구 문구(24단어)로 계정을 되찾아요. 설정 → 계정에서 만들어 두세요. 다른 기기를 연결해 두어도 돼요.", "Get your account back with the 24-word recovery phrase (Settings → Account), or from another linked device."),
             t("상대가 진짜 그 사람인지 어떻게 알아요?", "How do I know it's really them?") to t("대화 정보 → 안전 번호에서 숫자나 QR을 서로 비교하세요. 같으면 중간에 누가 끼어들지 않은 거예요.", "Compare the safety number or QR under chat info. If they match, nobody is in between."),
             t("고스트 모드는 무엇인가요?", "What is ghost mode?") to t("읽음·입력 중·접속 표시를 보내지 않고, 남이 지우거나 고친 메시지를 이 기기에만 남겨 보는 기능이에요. 설정 → 고스트 모드.", "It sends no read, typing or online signals and keeps what others delete or edit on this device only. Settings → Ghost Mode."),
-            t("봇과 스티커 팩은 어떻게 만들어요?", "How do I make bots and sticker packs?") to t("봇마더(@BotMother)에게 /newbot, /newpack 이라고 보내세요.", "Send /newbot or /newpack to BotMother (@BotMother)."),
+            t("봇과 스티커 팩은 어떻게 만들어요?", "How do I make bots and sticker packs?") to t("BotFather(@BotFather)에게 /newbot, /newpack 이라고 보내세요.", "Send /newbot or /newpack to BotFather (@BotFather)."),
         )
         "features" -> listOf(
             t("끝단 암호화 그룹·채널", "End-to-end groups and channels") to t("작은 대화부터 큰 그룹, 비공개 채널까지 같은 표준 암호화(MLS, 양자 내성 키 교환 포함)를 써요.", "From small chats to large groups and private channels, all use the same standard encryption (MLS, with post-quantum key exchange)."),

@@ -111,7 +111,7 @@ internal fun AppModel.onBotAnswer(text: String?) {
     _state.update { it.copy(bots = it.bots.copy(answer = t), notice = t) }
 }
 
-// --- BotMother's profile, settings, apps and games (docs/BOTMOTHER_SPEC.md 2, 6.2) ---
+// --- BotFather's profile, settings, apps and games (docs/BOTFATHER_SPEC.md 2, 6.2) ---
 
 /** Changes profile fields and settings; reloads the owner's bots. */
 suspend fun AppModel.editBot(account: String, edit: uniffi.tree_ffi.BotEdit): Boolean =

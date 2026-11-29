@@ -162,7 +162,7 @@ pub fn normalise_username(name: &str) -> Result<String, &'static str> {
     if !n.ends_with("bot") {
         return Err("a bot's username ends with bot");
     }
-    // The apps' own helper (@BotMother, run inside the app; formerly @gardenerbot) and names
+    // The apps' own helper (@BotFather, run inside the app; formerly @gardenerbot) and names
     // that would pass for Tree itself are nobody's to register.
     let bare = n.replace('_', "");
     if bare.contains("gardener") || bare.contains("botmother") || bare.contains("botfather") || bare.starts_with("tree") || bare.contains("official") {
@@ -702,7 +702,7 @@ fn main_app_ok(v: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
-/// Writes a profile change for `account`. Shared by BotMother (the owner's
+/// Writes a profile change for `account`. Shared by BotFather (the owner's
 /// signed request) and the Bot API `setMy*` methods (the bot's token).
 pub async fn apply_profile(db: &SqlitePool, account: &str, r: &ProfileReq) -> ApiResult<()> {
     let bad = |m: String| ApiError::bad_request(m);
@@ -806,7 +806,7 @@ pub async fn apply_profile(db: &SqlitePool, account: &str, r: &ProfileReq) -> Ap
 }
 
 /// `PUT /v1/bots/{id}/profile` — the bot's public profile and settings
-/// (BotMother /setname, /setabouttext, /setdescription, /setuserpic,
+/// (BotFather /setname, /setabouttext, /setdescription, /setuserpic,
 /// /setcommands, /setinline, /setinlinegeo, /setinlinefeedback,
 /// /setmenubutton, /setdomain, Configure Mini App, admin rights).
 pub async fn profile(State(state): State<AppState>, Path(id): Path<String>, req: Signed<ProfileReq>) -> ApiResult<Json<Value>> {

@@ -83,16 +83,16 @@ class BotsModelTest {
     }
 
     /**
-     * BotMother, as @BotFather: /newbot asks the name then the username;
+     * BotFather, as @BotFather: /newbot asks the name then the username;
      * bot commands pick the bot from reply buttons; /setcommands takes
      * "command - Description" and /empty; /mybots is an inline menu edited
      * in place; /newapp makes a direct-link app; /cancel names the command.
      */
     @Test
-    fun botMotherFollowsTheReferenceSteps() = runBlocking {
+    fun botFatherFollowsTheReferenceSteps() = runBlocking {
         val m = AppModel(this, Dispatchers.IO)
         assertTrue(m.createAccount("$dir/bm.db", "pw", "bm", url, 8u))
-        val g = m.botMother
+        val g = m.botFather
         fun last() = g.lines.value.last()
         g.send("/newbot")
         g.send("Weather Bot")

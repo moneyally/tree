@@ -10,10 +10,10 @@ import uniffi.tree_ffi.MyBot
 import uniffi.tree_ffi.NewStickerItem
 
 /**
- * @BotMother: the app's own helper, talked to like a bot, for making and
+ * @BotFather: the app's own helper, talked to like a bot, for making and
  * running bots, mini apps, games and sticker packs. Its commands, their
  * order and their steps follow the reference's @BotFather
- * (docs/BOTMOTHER_SPEC.md 2 and 6.2): pick a bot from reply buttons, then
+ * (docs/BOTFATHER_SPEC.md 2 and 6.2): pick a bot from reply buttons, then
  * answer one question at a time; /mybots is an inline-button menu edited
  * in place (2.6). Our own extras (/setdirectory, sticker packs) come after.
  *
@@ -22,7 +22,7 @@ import uniffi.tree_ffi.NewStickerItem
  * it hands out is seen by nobody else. The server reserves the name, so no
  * real bot can pass for it. The conversation lives only in memory.
  */
-class BotMother internal constructor(private val model: AppModel) {
+class BotFather internal constructor(private val model: AppModel) {
     /** An inline button under a message: pressing it edits that message ([press]). */
     data class Btn(val text: String, val data: String)
 
@@ -95,7 +95,7 @@ class BotMother internal constructor(private val model: AppModel) {
     /** The first lines, when the chat opens empty. */
     fun greet() {
         if (_lines.value.isNotEmpty()) return
-        say(Strings.t("botmother_hello"), listOf("/newbot", "/mybots", "/newapp", "/help"))
+        say(Strings.t("botfather_hello"), listOf("/newbot", "/mybots", "/newapp", "/help"))
     }
 
     /** Sections of /help in the reference's order, then ours (design rule 4). */
@@ -456,7 +456,7 @@ class BotMother internal constructor(private val model: AppModel) {
         finish(true, if (a.kind == "game") "g_ok_game" else "g_ok_app")
     }
 
-    // --- /mybots: the inline menu (docs/BOTMOTHER_SPEC.md 2.6) ---
+    // --- /mybots: the inline menu (docs/BOTFATHER_SPEC.md 2.6) ---
 
     private suspend fun myBots() {
         val list = bots()
@@ -609,7 +609,7 @@ class BotMother internal constructor(private val model: AppModel) {
 
     companion object {
         /** The helper's @name (reserved on the server) and how it shows. */
-        const val USERNAME = "BotMother"
+        const val USERNAME = "BotFather"
 
         /** ChatAdministratorRights a bot may ask for by default (Bot API order). */
         val GROUP_RIGHTS = listOf(

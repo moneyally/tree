@@ -376,7 +376,7 @@
 | `ArchivedStickers` "Archived Stickers" (수) | msg2_archived_stickers | 🔴 | |
 | `Emoji` "Emoji" (이모지 팩 수) → 이모지 팩 화면(`SuggestAnimatedEmoji` "Suggest Animated Emoji", `ChooseStickerMyEmojiPacks`, `FeaturedEmojiPacks`, `ShowMoreEmojiPacks`, `ArchivedEmojiPacks`) | msg2_smile_status | 🔴 (엔진에 이모지 팩 `emoji_pack` 있음, 화면은 숨김) | `ChatScreen.kt` `StickerPanel` (`!it.emojiPack` 거름) |
 | `DoubleTapSetting` "Quick Reactions" → 빠른 반응 고르기 (`DoubleTapPreviewRational`) | msg2_reactions2 | 🔴 (두 번 누르면 답장) | `MessageBubble` `onDoubleClick = onReply` |
-| `StickersBotInfo` "Artists are welcome to add their own sticker sets using our @stickers bot." | | ✅ 봇마더(/newpack)로 | `StickerPanel` "+" |
+| `StickersBotInfo` "Artists are welcome to add their own sticker sets using our @stickers bot." | | ✅ BotFather(/newpack)로 | `StickerPanel` "+" |
 | 머리 `StickersSettings` "Settings": `SuggestStickers` "Suggest stickers by emoji" (All/Installed/None) | | 🔴 | |
 | `LargeEmoji` "Large Emoji" | | ✅ | `LookPage` "이모지 크게 보기" |
 | `DynamicPackOrder` "Dynamic Pack Order" + `DynamicPackOrderInfo` | | 🔴 | |

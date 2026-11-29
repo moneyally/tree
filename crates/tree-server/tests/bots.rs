@@ -594,8 +594,8 @@ async fn per_bot_rate_limit_and_reports() {
     ts.stop().await;
 }
 
-/// BotMother's profile fields, mini apps / games and ownership transfer
-/// (docs/BOTMOTHER_SPEC.md 2, 6.2).
+/// BotFather's profile fields, mini apps / games and ownership transfer
+/// (docs/BOTFATHER_SPEC.md 2, 6.2).
 #[tokio::test]
 async fn profile_fields_apps_and_transfer() {
     let ts = boot_bots(|_| {}).await;

@@ -340,7 +340,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                     // View once: one picture through the editor. Otherwise several, then the send sheet.
                     if (once) platform.pickPhotoToEdit { r, n -> editing = Triple(r, n, once) }
                     else platform.pickPhotos { picked = it }
-                }, onBotMother = { nav.push(Route.BotMother) }) { replyTo = null; quote = null }
+                }, onBotFather = { nav.push(Route.BotFather) }) { replyTo = null; quote = null }
             }
         }
     }
@@ -975,7 +975,7 @@ private fun StickerImage(model: AppModel, platform: TreePlatform, pack: String, 
 @OptIn(ExperimentalFoundationApi::class)
 /** Emoji to type, and the installed sticker packs (a recycling grid: only what is on screen is held). */
 @Composable
-internal fun StickerPanel(model: AppModel, platform: TreePlatform, media: RichState, chat: Chat, onBotMother: () -> Unit, onEmoji: (String) -> Unit) {
+internal fun StickerPanel(model: AppModel, platform: TreePlatform, media: RichState, chat: Chat, onBotFather: () -> Unit, onEmoji: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val packs = media.packs.filter { !it.emojiPack }
     // Tabs: emoji, GIF (when the server relays them), each pack, then managing packs.
@@ -993,9 +993,9 @@ internal fun StickerPanel(model: AppModel, platform: TreePlatform, media: RichSt
             "emoji" -> EmojiGrid(Modifier.fillMaxSize(), onPick = onEmoji)
             "gif" -> GifTab(model, platform, media, chat)
             "packs" -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BotMotherAvatar(56.dp)
-                Text(t("스티커 팩은 봇마더에게 만들거나 링크로 추가해요.", "Make sticker packs or add one by link with BotMother."), color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                PillButton(t("봇마더에게 가기", "Open BotMother"), onBotMother)
+                BotFatherAvatar(56.dp)
+                Text(t("스티커 팩은 BotFather에게 만들거나 링크로 추가해요.", "Make sticker packs or add one by link with BotFather."), color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                PillButton(t("BotFather에게 가기", "Open BotFather"), onBotFather)
             }
             else -> {
                 val p = packs.firstOrNull { it.id == tab }

@@ -203,8 +203,8 @@ class AppModel(
     /** App lock (PIN, biometric), search, push wake-ups, notifications (DeviceSafety.kt). */
     val device = DeviceSafety(this)
 
-    /** @BotMother, the in-app helper for bots and sticker packs. */
-    val botMother = BotMother(this)
+    /** @BotFather, the in-app helper for bots and sticker packs. */
+    val botFather = BotFather(this)
 
     internal fun showError(e: TreeException) = _state.update { it.copy(error = describe(e)) }
 

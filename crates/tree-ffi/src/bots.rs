@@ -109,7 +109,7 @@ fn on(v: &Option<Value>) -> Vec<String> {
     v.as_ref().and_then(Value::as_object).into_iter().flatten().filter(|(_, x)| x.as_bool() == Some(true)).map(|(k, _)| k.clone()).collect()
 }
 
-/// A change to a bot's profile and settings (BotMother); `None` leaves a
+/// A change to a bot's profile and settings (BotFather); `None` leaves a
 /// field as it is. Empty strings clear `userpic`, `description_pic`,
 /// `domain`; `clear_main_app` removes the main mini app.
 #[derive(Debug, Clone, Default, uniffi::Record)]
@@ -273,7 +273,7 @@ impl TreeSession {
         Ok(self.s().set_bot_profile(&account, description.as_deref(), commands.as_deref())?.into())
     }
 
-    /// Changes the bot's profile and settings (BotMother /setname,
+    /// Changes the bot's profile and settings (BotFather /setname,
     /// /setabouttext, /setuserpic, /setinline, /setmenubutton, ...).
     pub fn edit_bot(&self, account: String, edit: BotEdit) -> R<MyBot> {
         Ok(self.s().edit_bot(&account, &edit.json())?.into())

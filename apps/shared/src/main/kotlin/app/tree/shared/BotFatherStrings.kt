@@ -1,11 +1,11 @@
 package app.tree.shared
 
-/** Texts of @BotMother, merged into [Strings]. English follows @BotFather's wording (docs/BOTMOTHER_SPEC.md 2). */
-internal object BotMotherStrings {
+/** Texts of @BotFather, merged into [Strings]. English follows @BotFather's wording (docs/BOTFATHER_SPEC.md 2). */
+internal object BotFatherStrings {
     val ko = mapOf(
-        "botmother_name" to "봇마더",
-        "botmother_about" to "봇·미니앱·게임·스티커 팩을 만들어 주는 Secretgram 기본 봇",
-        "botmother_hello" to "안녕하세요, 봇마더예요.\n봇을 만들고 관리해 드려요. 이 대화는 이 기기 안에서만 처리돼요.\n\n아래에서 고르거나 / 를 눌러 명령을 보세요.",
+        "botfather_name" to "BotFather",
+        "botfather_about" to "봇·미니앱·게임·스티커 팩을 만들어 주는 Secretgram 기본 봇",
+        "botfather_hello" to "안녕하세요, BotFather예요.\n봇을 만들고 관리해 드려요. 이 대화는 이 기기 안에서만 처리돼요.\n\n아래에서 고르거나 / 를 눌러 명령을 보세요.",
         "g_help_intro" to "봇을 만들고 관리해 드려요. 이 명령들로 저를 부릴 수 있어요:",
         "g_sec_edit" to "봇 고치기",
         "g_sec_settings" to "봇 설정",
@@ -238,9 +238,9 @@ internal object BotMotherStrings {
         "g_copy" to "복사",
     )
     val en = mapOf(
-        "botmother_name" to "BotMother",
-        "botmother_about" to "Secretgram's own bot for making bots, mini apps, games and sticker packs",
-        "botmother_hello" to "Hi, I'm BotMother.\nI can help you create and manage bots. This chat is handled on this device only.\n\nPick below, or tap / for commands.",
+        "botfather_name" to "BotFather",
+        "botfather_about" to "Secretgram's own bot for making bots, mini apps, games and sticker packs",
+        "botfather_hello" to "Hi, I'm BotFather.\nI can help you create and manage bots. This chat is handled on this device only.\n\nPick below, or tap / for commands.",
         "g_help_intro" to "I can help you create and manage bots.\n\nYou can control me by sending these commands:",
         "g_sec_edit" to "Edit Bots",
         "g_sec_settings" to "Bot Settings",

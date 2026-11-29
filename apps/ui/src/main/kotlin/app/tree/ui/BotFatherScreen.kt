@@ -57,13 +57,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.tree.shared.AppModel
-import app.tree.shared.BotMother
+import app.tree.shared.BotFather
 import app.tree.shared.Strings
 import kotlinx.coroutines.launch
 
 /** The helper's round picture: a tree on the app's green. */
 @Composable
-fun BotMotherAvatar(size: androidx.compose.ui.unit.Dp) {
+fun BotFatherAvatar(size: androidx.compose.ui.unit.Dp) {
     Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.SmartToy, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.56f))
     }
@@ -71,19 +71,19 @@ fun BotMotherAvatar(size: androidx.compose.ui.unit.Dp) {
 
 /** Name with the mark only the app's own helper carries (it cannot be registered by anyone). */
 @Composable
-fun BotMotherName(style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium) {
+fun BotFatherName(style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(Strings.t("botmother_name"), style = style)
+        Text(Strings.t("botfather_name"), style = style)
         Spacer(Modifier.width(4.dp))
         Icon(Icons.Rounded.Verified, t("Secretgram 기본 봇", "Secretgram's own bot"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
     }
 }
 
-/** The conversation with @BotMother, in the chat's look: bubbles, tappable commands, the "/" menu. */
+/** The conversation with @BotFather, in the chat's look: bubbles, tappable commands, the "/" menu. */
 @Composable
-fun BotMotherScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
+fun BotFatherScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
     val scope = rememberCoroutineScope()
-    val g = model.botMother
+    val g = model.botFather
     val lines by g.lines.collectAsState()
     val list = rememberLazyListState()
     var text by remember { mutableStateOf("") }
@@ -103,11 +103,11 @@ fun BotMotherScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
                 Modifier.weight(1f).heightIn(min = 56.dp).shadow(4.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(extra.floating).padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BotMotherAvatar(42.dp)
+                BotFatherAvatar(42.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    BotMotherName()
-                    Text("@" + BotMother.USERNAME + " · " + t("봇", "bot"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    BotFatherName()
+                    Text("@" + BotFather.USERNAME + " · " + t("봇", "bot"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             }
         }

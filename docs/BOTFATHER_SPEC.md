@@ -1,13 +1,12 @@
-# 봇마더(@BotMother) 사양: 텔레그램 @BotFather 명령 + 미니앱(Mini Apps)
+# BotFather(@BotFather) 사양: 텔레그램 @BotFather 명령 + 미니앱(Mini Apps)
 
-상태: 봇마더 명령 31개 구현 (5.1 표), 미니앱 화면·Bot API 넓히기는 남음. 작성 2026-11-29.
-이름: 지금 앱 안 도우미 봇 "정원사"(@gardenerbot)를 "봇마더"(@BotMother)로 바꾼다
-(바꾸는 작업은 다른 세션이 이미 시작함: `apps/shared/.../BotMother.kt`, `BotMotherStrings.kt`,
-`apps/ui/.../BotMotherScreen.kt`, 서버 예약어 `botmother`/`botfather`, `crates/tree-server/src/bots.rs:168`).
+상태: BotFather 명령 31개 구현 (5.1 표), 미니앱 화면·Bot API 넓히기는 남음. 작성 2026-11-29.
+이름: 앱 안 도우미 봇은 **BotFather**(@BotFather, 영어 이름 그대로). 정원 결정 2026-11-29 ("봇마더 말고 botfather로").
+예전 이름 정원사(@gardenerbot)·봇마더(@BotMother)는 서버 예약어로 계속 막아 둠 (`crates/tree-server/src/bots.rs:168`).
+코드: `apps/shared/.../BotFather.kt`, `BotFatherStrings.kt`, `apps/ui/.../BotFatherScreen.kt`.
 
-> 변호사 확인 필요: "BotMother"는 "BotFather"를 본뜬 이름이고, 미니앱 호환을 위해 JS 객체
-> `window.Telegram.WebApp`이라는 이름을 그대로 쓰면 상표 문제가 생길 수 있다 (CLAUDE.md 규칙 2·8).
-> 아래 7.6 참고.
+> **변호사 확인 필요**: "BotFather"는 기준 앱 회사가 쓰는 봇 이름 그대로이고(CLAUDE.md 규칙 2는 기준 앱 이름 사용 금지),
+> 미니앱 호환용 JS 이름 `window.Telegram.WebApp`도 상표 문제가 생길 수 있다 (CLAUDE.md 규칙 2·8). 아래 7.6 참고.
 
 **받은 공식 문서 (모두 2026-11-29에 받음):**
 
@@ -34,7 +33,7 @@
 
 ## 1. 지금 우리 것 (기준선)
 
-출처: `apps/shared/src/main/kotlin/app/tree/shared/Gardener.kt`(지금 `BotMother.kt`로 이름 바뀌는 중), `GardenerStrings.kt`,
+출처: `apps/shared/src/main/kotlin/app/tree/shared/Gardener.kt`(지금 `BotFather.kt`로 이름 바뀌는 중), `GardenerStrings.kt`,
 `apps/ui/src/main/kotlin/app/tree/ui/GardenerScreen.kt`, `crates/tree-server/src/bots.rs`, `crates/tree-server/src/lib.rs:315-326`,
 `crates/tree-bot-gateway/src/lib.rs:534-613`, `docs/PARITY.md` 13절.
 
@@ -666,14 +665,14 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 | Transfer Ownership | ✅ | 이 봇과 대화한 사람만(서버 확인), 확인 문장, 토큰 끊김 (`POST /v1/bots/{id}/transfer`) |
 | Group/Channel Admin Rights (기본 관리자 권한) | 🟡 | 메뉴에서 권한 켜고 끄기 ✅ 저장 (`admin_rights_groups/channels`). 봇을 관리자로 넣을 때 미리 채우기 🔴 |
 | Payments (대행사 토큰) | ⛔💰 | `bot.payments` 영구 잠김 |
-| Bot Management Mode (관리 봇) | 🔴 | **봇마더 자체가 이 역할** — 3자 관리 봇 허용은 정원 결정 |
+| Bot Management Mode (관리 봇) | 🔴 | **BotFather 자체가 이 역할** — 3자 관리 봇 허용은 정원 결정 |
 | Guest Mode | 🔴 | E2E에서 "멤버 아닌 봇이 언급 받기"는 그 메시지를 봇에게 따로 암호화해 보내야 함 → 설계 필요 |
 | Bot-to-Bot | 🔴 | |
 | Secretary(Business) Mode | ⛔ | 사람 계정을 봇이 대신 읽기 → 끝단 암호화 원칙과 충돌, 정원 결정 |
 | 1:1 주제(Threaded) | 🔴 | |
 | Paid Broadcast | ⛔💰 | |
 | Status alerts | 🔴 | 서버가 응답률을 보려면 메타데이터 필요 → 게이트웨이 쪽에서 자체 통계로 |
-| (우리만) `/setdirectory`, 스티커 팩 명령 | ✅ | 텔레그램은 스티커를 @Stickers 봇이 맡음. 봇마더에 둘지 따로 "스티커" 봇으로 뺄지 정원 결정 (디자인 규칙 1: 기준 앱과 똑같이) |
+| (우리만) `/setdirectory`, 스티커 팩 명령 | ✅ | 텔레그램은 스티커를 @Stickers 봇이 맡음. BotFather에 둘지 따로 "스티커" 봇으로 뺄지 정원 결정 (디자인 규칙 1: 기준 앱과 똑같이) |
 
 ### 5.2 미니앱
 
@@ -705,12 +704,12 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 
 ---
 
-## 6. 봇마더 사양 (만들 것)
+## 6. BotFather 사양 (만들 것)
 
 ### 6.1 이름·정체
 
-- 표시 이름 "봇마더"(en "BotMother"), 아이디 `@BotMother` — 일반 규칙(`bot`으로 끝남)의 예외인 **시스템 계정**. 서버 예약어(`bots.rs:168`)에 이미 `botmother`·`botfather`·`gardener` 들어감. 파란 인증 표시 유지.
-- 지금처럼 **기기 안에서 도는 대화**를 유지 (봇마더가 보는 것은 서버에 가지 않음). 토큰은 기기에서만 보여 줌.
+- 표시 이름 "BotFather"(en "BotFather"), 아이디 `@BotFather` — 일반 규칙(`bot`으로 끝남)의 예외인 **시스템 계정**. 서버 예약어(`bots.rs:168`)에 이미 `botfather`·`botfather`·`gardener` 들어감. 파란 인증 표시 유지.
+- 지금처럼 **기기 안에서 도는 대화**를 유지 (BotFather가 보는 것은 서버에 가지 않음). 토큰은 기기에서만 보여 줌.
 
 ### 6.2 명령 (텔레그램과 **같은 이름·같은 순서·같은 단계**)
 
@@ -732,7 +731,7 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 | `/setdomain`, `/setattach`, 게임 | 뒤로 |
 | 스티커 팩 명령 | 기준 앱처럼 따로 둘지 정원 결정 (5.1 마지막 줄) |
 
-같은 설정은 Bot API `setMySettings`/`setMy*`로도 바뀌어야 하므로 서버가 **한 곳**에 저장하고 봇마더와 게이트웨이가 같이 쓴다.
+같은 설정은 Bot API `setMySettings`/`setMy*`로도 바뀌어야 하므로 서버가 **한 곳**에 저장하고 BotFather와 게이트웨이가 같이 쓴다.
 
 ### 6.3 미니앱 구현 순서
 
@@ -789,7 +788,7 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 
 ### 7.6 이름·상표 — 변호사 확인 필요
 
-- "BotMother"(BotFather 본뜸), JS 이름 `window.Telegram.WebApp`, 스크립트 주소 `telegram.org/js/telegram-web-app.js`, 링크 `t.me/...`.
+- "BotFather"(BotFather 본뜸), JS 이름 `window.Telegram.WebApp`, 스크립트 주소 `telegram.org/js/telegram-web-app.js`, 링크 `t.me/...`.
 - 기술 선택지: 우리 앱이 `window.Secretgram.WebApp`을 주고 호환용 별칭 `window.Telegram.WebApp`도 줄지; 미니앱이 `telegram.org` 스크립트를 부르면 (가) 그대로 두기(텔레그램이 사용을 알게 됨) (나) WebView가 그 주소 요청을 가로채 우리 구현을 주기. 둘 다 정원·변호사 결정.
 - 텔레그램 공개키·`WebAppData` 상수는 호환용 프로토콜 값일 뿐, 우리 서명은 **우리 키**로.
 
@@ -804,10 +803,10 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 **빠진 것, 순서대로:**
 1. 봇 프로필 칸 + 명령: `/setname`, `/setabouttext`, `/setuserpic`, `/newbot`에 이름 단계, `/setcommands` 형식(`명령 - 설명`, `/empty`).
 2. `/mybots` 인라인 버튼 메뉴 (API Token / Edit Bot / Bot Settings / Transfer Ownership / Delete Bot).
-3. Bot API "봇 자신" 메서드(`setMyCommands`, `setMyName`, `setMyDescription`, `setMyShortDescription`, `getMy*`, `setMySettings`, `setChatMenuButton`/`getChatMenuButton`) — 봇마더와 같은 저장소.
+3. Bot API "봇 자신" 메서드(`setMyCommands`, `setMyName`, `setMyDescription`, `setMyShortDescription`, `getMy*`, `setMySettings`, `setChatMenuButton`/`getChatMenuButton`) — BotFather와 같은 저장소.
 4. 미니앱 핵심: 격리된 WebView + 다리, initData 서명(Ed25519 먼저), `web_app` 인라인 버튼·메뉴 버튼(`/setmenubutton`), `answerWebAppQuery`(사용자 기기가 MLS로 보냄), 3.3 1차 멤버.
 5. `/newapp`…`/deleteapp` 직접 링크 앱, 메인 미니앱·스플래시.
 6. 메시지 Bot API 넓히기(고치기·지우기·미디어·답장 키보드), 인라인 모드(`answerInlineQuery`, 자리표시 글, `/setinlinegeo`, `/setinlinefeedback`).
 7. 주인 넘기기, 기본 관리자 권한, 관리 봇·게스트·봇끼리 대화.
 8. 게임, 첨부 메뉴, `/setdomain`.
-- 결제·Stars·선물·Paid Broadcast·비즈니스(Secretary): ⛔ **정원 결정 + 변호사 확인 필요**. 이름 "BotMother"·`Telegram.WebApp` 호환: **변호사 확인 필요**.
+- 결제·Stars·선물·Paid Broadcast·비즈니스(Secretary): ⛔ **정원 결정 + 변호사 확인 필요**. 이름 "BotFather"·`Telegram.WebApp` 호환: **변호사 확인 필요**.

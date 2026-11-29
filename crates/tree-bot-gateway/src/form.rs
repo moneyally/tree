@@ -64,7 +64,12 @@ pub fn multipart(body: &[u8], boundary: &str, into: &mut Map<String, Value>, fil
         let content = &body[start..end];
         let disposition = head.lines().find(|l| l.to_ascii_lowercase().starts_with("content-disposition:")).ok_or_else(bad)?;
         let name = header_param(disposition, "name").ok_or_else(bad)?;
-        if header_param(disposition, "filename").is_some() {
+        if let Some(fname) = header_param(disposition, "filename") {
+            // The file's name and type, for sendDocument and friends.
+            into.insert(format!("\u{0}name:{name}"), Value::String(fname));
+            if let Some(ct) = head.lines().find(|l| l.to_ascii_lowercase().starts_with("content-type:")) {
+                into.insert(format!("\u{0}type:{name}"), Value::String(ct[13..].trim().to_string()));
+            }
             files.insert(name, content.to_vec());
         } else {
             into.insert(name, Value::String(String::from_utf8(content.to_vec()).map_err(|_| bad())?));

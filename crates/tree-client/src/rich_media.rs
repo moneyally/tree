@@ -133,7 +133,7 @@ impl Session {
     ) -> Result<(), Error> {
         self.note_traffic(gid)?;
         match p {
-            Payload::Sticker { id, pack, index, emoji } => self.on_sticker(gid, from, id, pack, index, emoji, franking, events),
+            Payload::Sticker { id, pack, index, emoji, bx: _ } => self.on_sticker(gid, from, id, pack, index, emoji, franking, events),
             Payload::Location(l) => self.on_location(gid, from, l, franking, events),
             Payload::LiveLocation { id, lat_e7, lon_e7, accuracy_m, stop } => {
                 self.on_live_location(gid, from, &id, (lat_e7, lon_e7, accuracy_m), stop, events)

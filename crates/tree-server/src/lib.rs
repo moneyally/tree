@@ -43,6 +43,7 @@ pub mod limits;
 pub mod links;
 pub mod messages;
 pub mod premium;
+pub mod dice;
 pub mod public;
 pub mod push;
 pub mod recovery;
@@ -309,6 +310,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/public/directory", get(public::directory))
         .route("/v1/public/subscriptions", get(public::subscriptions))
         .route("/v1/public/reports", post(public::report))
+        .route("/v1/dice/key", get(dice::key))
+        .route("/v1/dice", post(dice::throw))
         .route("/v1/premium/key", get(premium::key))
         .route("/v1/premium", get(premium::status))
         .route("/v1/premium/purchase", post(premium::purchase))

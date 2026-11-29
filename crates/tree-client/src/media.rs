@@ -82,6 +82,8 @@ pub struct SendOptions {
     pub album: Option<String>,
     /// Covered until tapped.
     pub spoiler: bool,
+    /// A bot's buttons, or "via @bot" (`bot_kit.rs`).
+    pub bot: Option<crate::bot_kit::BotExtra>,
 }
 
 /// A fresh album id for files sent together.
@@ -456,7 +458,9 @@ impl Session {
             cents: caption_entities,
             album: o.album.clone(),
             spoiler: o.spoiler,
+            bx: o.bot.clone().filter(|b| !b.is_empty()),
         };
+        self.check_bot_extra(&info.bx.as_ref().map(|b| crate::bot_kit::BotExtra { via: None, ..b.clone() }).filter(|b| !b.is_empty()))?;
         let total = attachment::ciphertext_len(size);
         let st = UploadState { group: hex::encode(gid), msg_id: info.msg_id.clone(), total, upload_id: None, done: false, paused: false };
         self.media.transfers.set(Transfer { message_id: info.msg_id.clone(), upload: true, done: 0, total, state: TransferState::Queued });

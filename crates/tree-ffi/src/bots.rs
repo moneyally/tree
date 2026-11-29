@@ -242,15 +242,87 @@ pub struct NewBot {
     pub token: String,
 }
 
-/// An inline button under a bot's message.
+/// An inline button under a bot's message (`kind`: "callback", "url",
+/// "switch", "copy", "game", "web_app"; tree_client::bot_kit).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BotButton {
     pub text: String,
     pub data: String,
+    #[uniffi(default = "callback")]
+    pub kind: String,
+    /// `url` / `login_url` (`login`), `web_app`.
+    #[uniffi(default = None)]
+    pub url: Option<String>,
+    #[uniffi(default = false)]
+    pub login: bool,
+    /// switch_inline_query*: the query; `current`: in this chat.
+    #[uniffi(default = None)]
+    pub query: Option<String>,
+    #[uniffi(default = false)]
+    pub current: bool,
+    /// switch_inline_query_chosen_chat: the kinds of chat to pick from.
+    #[uniffi(default = None)]
+    pub chosen: Option<Vec<String>>,
+    #[uniffi(default = None)]
+    pub copy: Option<String>,
+    /// "danger", "success", "primary".
+    #[uniffi(default = None)]
+    pub style: Option<String>,
+}
+
+impl From<Button> for BotButton {
+    fn from(b: Button) -> Self {
+        let kind = b.kind().to_string();
+        let chosen = b.sw.as_ref().and_then(|s| s.chosen.as_ref()).map(|c| {
+            [("users", c.users), ("bots", c.bots), ("groups", c.groups), ("channels", c.channels)].iter().filter(|x| x.1).map(|x| x.0.to_string()).collect()
+        });
+        BotButton {
+            url: b.url.clone().or(b.web_app.clone()),
+            login: b.login,
+            query: b.sw.as_ref().map(|s| s.q.clone()),
+            current: b.sw.as_ref().is_some_and(|s| s.cur),
+            chosen,
+            copy: b.copy,
+            style: b.style,
+            kind,
+            text: b.text,
+            data: b.data,
+        }
+    }
+}
+
+impl From<BotButton> for Button {
+    fn from(b: BotButton) -> Self {
+        let mut out = Button::link(&b.text, "");
+        out.style = b.style;
+        match b.kind.as_str() {
+            "url" => {
+                out.url = b.url;
+                out.login = b.login;
+            }
+            "web_app" => out.web_app = b.url,
+            "switch" => {
+                let has = |k: &str| b.chosen.as_ref().is_some_and(|c| c.iter().any(|x| x == k));
+                out.sw = Some(tree_client::bot_kit::SwitchInline {
+                    q: b.query.unwrap_or_default(),
+                    cur: b.current,
+                    chosen: b.chosen.as_ref().map(|_| tree_client::bot_kit::ChosenChats { users: has("users"), bots: has("bots"), groups: has("groups"), channels: has("channels") }),
+                })
+            }
+            "copy" => out.copy = b.copy,
+            "game" => out.game = true,
+            _ => out.data = b.data,
+        }
+        out
+    }
 }
 
 pub(crate) fn rows(kb: Vec<Vec<Button>>) -> Vec<Vec<BotButton>> {
-    kb.into_iter().map(|r| r.into_iter().map(|b| BotButton { text: b.text, data: b.data }).collect()).collect()
+    kb.into_iter().map(|r| r.into_iter().map(BotButton::from).collect()).collect()
+}
+
+pub(crate) fn unrows(kb: Vec<Vec<BotButton>>) -> Vec<Vec<Button>> {
+    kb.into_iter().map(|r| r.into_iter().map(Button::from).collect()).collect()
 }
 
 #[uniffi::export]
@@ -373,8 +445,7 @@ impl TreeSession {
 
     /// A bot's device sends a text with buttons.
     pub fn send_buttons(&self, group: String, text: String, buttons: Vec<Vec<BotButton>>, reply_to: Option<String>) -> R<String> {
-        let kb = buttons.into_iter().map(|r| r.into_iter().map(|b| Button { text: b.text, data: b.data }).collect()).collect();
-        Ok(self.s().send_buttons(&unhex(&group, "group")?, &text, kb, reply_to.as_deref())?)
+        Ok(self.s().send_buttons(&unhex(&group, "group")?, &text, unrows(buttons), reply_to.as_deref())?)
     }
 
     /// A bot's device answers a press (`CallbackQuery`).

@@ -39,11 +39,16 @@ use axum::{Json, Router};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
-use tree_client::{BotInfo, Button, Error, Event, GroupStatus, MemberId, Session, TextOptions};
+use tree_client::{BotInfo, Error, Event, GroupStatus, MemberId, Session, TextOptions};
 
+mod chats;
 mod form;
+mod inline;
+mod markup;
 mod messages;
 mod myself;
+mod parse;
+mod rich;
 
 /// Longest `getUpdates` wait (seconds).
 pub const MAX_TIMEOUT: u64 = 50;
@@ -328,22 +333,61 @@ fn queue_events(s: &mut Session, events: Vec<Event>, callback_mode: &str) -> Res
                 if s.group_status(&group)? != GroupStatus::Accepted {
                     continue;
                 }
-                let stored = s.history(&group, 200)?.into_iter().find(|m| m.id == id);
-                let date = stored.as_ref().map(|m| m.received_at).unwrap_or(0);
-                let reply = stored.as_ref().and_then(tree_client::channel::message_re);
-                let mut msg = json!({ "message_id": id, "from": user_json(s, &group, &from)?, "chat": chat_json(s, &group)?, "date": date, "text": text });
-                if let Some(r) = reply {
-                    msg["reply_to_message"] = json!({ "message_id": r });
+                let msg = match s.stored_message(&group, &id)? {
+                    Some(_) => rich_update(s, &group, &id)?,
+                    None => json!({ "message_id": id, "from": user_json(s, &group, &from)?, "chat": chat_json(s, &group)?, "date": now(), "text": text }),
+                };
+                push_update(s, json!({ "message": msg }))?;
+                n += 1;
+            }
+            // Media, stickers, places, polls, dice (the Message of each kind).
+            Event::File { group, from, file, .. } if from != me => {
+                if s.group_status(&group)? == GroupStatus::Accepted && s.stored_message(&group, &file.msg_id)?.is_some() {
+                    let msg = rich_update(s, &group, &file.msg_id)?;
+                    push_update(s, json!({ "message": msg }))?;
+                    n += 1;
+                }
+            }
+            Event::Sticker { group, id, from, .. } | Event::Location { group, id, from, .. } | Event::Poll { group, id, from, .. } | Event::Dice { group, id, from, .. } if from != me => {
+                if s.group_status(&group)? == GroupStatus::Accepted && s.stored_message(&group, &id)?.is_some() {
+                    let msg = rich_update(s, &group, &id)?;
+                    push_update(s, json!({ "message": msg }))?;
+                    n += 1;
+                }
+            }
+            Event::Shared { group, from, request, users, chat } => {
+                if s.group_status(&group)? != GroupStatus::Accepted {
+                    continue;
+                }
+                let mut msg = json!({ "message_id": tree_client::bot_kit::new_message_id(), "from": user_json(s, &group, &from)?, "chat": chat_json(s, &group)?, "date": now() });
+                if let Some(c) = chat {
+                    msg["chat_shared"] = json!({ "request_id": request, "chat_id": c.id, "title": c.title });
+                } else {
+                    msg["users_shared"] = json!({ "request_id": request, "users": users.iter().map(|u| json!({ "user_id": u.account, "first_name": u.name, "username": u.username })).collect::<Vec<_>>() });
                 }
                 push_update(s, json!({ "message": msg }))?;
                 n += 1;
             }
-            Event::CallbackQuery { group, id, from, msg, data } => {
+            Event::InlineQuery { group, id, from, query, offset, chat_type, location } => {
+                let u = inline::query_update(user_json(s, &group, &from)?, &id, &query, &offset, &chat_type, location);
+                push_update(s, u)?;
+                n += 1;
+            }
+            Event::InlineChosen { group, from, query_id: _, result, query } => {
+                let from = user_json(s, &group, &from)?;
+                push_update(s, json!({ "chosen_inline_result": { "result_id": result, "from": from, "query": query } }))?;
+                n += 1;
+            }
+            Event::CallbackQuery { group, id, from, msg, data, game } => {
                 if s.group_status(&group)? != GroupStatus::Accepted {
                     continue;
                 }
                 s.gateway_set(&format!("q/{id}"), Some(hex::encode(&group).as_bytes()))?;
-                let mut q = json!({ "id": id, "from": user_json(s, &group, &from)?, "data": data });
+                let mut q = json!({ "id": id, "from": user_json(s, &group, &from)?, "chat_instance": hex::encode(&group) });
+                match game {
+                    Some(g) => q["game_short_name"] = json!(g),
+                    None => q["data"] = json!(data),
+                }
                 // "inline": inline_message_id always instead of message;
                 // "auto" and "default": message (every message of the bot
                 // is accessible to it here). api.html setMySettings 14633.
@@ -359,6 +403,13 @@ fn queue_events(s: &mut Session, events: Vec<Event>, callback_mode: &str) -> Res
         }
     }
     Ok(n)
+}
+
+/// The Message update for stored message `id` (every kind).
+fn rich_update(s: &mut Session, gid: &[u8], id: &str) -> Result<Value, Error> {
+    // The bot's own user is not needed for people's messages.
+    let shared_less = rich::message_json_plain(s, gid, id);
+    shared_less.map_err(|e| Error::Usage(e.1))
 }
 
 /// Drops updates before `offset`; returns up to `limit` from it on.
@@ -440,9 +491,15 @@ fn deliver_webhook(shared: &Shared) {
 
 fn router(shared: Arc<Shared>) -> Router {
     // Room for a 5 MB profile photo in a multipart body (setMyProfilePhoto).
-    Router::new().route("/{scope}/{method}", post(call).get(call)).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)).with_state(shared)
+    // Room for a 50 MB upload (sendDocument) in a multipart body.
+    Router::new()
+        .route("/{scope}/{method}", post(call).get(call))
+        .route("/file/{scope}/{*path}", axum::routing::get(file))
+        .layer(axum::extract::DefaultBodyLimit::max(52 * 1024 * 1024))
+        .with_state(shared)
 }
 
+#[derive(Debug)]
 struct ApiError(u16, String);
 
 impl From<Error> for ApiError {
@@ -475,6 +532,19 @@ fn ok(v: Value) -> Response {
 
 fn bad(why: &str) -> ApiError {
     ApiError(400, why.to_string())
+}
+
+/// `GET /file/bot<token>/<file_path>`: a file getFile named, decrypted.
+async fn file(State(shared): State<Arc<Shared>>, Path((scope, path)): Path<(String, String)>) -> Response {
+    let token = scope.strip_prefix("bot").unwrap_or("").to_string();
+    if !shared.token_ok(&token) || shared.closed.load(Ordering::SeqCst) {
+        return ApiError(401, "Unauthorized".into()).into_response();
+    }
+    match tokio::task::spawn_blocking(move || rich::file_bytes(&shared, &path)).await {
+        Ok(Ok(b)) => ([(axum::http::header::CONTENT_TYPE, "application/octet-stream")], b).into_response(),
+        Ok(Err(e)) => e.into_response(),
+        Err(_) => ApiError(500, "internal error".into()).into_response(),
+    }
 }
 
 /// `/bot<token>/<method>` or `/v1/<method>` with `Authorization: Bearer`.
@@ -576,25 +646,9 @@ fn chat(s: &mut Session, p: &Value) -> Result<Vec<u8>, ApiError> {
     Ok(gid)
 }
 
-/// `reply_markup.inline_keyboard`: rows of `{text, callback_data}`.
-fn keyboard(p: &Value) -> Result<Vec<Vec<Button>>, ApiError> {
-    let markup = match p.get("reply_markup") {
-        None | Some(Value::Null) => return Ok(Vec::new()),
-        Some(Value::String(s)) => serde_json::from_str::<Value>(s).map_err(|_| bad("reply_markup is not JSON"))?,
-        Some(v) => v.clone(),
-    };
-    let rows = markup["inline_keyboard"].as_array().ok_or_else(|| bad("reply_markup needs inline_keyboard"))?;
-    let mut out = Vec::new();
-    for r in rows {
-        let mut row = Vec::new();
-        for b in r.as_array().ok_or_else(|| bad("inline_keyboard is rows of buttons"))? {
-            let text = b["text"].as_str().ok_or_else(|| bad("a button needs text"))?;
-            let data = b["callback_data"].as_str().ok_or_else(|| bad("a button needs callback_data"))?;
-            row.push(Button { text: text.into(), data: data.into() });
-        }
-        out.push(row);
-    }
-    Ok(out)
+/// `reply_markup.inline_keyboard` (every button kind, `markup.rs`).
+fn keyboard(p: &Value) -> Result<Vec<Vec<tree_client::Button>>, ApiError> {
+    Ok(markup::parse(p)?.inline)
 }
 
 /// Stops receiving for good (logOut, close); the local API answers nothing more.
@@ -605,7 +659,11 @@ fn close_gateway(shared: &Shared) {
 }
 
 fn dispatch(shared: &Shared, method: &str, p: &Value, files: &form::Files) -> Result<Value, ApiError> {
-    if let Some(r) = myself::dispatch(shared, method, p, files).or_else(|| messages::dispatch(shared, method, p)) {
+    if let Some(r) = myself::dispatch(shared, method, p, files)
+        .or_else(|| messages::dispatch(shared, method, p))
+        .or_else(|| rich::dispatch(shared, method, p, files))
+        .or_else(|| chats::dispatch(shared, method, p, files))
+    {
         return r;
     }
     match method {
@@ -656,37 +714,27 @@ fn dispatch(shared: &Shared, method: &str, p: &Value, files: &form::Files) -> Re
         }
         "sendMessage" => {
             let mut s = shared.s();
-            let gid = chat(&mut s, p)?;
-            let text = str_param(p, "text").filter(|t| !t.is_empty()).ok_or_else(|| bad("text is required"))?;
-            // ReplyParameters (message_id, quote), or the older reply_to_message_id.
+            let c = rich::common(&mut s, p)?;
+            let raw = str_param(p, "text").filter(|t| !t.is_empty()).ok_or_else(|| bad("text is required"))?;
+            let (text, entities) = parse::formatted(p, raw, "entities")?;
+            if text.chars().count() > 4096 {
+                return Err(bad("Bad Request: message is too long"));
+            }
             let rp = json_param(p, "reply_parameters")?;
-            let reply = match rp.as_ref().and_then(|r| r.get("message_id")) {
-                Some(_) => Some(messages::msg_id(rp.as_ref().expect("present"), "message_id")?),
-                None => str_param(p, "reply_to_message_id").map(str::to_string),
-            };
             let quote = rp.as_ref().and_then(|r| r["quote"].as_str()).filter(|q| !q.is_empty()).map(str::to_string);
-            let kb = keyboard(p)?;
-            if quote.is_some() && !kb.is_empty() {
-                return Err(bad("a quote together with inline buttons is not supported yet"));
-            }
-            let id = if kb.is_empty() {
-                s.send_text_with(&gid, text, &TextOptions { reply_to: reply.clone(), quote, ..Default::default() })?
-            } else {
-                s.send_buttons(&gid, text, kb.clone(), reply.as_deref())?
+            let preview_off = bool_param(p, "disable_web_page_preview") || json_param(p, "link_preview_options")?.is_some_and(|l| l["is_disabled"] == true);
+            let _ = preview_off;
+            let o = TextOptions {
+                reply_to: c.reply.clone(),
+                quote,
+                entities,
+                silent: bool_param(p, "disable_notification"),
+                topic: p.get("message_thread_id").filter(|v| !v.is_null()).map(|_| messages::msg_id(p, "message_thread_id")).transpose()?,
+                bot: c.extra().map(|b| tree_client::bot_kit::BotExtra { kb: Vec::new(), ..b }),
+                ..Default::default()
             };
-            // The Message as stored (from, chat, date, text, buttons).
-            if s.stored_message(&gid, &id)?.is_some() {
-                let mut v = messages::message_json(shared, &mut s, &gid, &id)?;
-                if let Some(r) = &reply {
-                    v["reply_to_message"] = json!({ "message_id": r });
-                }
-                return Ok(v);
-            }
-            let mut v = json!({ "message_id": id, "chat": chat_json(&mut s, &gid)?, "date": now(), "text": text });
-            if !kb.is_empty() {
-                v["reply_markup"] = json!({ "inline_keyboard": kb.iter().map(|r| r.iter().map(|b| json!({ "text": b.text, "callback_data": b.data })).collect::<Vec<_>>()).collect::<Vec<_>>() });
-            }
-            Ok(v)
+            let id = s.send_bot_text(&c.gid, &text, &o, c.markup.inline.clone())?;
+            rich::message_json(shared, &mut s, &c.gid, &id)
         }
         "answerCallbackQuery" => {
             let s = shared.s();
@@ -694,10 +742,11 @@ fn dispatch(shared: &Shared, method: &str, p: &Value, files: &form::Files) -> Re
             let gid = s.gateway_get(&format!("q/{id}"))?.and_then(|v| hex::decode(v).ok()).ok_or_else(|| bad("query not found"))?;
             drop(s);
             let mut s = shared.s();
-            s.answer_callback(&gid, &id, str_param(p, "text"), bool_param(p, "show_alert"))?;
+            s.answer_callback_url(&gid, &id, str_param(p, "text"), bool_param(p, "show_alert"), str_param(p, "url"))?;
             s.gateway_set(&format!("q/{id}"), None)?;
             Ok(json!(true))
         }
+        "answerInlineQuery" => inline::answer(shared, p),
         "leaveChat" => {
             let mut s = shared.s();
             let gid = chat(&mut s, p)?;
@@ -785,7 +834,7 @@ mod tests {
     #[test]
     fn keyboards_parse() {
         let p = json!({ "reply_markup": { "inline_keyboard": [[{ "text": "Yes", "callback_data": "y" }, { "text": "No", "callback_data": "n" }]] } });
-        assert_eq!(keyboard(&p).ok().unwrap(), vec![vec![Button { text: "Yes".into(), data: "y".into() }, Button { text: "No".into(), data: "n".into() }]]);
+        assert_eq!(keyboard(&p).ok().unwrap(), vec![vec![tree_client::Button::callback("Yes", "y"), tree_client::Button::callback("No", "n")]]);
         let s = json!({ "reply_markup": "{\"inline_keyboard\":[[{\"text\":\"A\",\"callback_data\":\"a\"}]]}" });
         assert_eq!(keyboard(&s).ok().unwrap().len(), 1);
         assert!(keyboard(&json!({})).ok().unwrap().is_empty());

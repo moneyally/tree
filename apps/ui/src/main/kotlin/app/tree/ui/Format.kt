@@ -114,6 +114,8 @@ object Format {
         m.kind == "location" -> "📍 위치"
         m.kind == "event" -> "📅 일정" + (m.text?.let { ": $it" } ?: "")
         m.kind == "welcome" -> m.text ?: "환영합니다"
+        // Reference ActionMigrateFromGroup.
+        m.kind == "migrated" -> t("이 그룹이 슈퍼그룹으로 바뀌었습니다", "This group was upgraded to a supergroup")
         m.kind == "left" -> "${m.who ?: "멤버"}님이 나갔습니다"
         m.kind == "removed" -> "${m.who ?: "멤버"}님이 내보내졌습니다"
         else -> m.text ?: ""

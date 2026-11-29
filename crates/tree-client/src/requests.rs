@@ -587,7 +587,7 @@ mod tests {
         let token = [42u8; 16];
         let h = crate::invites::token_hash(&token);
         alice.api.invite_create(&alice.creds, &h, 3600, 10).unwrap();
-        alice.client.set_app_data(&format!("invite/{}", hex::encode(h)), Some(&serde_json::to_vec(&crate::invites::InviteLink { group: hex::encode(&g), expires_at: crate::messages::now() + 3600, max_uses: 10, name: None, link: None, created_at: 0 }).unwrap())).unwrap();
+        alice.client.set_app_data(&format!("invite/{}", hex::encode(h)), Some(&serde_json::to_vec(&crate::invites::InviteLink { group: hex::encode(&g), expires_at: crate::messages::now() + 3600, max_uses: 10, name: None, link: None, created_at: 0, ..Default::default() }).unwrap())).unwrap();
         let old = format!("tree://join/{}", base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, token));
         assert_eq!(dave.join_invite_link(&old).unwrap(), alice.account_id());
         alice.sync(0).unwrap();
@@ -626,7 +626,7 @@ mod tests {
         let token = [7u8; 16];
         let h = crate::invites::token_hash(&token);
         alice.api.invite_create(&alice.creds, &h, 3600, 10).unwrap();
-        alice.client.set_app_data(&format!("invite/{}", hex::encode(h)), Some(&serde_json::to_vec(&crate::invites::InviteLink { group: hex::encode(&g), expires_at: crate::messages::now() + 3600, max_uses: 10, name: None, link: None, created_at: 0 }).unwrap())).unwrap();
+        alice.client.set_app_data(&format!("invite/{}", hex::encode(h)), Some(&serde_json::to_vec(&crate::invites::InviteLink { group: hex::encode(&g), expires_at: crate::messages::now() + 3600, max_uses: 10, name: None, link: None, created_at: 0, ..Default::default() }).unwrap())).unwrap();
         let old = format!("tree://join/{}", base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, token));
         erin.join_invite_link(&old).unwrap();
         alice.sync(0).unwrap();

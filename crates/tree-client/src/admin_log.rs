@@ -23,6 +23,8 @@ use crate::{Error, Session};
 
 /// Entries kept per group.
 pub const MAX_ENTRIES: usize = 500;
+/// People in a basic group in the reference (`maxGroupCount`).
+pub const BASIC_GROUP_MAX: usize = 200;
 
 /// One observed admin action.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,6 +133,31 @@ pub(crate) fn settings_diff(before: &GroupSettings, after: &GroupSettings) -> Ve
     if before.broadcast != after.broadcast {
         out.push(("broadcast", None, None));
     }
+    // Wave 6b (rights.rs): admin rights and titles, member permissions,
+    // exceptions, appearance.
+    for (m, e) in &after.admin_entries {
+        let old = before.admin_entries.get(m);
+        if old.map(|o| o.rights) != Some(e.rights) && before.admins.contains(m) {
+            out.push(("admin_rights", Some(m.to_hex()), Some(tree_core::group_rights::names(&tree_core::group_rights::right::ADMIN, e.rights).join(" "))));
+        }
+        if old.and_then(|o| o.title.clone()) != e.title {
+            out.push(("admin_title", Some(m.to_hex()), e.title.clone()));
+        }
+    }
+    if before.member_deny != after.member_deny {
+        out.push(("permissions", None, Some(tree_core::group_rights::names(&tree_core::group_rights::right::MEMBER, after.member_deny_mask()).join(" "))));
+    }
+    for (m, e) in &after.exceptions {
+        if before.exceptions.get(m) != Some(e) {
+            out.push(("exception", Some(m.to_hex()), Some(tree_core::group_rights::names(&tree_core::group_rights::right::MEMBER, e.deny).join(" "))));
+        }
+    }
+    for m in before.exceptions.keys().filter(|m| !after.exceptions.contains_key(*m)) {
+        out.push(("exception_lift", Some(m.to_hex()), None));
+    }
+    if before.look != after.look {
+        out.push(("look", None, None));
+    }
     let chats = |s: &GroupSettings| s.community.as_ref().map(|c| c.chats.iter().map(|c| c.id.clone()).collect::<BTreeSet<_>>()).unwrap_or_default();
     let (cb, ca) = (chats(before), chats(after));
     for c in ca.difference(&cb) {
@@ -160,6 +187,9 @@ impl Session {
     /// settings before it).
     pub(crate) fn log_commit(&mut self, gid: &[u8], actor: &MemberId, before: &GroupSettings, added: &[MemberId], removed: &[MemberId]) -> Result<(), Error> {
         let after = self.group_settings(gid)?;
+        if !added.is_empty() {
+            self.note_supergroup(gid, &after)?;
+        }
         let gone: Vec<String> = removed.iter().map(MemberId::to_hex).collect();
         for (action, target, detail) in settings_diff(before, &after) {
             // A removed member drops out of the admins, roles and
@@ -174,6 +204,25 @@ impl Session {
         }
         for m in removed {
             self.log_admin(gid, actor, "remove", Some(m.to_hex()), None)?;
+        }
+        Ok(())
+    }
+
+    /// Past [`BASIC_GROUP_MAX`] people (accounts) a group shows the
+    /// reference's service line "This group was upgraded to a supergroup"
+    /// once (ActionMigrateFromGroup; MessagesController.java:1583
+    /// `maxGroupCount` 200). Our groups are one kind of MLS group: nothing
+    /// changes but the line.
+    fn note_supergroup(&mut self, gid: &[u8], s: &GroupSettings) -> Result<(), Error> {
+        let key = format!("supergroup/{}", hex::encode(gid));
+        if s.channel || self.client.app_data(&key)?.is_some() {
+            return Ok(());
+        }
+        let accounts: BTreeSet<String> = self.members(gid)?.into_iter().filter_map(|m| m.account).collect();
+        if accounts.len() > BASIC_GROUP_MAX {
+            self.client.set_app_data(&key, Some(b"1"))?;
+            let me = self.member_id();
+            self.store(gid, &crate::messages::new_id(), &me, "migrated", None, None, None)?;
         }
         Ok(())
     }

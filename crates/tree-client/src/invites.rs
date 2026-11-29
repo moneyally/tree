@@ -84,7 +84,20 @@ pub struct JoinRequest {
     pub nonce: Option<String>,
     /// When this device received it.
     pub at: i64,
+    /// The link it came through (hash hex), for the link's request count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
+
+/// Someone who joined through a link (reference `InviteLinkBottomSheet` "Joined").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JoinedVia {
+    pub account: String,
+    pub at: i64,
+}
+
+/// Joiners kept per link.
+pub const MAX_JOINED: usize = 100;
 
 fn join_key(gid: &[u8], account: &str) -> String {
     format!("joinreq/{}/{account}", hex::encode(gid))
@@ -94,7 +107,7 @@ fn join_key(gid: &[u8], account: &str) -> String {
 const JOIN_REQUEST_TTL: i64 = 30 * 86400;
 
 /// A link this device made.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InviteLink {
     pub group: String,
     pub expires_at: i64,
@@ -107,6 +120,34 @@ pub struct InviteLink {
     pub link: Option<String>,
     #[serde(default)]
     pub created_at: i64,
+    /// Requests through this link wait for an admin ("Approve New
+    /// Members", LinkEditActivity), whatever `chat.join_approval` says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub approve: bool,
+    /// How many joined through it, and who (the last [`MAX_JOINED`]).
+    #[serde(default)]
+    pub uses: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined: Vec<JoinedVia>,
+    /// Revoked (kept in the "Revoked Links" list until deleted).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub revoked: bool,
+    /// The group's main link ("Invite Link" at the top, PrimaryLinkHelp).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub primary: bool,
+    /// What the server registered: an edit may tighten the limits on this
+    /// device, never loosen them past these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_expires_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_max_uses: Option<u32>,
+}
+
+impl InviteLink {
+    /// Still lets people in at `t`.
+    pub fn usable(&self, t: i64) -> bool {
+        !self.revoked && self.expires_at > t && self.uses < self.max_uses
+    }
 }
 
 pub(crate) fn token_hash(token: &[u8]) -> [u8; 32] {
@@ -190,6 +231,13 @@ impl Session {
             name: name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()),
             link: Some(link.clone()),
             created_at: now(),
+            approve: false,
+            uses: 0,
+            joined: Vec::new(),
+            revoked: false,
+            primary: false,
+            server_expires_at: Some(expires_at),
+            server_max_uses: Some(max_uses),
         };
         self.client.set_app_data(&key(&h), Some(&serde_json::to_vec(&rec).expect("JSON")))?;
         self.client.set_app_data(&invite_key_key(&h), Some(&tree_core::invite::nonce_key(&token)[..]))?;
@@ -209,24 +257,111 @@ impl Session {
         Ok(out)
     }
 
-    /// Revokes one link this device made (`id`: the hash hex from [`Session::invite_links`]).
-    pub fn revoke_invite_link(&mut self, gid: &[u8], id: &str) -> Result<(), Error> {
+    fn own_link(&self, gid: &[u8], id: &str) -> Result<(Vec<u8>, InviteLink), Error> {
         let hash = hex::decode(id).map_err(|_| Error::Usage("bad link id".into()))?;
         let rec: Option<InviteLink> = self.client.app_data(&key(&hash))?.and_then(|v| serde_json::from_slice(&v).ok());
-        if rec.is_none_or(|r| r.group != hex::encode(gid)) {
-            return Err(Error::Usage("no such link".into()));
+        match rec {
+            Some(r) if r.group == hex::encode(gid) => Ok((hash, r)),
+            _ => Err(Error::Usage("no such link".into())),
         }
+    }
+
+    fn put_link(&self, hash: &[u8], rec: &InviteLink) -> Result<(), Error> {
+        Ok(self.client.set_app_data(&key(hash), Some(&serde_json::to_vec(rec).expect("JSON")))?)
+    }
+
+    /// Revokes one link this device made (`id`: the hash hex from
+    /// [`Session::invite_links`]). It stays listed as revoked until
+    /// [`Session::delete_revoked_links`].
+    pub fn revoke_invite_link(&mut self, gid: &[u8], id: &str) -> Result<(), Error> {
+        let (hash, mut rec) = self.own_link(gid, id)?;
         self.api.invite_revoke(&self.creds, &hash)?;
-        self.client.set_app_data(&key(&hash), None)?;
         self.client.set_app_data(&invite_key_key(&hash), None)?;
+        rec.revoked = true;
+        rec.primary = false;
+        self.put_link(&hash, &rec)?;
+        let me = self.member_id();
+        self.log_admin(gid, &me, "link_edit", None, Some(format!("revoked {}", rec.name.clone().unwrap_or_default())))
+    }
+
+    /// Edits a link this device made (LinkEditActivity "Save"): its name,
+    /// whether joins wait for approval, and its limits — tightened on this
+    /// device (the server keeps the limits it registered, the outer bound).
+    pub fn edit_invite_link(&mut self, gid: &[u8], id: &str, name: Option<&str>, expires_at: i64, max_uses: u32, approve: bool) -> Result<(), Error> {
+        if name.is_some_and(|n| n.chars().count() > 32) {
+            return Err(Error::Usage("a link name is at most 32 characters".into()));
+        }
+        let (hash, mut rec) = self.own_link(gid, id)?;
+        if rec.revoked {
+            return Err(Error::Usage("the link is revoked".into()));
+        }
+        let (se, su) = (rec.server_expires_at.unwrap_or(rec.expires_at), rec.server_max_uses.unwrap_or(rec.max_uses));
+        if expires_at > se || max_uses > su {
+            return Err(Error::Usage("a link's limits can only be tightened; make a new link for more".into()));
+        }
+        rec.name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        rec.expires_at = expires_at;
+        rec.max_uses = max_uses.max(1);
+        rec.approve = approve;
+        self.put_link(&hash, &rec)?;
+        let me = self.member_id();
+        self.log_admin(gid, &me, "link_edit", None, rec.name.clone())
+    }
+
+    /// Deletes the revoked links from the list ("Delete All Revoked Links").
+    pub fn delete_revoked_links(&mut self, gid: &[u8]) -> Result<(), Error> {
+        for (h, r) in self.invite_links(gid)? {
+            if r.revoked {
+                let hash = hex::decode(&h).map_err(|_| Error::Protocol("bad invite key".into()))?;
+                self.client.set_app_data(&key(&hash), None)?;
+            }
+        }
         Ok(())
+    }
+
+    /// The group's main link from this device: the one marked primary and
+    /// still usable, or a new one (30 days, the server's longest, and no
+    /// use limit). A primary link cannot be permanent: the server keeps a
+    /// link at most 30 days (⛔ vs. the reference's permanent link).
+    pub fn primary_invite_link(&mut self, gid: &[u8]) -> Result<(String, InviteLink), Error> {
+        let t = now();
+        if let Some(found) = self.invite_links(gid)?.into_iter().find(|(_, r)| r.primary && r.usable(t)) {
+            return Ok(found);
+        }
+        self.new_primary(gid)
+    }
+
+    /// Revokes the main link and makes a new one (reference "Revoke Link" on the primary link).
+    pub fn replace_primary_invite_link(&mut self, gid: &[u8]) -> Result<(String, InviteLink), Error> {
+        for (h, r) in self.invite_links(gid)? {
+            if r.primary && !r.revoked {
+                self.revoke_invite_link(gid, &h)?;
+            }
+        }
+        self.new_primary(gid)
+    }
+
+    fn new_primary(&mut self, gid: &[u8]) -> Result<(String, InviteLink), Error> {
+        let link = self.create_named_invite_link(gid, 30 * 86400, 10_000, None)?;
+        let (h, mut r) = self
+            .invite_links(gid)?
+            .into_iter()
+            .find(|(_, r)| r.link.as_deref() == Some(link.as_str()))
+            .ok_or_else(|| Error::Protocol("new link not stored".into()))?;
+        r.primary = true;
+        let hash = hex::decode(&h).map_err(|_| Error::Protocol("bad invite key".into()))?;
+        self.put_link(&hash, &r)?;
+        Ok((h, r))
     }
 
     /// Revokes every link this device made for the group, and releases
     /// `chat.invite_link` for the group (admins only), which stops links
     /// other admins made as well.
     pub fn revoke_invite_links(&mut self, gid: &[u8]) -> Result<(), Error> {
-        for (h, _) in self.invite_links(gid)? {
+        for (h, r) in self.invite_links(gid)? {
+            if r.revoked {
+                continue;
+            }
             let hash = hex::decode(&h).map_err(|_| Error::Protocol("bad invite key".into()))?;
             self.api.invite_revoke(&self.creds, &hash)?;
             self.client.set_app_data(&key(&hash), None)?;
@@ -307,7 +442,7 @@ impl Session {
     fn handle_invite_request(&mut self, req: &InviteRequest, events: &mut Vec<Event>) -> Result<(), Error> {
         let (hash, account) = (&req.hash[..], req.account.as_str());
         let k = key(hash);
-        let Some(rec) = self.client.app_data(&k)?.and_then(|v| serde_json::from_slice::<InviteLink>(&v).ok()) else {
+        let Some(mut rec) = self.client.app_data(&k)?.and_then(|v| serde_json::from_slice::<InviteLink>(&v).ok()) else {
             return Ok(()); // revoked here, or made by another device
         };
         let gid = hex::decode(&rec.group).map_err(|_| Error::Protocol("bad invite record".into()))?;
@@ -315,6 +450,11 @@ impl Session {
         if self.group(&gid).is_err() {
             self.client.set_app_data(&k, None)?;
             refuse(events, "the group is gone");
+            return Ok(());
+        }
+        // The limits as edited on this device (tighter than the server's).
+        if !rec.usable(now()) {
+            refuse(events, "the link is revoked, expired or used up");
             return Ok(());
         }
         let me = self.member_id();
@@ -336,7 +476,7 @@ impl Session {
             }
             None => req.nonce.as_ref().filter(|n| n.len() == 16).map(hex::encode),
         };
-        if self.chat_feature(&gid, "chat.join_approval")?.0 {
+        if rec.approve || self.chat_feature(&gid, "chat.join_approval")?.0 {
             if account.len() > 64 {
                 refuse(events, "bad account id");
                 return Ok(());
@@ -346,13 +486,18 @@ impl Session {
             // from this device, which is the device the link names, so a
             // version 2 joiner accepts the group and a version 1 joiner
             // gets it as a request, exactly as without approval (F-025).
-            let r = JoinRequest { account: account.to_string(), nonce, at: now() };
+            let r = JoinRequest { account: account.to_string(), nonce, at: now(), link: Some(hex::encode(hash)) };
             self.app_put(&join_key(&gid, account), Some(&r))?;
             events.push(Event::JoinRequest { group: gid, account: account.to_string() });
             return Ok(());
         }
         match self.invite_via(&gid, account, nonce)? {
             (CommitOutcome::Accepted { .. }, ev) => {
+                rec.uses += 1;
+                rec.joined.push(JoinedVia { account: account.to_string(), at: now() });
+                let extra = rec.joined.len().saturating_sub(MAX_JOINED);
+                rec.joined.drain(..extra);
+                self.put_link(hash, &rec)?;
                 events.extend(ev);
                 events.push(Event::InviteLinkUsed { group: gid, account: account.to_string() });
             }
@@ -392,6 +537,16 @@ impl Session {
         if let CommitOutcome::Accepted { .. } = o {
             self.client.set_app_data(&k, None)?;
             self.log_admin(gid, &me, "join_approve", Some(account.to_string()), None)?;
+            // Count the join on the link it came through.
+            if let Some(h) = r.link.as_deref() {
+                if let Ok((hash, mut rec)) = self.own_link(gid, h) {
+                    rec.uses += 1;
+                    rec.joined.push(JoinedVia { account: account.to_string(), at: now() });
+                    let extra = rec.joined.len().saturating_sub(MAX_JOINED);
+                    rec.joined.drain(..extra);
+                    self.put_link(&hash, &rec)?;
+                }
+            }
         }
         Ok(o)
     }
@@ -429,7 +584,7 @@ impl Session {
         // Forget links that expired.
         for k in self.client.app_data_keys("invite/")? {
             if let Some(rec) = self.client.app_data(&k)?.and_then(|v| serde_json::from_slice::<InviteLink>(&v).ok()) {
-                if rec.expires_at + 7 * 86400 < now() {
+                if !rec.revoked && rec.expires_at + 7 * 86400 < now() {
                     self.client.set_app_data(&k, None)?;
                     self.client.set_app_data(&format!("invitekey/{}", &k["invite/".len()..]), None)?;
                 }

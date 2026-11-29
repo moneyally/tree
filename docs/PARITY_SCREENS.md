@@ -765,145 +765,154 @@
 
 | 순서 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
 |---|---|---|---|---|
-| 1 | 사진 + `ChatSetPhotoOrVideo` "Set Photo or Video"/`ChatSetNewPhoto` | msg_addphoto | 🟡 그룹 사진 엔진 ✅(`chatPhotos`), 편집 화면 🔴 | |
-| 2 | 이름 `GroupName` / `EnterChannelName` | | ✅ 대화상자 | `ChatInfoScreen` rename |
-| 3 | 설명 `DescriptionOptionalPlaceholder` | | ✅ 255자, 정보 화면에 표시 | `GroupManage.kt` EditPage |
-| 4 | `GroupType`/`ChannelType` → 32장 | msg_groups | 🔴 | |
-| 5 | `LinkedChannel`/`Discussion` | msg_discuss | ⛔ | |
+| 1 | 사진 + `ChatSetPhotoOrVideo` "Set Photo or Video"/`ChatSetNewPhoto` | msg_addphoto | ✅ 사진 정하기·지우기(암호화 첨부, 참조는 MLS 설정 `look.photo`, change_info 권한), 대화 목록·편집 화면에 표시. 동영상 사진 🔴 | `GroupPages.kt` `GroupPhotoRow`, `rights.rs` `set_group_photo` |
+| 2 | 이름 `GroupName` / `EnterChannelName` | | ✅ | `GroupManage.kt` EditPage |
+| 3 | 설명 `DescriptionOptionalPlaceholder` | | ✅ 255자 | EditPage |
+| 4 | `GroupType`/`ChannelType` → 32장 | msg_groups | ✅ 행 → 종류 화면(값: 비공개/방송 그룹) | `GroupTypePage` |
+| 5 | `LinkedChannel`/`Discussion` | msg_discuss | ⛔ 댓글은 채널 안 | |
 | 6 | `PostSuggestions` (채널) | | 💰 | |
-| 7 | 모양 `ChangeGroupAppearance` "Appearance & Emoji"/`ChangeChannelNameColor2` "Appearance" → 40장 | menu_edit_appearance | 🔴 | |
-| 8 | `ChannelAutotranslation` "Auto-Translate Messages" | msg_translate | 🔴 | |
-| 9 | `ChatHistoryShort` "Chat History" → `ChatHistory` "Chat history for new members": `ChatHistoryVisible` / `ChatHistoryHidden` (+ 100개만 `ChatHistoryHiddenInfo2`) | msg_discuss | 🟡 엔진 `chat.history_share` + 대화방 설정 스위치 | `chatFeatureName` |
-| 10 | `ChannelSignMessages` "Sign Messages" (채널) | msg_signed | 🟡 엔진 `channel.signatures` | |
-| 11 | `ChannelTopics` "Topics" + `ForumToggleDescription` | msg_topics | ✅ 스위치 | `chat.topics` |
-| 12 | `Reactions` → 37장 | msg_reactions2 | 🟡 켬/끔 | `chat.reactions` |
-| 13 | `WelcomeMessage` "Welcome Message" | menu_welcome_messages | ✅ | `AdminCard` |
-| 14 | `ChannelPermissions` "Permissions" → 34장 | msg_permissions | 🟡 대화방 설정 스위치 | |
-| 15 | `InviteLinks` "Invite Links" → 35장 | msg_link2 | 🟡 | `AdminCard` |
-| 16 | `ChannelAdministrators` "Administrators" → 34장 | msg_admins | 🟡 멤버 눌러 관리자 지정 | `MemberDialog` |
-| 17 | `ChannelMembers`/`ChannelSubscribers` | msg_groups | ✅ | |
+| 7 | 모양 `ChangeGroupAppearance` "Appearance & Emoji"/`ChangeChannelNameColor2` "Appearance" → 40장 | menu_edit_appearance | ✅ | `GroupLookPage` |
+| 8 | `ChannelAutotranslation` "Auto-Translate Messages" | msg_translate | 🔴 번역 엔진 없음(서버가 내용을 모름 — 기기 안 번역 필요) | |
+| 9 | `ChatHistoryShort` "Chat History" | msg_discuss | ✅ 보임/숨김 | EditPage |
+| 10 | `ChannelSignMessages` "Sign Messages" (채널) | msg_signed | ✅ 편집·관리자 화면 스위치 | EditPage, `AdminsListPage` |
+| 11 | `ChannelTopics` "Topics" + `ForumToggleDescription` | msg_topics | ✅ 스위치 + 주제 목록 행 | EditPage |
+| 12 | `Reactions` → 37장 | msg_reactions2 | ✅ | `ReactionsPage` |
+| 13 | `WelcomeMessage` "Welcome Message" | menu_welcome_messages | ✅ | EditPage |
+| 14 | `ChannelPermissions` "Permissions" → 34장 | msg_permissions | ✅ | `MemberPermissionsPage` |
+| 15 | `InviteLinks` "Invite Links" → 35장 | msg_link2 | ✅ | `InviteLinksPage` |
+| 16 | `ChannelAdministrators` "Administrators" → 34장 | msg_admins | ✅ | `AdminsListPage` |
+| 17 | `ChannelMembers`/`ChannelSubscribers` | msg_groups | ✅ → 멤버 화면 | `MembersListPage` |
 | 18 | `MemberRequests` "Member Requests" → 38장 | msg_requests | ✅ 카드 | `JoinRequestsCard` |
-| 19 | `ChannelBlacklist` "Removed Users" | msg_user_remove | ✅ 내보내기·다시 허용, 초대·승인 때 막음 | `BannedPage`, `manage.rs` |
-| 20 | `GroupStickers` "Group Stickers" | msg_sticker | 🔴 | |
+| 19 | `ChannelBlacklist` "Removed Users" | msg_user_remove | ✅ | `BannedPage` |
+| 20 | `GroupStickers` "Group Stickers" | msg_sticker | 🔴 (그룹 스티커 팩 설정 없음) | |
 | 21 | `StatisticsAndBoosts` | msg_stats | 🔴/💰 | |
 | 22 | `EventLog` "Recent Actions" → 36장 | msg_log | ✅ | `GroupAdminScreen("log")` |
 | 23 | `ChannelAffiliatePrograms` | | 💰 | |
-| 24 | `DeleteAndExitButton` "Delete and Leave Group"/`ChannelDelete` "Delete Channel" (빨강) | | ✅ 소유자: 모두에게서 삭제(`dissolve`) | `EditPage` |
-| 봇 편집 | `BotEditIntro`, `BotEditCommands`, `BotChangeSettings`, `BotPublicLinks`, `BotVerifyAccounts`, `BotBalance` | | 🟡 정원사 명령으로 | `GardenerScreen.kt` |
+| 24 | `DeleteAndExitButton` / `ChannelDelete` (빨강) | | ✅ | EditPage |
+| 봇 편집 | `BotEditIntro` 등 | | 🟡 정원사 명령으로 | `GardenerScreen.kt` |
 | (우리만) | 역할, 봇 추가, 초대 링크 모두 취소, 소유자 자동 승계 | | ✅ | `AdminCard`, `chat.owner_succession` |
 
 ## 32. 그룹·채널 종류 `ChatEditTypeActivity`
 | 항목 (키 = English) | 우리 상태 |
 |---|---|
-| `GroupTypeHeader`/`ChannelTypeHeader`: `MegaPrivate` "Private Group" (`MegaPrivateInfo`) / `MegaPublic` "Public Group" (`MegaPublicInfo`); `ChannelPrivate` / `ChannelPublic` | 🟡 비공개(MLS)와 공개 공간을 따로 만듦, 전환 🔴 (`chat.private_to_public` 키만) |
-| 공개: `ChannelLinkTitle` "Permanent link" 입력 + 검사(`LinkChecking`, `LinkAvailable`, `LinkInvalid*`, `LinkInUse`), `ChangePublicLimitReached`, 링크 순서 `UsernamesChannelHeader` | 🔴 |
-| 비공개: `ChannelInviteLinkTitle` "Invite Link" (복사·공유·QR·취소) + `ManageInviteLinks` "Manage Invite Links" | 🟡 링크 만들기·복사 |
-| `SavingContentTitle` "Saving content": `RestrictSavingContent` "Restrict saving content" | ✅ `chat.forwarding`, `chat.screenshot_block` |
-| (가입 관련 `ChannelSettingsJoinToSend`, `ChannelSettingsJoinRequest` — 공개 그룹) | ⛔/✅ 가입 승인 `chat.join_approval` |
+| `GroupTypeHeader`/`ChannelTypeHeader`: `MegaPrivate`/`MegaPublic`, `ChannelPrivate`/`ChannelPublic` + 설명 | ✅ 화면·문구(`GroupTypePage`). 공개로 바꾸기 ⛔ — 끝단 암호화(MLS) 대화는 공개가 될 수 없음(`chat.private_to_public` 영구 잠금), 누르면 이유 + "공개 공간"으로 |
+| 공개: `ChannelLinkTitle` "Permanent link" 입력 + 검사(`LinkChecking` …), `UsernamesChannelHeader` | ⛔ 위와 같은 이유(공개 공간은 `Spaces.kt`에서 따로) |
+| 비공개: `ChannelInviteLinkTitle` "Invite Link" (복사·공유·QR·취소) + `MegaPrivateLinkHelp` + `ManageInviteLinks` | ✅ 기본 링크 상자(복사·공유=복사·QR·취소하면 새 링크 `RevokeAlertNewLink`) — 기기 공유 시트 🔴(PC는 복사) | 
+| `SavingContentTitle`: `RestrictSavingContent` + `RestrictSavingContentInfoGroup` | ✅ (`chat.forwarding` 끔 + `chat.screenshot_block` 켬) |
+| (가입 관련 `ChannelSettingsJoinToSend`, `ChannelSettingsJoinRequest` — 공개 그룹) | ⛔ 공개 그룹 없음 / 가입 승인은 링크별(35장) |
 
 ## 33. 관리자 권한·멤버 제한 `ChatRightsEditActivity`
-관리자(`EditAdminWhatCanDo` "What can this admin do?"), 멤버 예외(`UserRestrictionsCanDo` "What can this user do?"), 봇(`BotRestrictionsCanDo`).
+관리자(`EditAdminWhatCanDo`), 멤버 예외(`UserRestrictionsCanDo`). 모든 권한은 MLS 그룹 설정(`admin_rights`, `member_deny`, `exceptions`)에 있고, **모든 멤버 기기가 커밋마다 검사**(`tree-core/src/group_rights.rs` `authorize`, PROTOCOL.md 6.11.4). 화면 `GroupRights.kt` `AdminRightsPage`/`MemberRestrictPage`, 순서는 `ChatRightsEditActivity.java:1384-1472`.
 
 | 권한 (키 = English) | 대상 | 우리 상태 | 엔진 |
 |---|---|---|---|
-| `EditAdminChangeGroupInfo` "Change Group Info" / `EditAdminChangeChannelInfo` | 관리자 | 🔴 | |
-| `EditAdminPostMessages` "Post Messages" (채널) | 관리자 | ✅ | 채널 mayPost |
-| `EditAdminEditMessages` "Edit Messages of Others" | 관리자 | 🔴 | |
-| `EditAdminDeleteMessages`/`EditAdminGroupDeleteMessages` "Delete Messages" | 관리자 | ✅ 역할 권한 | perm `delete` |
-| `ChannelManageMessages` "Manage Messages"(묶음) / `ChannelManageStories` / `ManageGroup` | 관리자 | 🔴 묶음 표시 | |
-| `EditAdminPostStories`, `EditAdminEditStories`, `EditAdminDeleteStories` | 관리자 | 🔴 | |
-| `EditAdminBanUsers` "Ban Users" | 관리자 | 🟡 관리자면 됨 | |
-| `EditAdminAddUsers`/`EditAdminAddUsersViaLink` "Invite Users via Link" | 관리자 | ✅ | perm `add` |
-| `EditAdminPinMessages` "Pin Messages" | 관리자 | ✅ | perm `pin` |
-| `ManageTopicsPermission` "Manage topics" | 관리자 | ✅ | perm `topics` |
-| `StartVoipChatPermission` "Manage Live Streams" | 관리자 | 🔴 | |
-| `EditAdminSendAnonymously` "Send Anonymously" | 관리자 | 🔴 | |
-| `EditAdminAddAdmins` "Add New Admins" | 관리자 | 🔴 (소유자만) | |
-| `EditAdminProcessJoinRequests`, `EditAdminManageDirect`, `EditAdminUserManageWelcomeMessages` | 관리자/봇 | 🟡 환영 메시지는 관리자 | |
-| `EditAdminEditTags` "Edit Member Tags" | 관리자 | 🟡 역할 주기 | `chat.roles` |
-| `EditAdminRank` "Custom title" (직함) | 관리자 | 🟡 역할 이름으로 | |
-| `EditAdminRemoveAdmin` "Dismiss Admin" | | ✅ 관리자 해제 | `MemberDialog` |
-| `EditAdminGroupTransfer`/`EditAdminChannelTransfer` "Transfer … Ownership" (+ 조건 `EditAdminTransferAlertText1..3`) | | ✅ 소유자만 넘김(MLS 커밋 규칙으로 모든 기기가 검사) | `AdminsPage` |
-| `UserRestrictionsSend` "Send Messages" | 멤버 | 🟡 발언 제한 | `chat.restrict` |
-| `UserRestrictionsSendMedia` "Send Media" → 하위 `SendMediaPermissionPhotos`, `…Videos`, `…StickersGifs`, `…Music`, `…Files`, `…Voice`, `…Round` "Video Messages", `UserRestrictionsEmbedLinks`/`SendMediaEmbededLinks`, `SendMediaPolls` | 멤버 | 🟡 미디어 하나·음성·영상메시지·스티커·GIF·투표는 대화 전체 스위치 / 사진·영상·음악·파일·링크 따로 🔴 / 멤버별 🔴 | `chat.media`, `chat.voice`… |
-| `UserRestrictionsSendReactions` "Send Reactions" | 멤버 | ✅ 대화 전체 | `chat.reactions` |
-| `UserRestrictionsInviteUsers` "Add Users" | 멤버 | ✅ | `chat.member_adds` |
-| `UserRestrictionsPinMessages` | 멤버 | ✅ | `chat.pins` |
-| `UserRestrictionsChangeInfo` "Change Chat Info" | 멤버 | 🔴 | |
-| `CreateTopicsPermission` "Create topics" | 멤버 | ✅ | perm topics |
-| `UserRestrictionsEditTags` "Edit Own Tags" | 멤버 | 🔴 | |
-| `UserRestrictionsDuration` "Duration" (1일·1주·1달·영원 `UserRestrictionsUntilForever`·직접) | 멤버 | 🟡 1시간/하루/1주 | `GroupAdmin.kt` `restrictLabel` |
-| `UserRestrictionsBlock` "Ban and remove from group" | 멤버 | ✅ 내보내기 | `MemberDialog` |
-| 봇 추가 `AddBotButton` "Add bot" `AddBotButtonAsAdmin`/`AsMember` | 봇 | 🟡 봇 추가(멤버로) | `AdminCard` |
+| `EditAdminChangeGroupInfo` / `EditAdminChangeChannelInfo` | 관리자 | ✅ 이름·설명·모양·기능 설정 | `change_info` |
+| `EditAdminPostMessages` (채널) | 관리자 | ✅ 받는 기기도 검사 | `post_messages` |
+| `EditAdminEditMessages` "Edit Messages of Others" | 관리자 | ✅ 다른 관리자 게시물 수정, 받는 기기 검사 | `edit_messages`, `edit_post` |
+| `EditAdminDeleteMessages`/`EditAdminGroupDeleteMessages` | 관리자 | ✅ | `delete_messages` |
+| `ChannelManageMessages` 묶음(채널) | 관리자 | 🟡 묶음 펼침 없이 세 줄로 | |
+| `ChannelManageStories`, `EditAdminPostStories/EditStories/DeleteStories` | 관리자 | 🔴 스토리 없음(45장) | |
+| `EditAdminBanUsers` | 관리자 | ✅ 내보낸 사람·제한·예외·멤버 권한·느린 모드 | `ban_users` |
+| `EditAdminAddUsersViaLink`/`EditAdminAddUsers` | 관리자 | ✅ | `invite_users` |
+| `EditAdminPinMessages` | 관리자 | ✅ | `pin_messages` |
+| `ManageTopicsPermission` | 관리자 | ✅ (주제 켜졌을 때 줄 보임) | `manage_topics` |
+| `StartVoipChatPermission` "Manage Live Streams" | 관리자 | 🟡 권한만 저장 — 통화 없음(43장) | `manage_call` |
+| `EditAdminSendAnonymously` | 관리자 | ✅ 메시지를 그룹 이름으로 표시(표시 규칙, MLS는 기기를 앎) | `anonymous` |
+| `EditAdminAddAdmins` | 관리자 | ✅ 자기가 지정한 관리자만 편집, 가진 권한만 줌 | `add_admins` |
+| `EditAdminUserManageWelcomeMessages` | 관리자 | ✅ 권한 저장(환영 메시지 설정은 change_info 커밋) | `manage_welcome_messages` |
+| `EditAdminManageDirect`, `EditAdminProcessJoinRequests` | 관리자/봇 | ⛔ 채널 DM·가드 봇 없음 | |
+| `EditAdminEditTags` "Edit Member Tags" | 관리자 | ✅ 역할(멤버 태그) 편집 | `manage_ranks` |
+| `EditAdminRank` "Custom title" (16자) + `EditAdminRankInfo` | 관리자 | ✅ 멤버 목록·관리자 목록에 표시 | `admin_rights.t` |
+| 새 관리자 기본 권한 = 내 권한 − 관리자 추가·익명 (`ChatRightsEditActivity.java:277-293`) | | ✅ `default_admin_rights` | |
+| `EditAdminCantEdit` / `UserRestrictionsCantModify*` | | ✅ 잠긴 스위치 누르면 이유 | |
+| `EditAdminRemoveAdmin` "Dismiss Admin" | | ✅ | `dismiss_admin` |
+| `EditAdminGroupTransfer`/`EditAdminChannelTransfer` + `EditAdminTransferReadyAlertText` → `EditAdminTransferChangeOwner` | | ✅ (모든 권한 가진 관리자에게만 줄 보임, 기준 `hasAllAdminRights`). 2단계 인증 확인(`EditAdminTransferAlertText1..3`) ⛔ 클라우드 비밀번호 없음 — 대신 MLS 커밋 서명 | `transfer_ownership` |
+| `UserRestrictionsSend` "Send Messages" | 멤버 | ✅ 받는 기기도 버림 | `send_plain` |
+| `UserRestrictionsSendMedia` + 하위 사진·동영상·파일·음악·음성·동영상 메시지·스티커&GIF·투표·링크·반응 | 멤버 | ✅ 전부 따로, 그룹 전체·멤버별, 양쪽 검사 | `send_*`, `embed_links`, `send_reactions` |
+| `UserRestrictionsInviteUsers`, `UserRestrictionsPinMessages`, `UserRestrictionsEditTags`, `UserRestrictionsChangeInfo`, `CreateTopicsPermission` | 멤버 | ✅ (멤버가 정보 바꾸기·내 태그는 커밋 규칙으로 허용) | |
+| `UserRestrictionsDuration`: Forever·1일·1주·1달·Custom | 멤버 | ✅ (직접 입력은 일 단위) | `exceptions.u` |
+| `UserRestrictionsBlock` "Ban and remove from group" | 멤버 | ✅ | `ban` |
+| 봇 추가 `AddBotButtonAsAdmin`/`AsMember` | 봇 | 🟡 멤버로 추가 | `AdminCard` |
 
 ## 34. 멤버·관리자·권한·내보낸 사람 `ChatUsersActivity`
 | 화면 / 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| 권한 화면 `ChannelPermissionsHeader` "What can members of this group do?": `UserRestrictionsSendText` "Send Text Messages", `UserRestrictionsSendMedia`(하위 사진·영상·스티커&GIF·음악·파일·음성·영상메시지·링크·반응·투표), `UserRestrictionsSendPollsShort`, `UserRestrictionsInviteUsers`, `UserRestrictionsPinMessages`, `UserRestrictionsChangeInfo`, `CreateTopicsPermission`, `UserRestrictionsEditTags` | 🟡 기능 스위치로(같은 화면 아님) | `ChatInfoScreen` 대화방 설정 |
-| `Slowmode` "Slow Mode" (끔·10초·30초·1분·5분·15분·1시간 막대) + `SlowmodeInfoOff`/`SlowmodeInfoSelected` | ✅ 7단계 + 설명 | `PermissionsPage` |
-| `GroupNotRestrictBoosters` "Do Not Restrict Boosters" | 💰 | |
-| `GroupMessagesChargePrice` "Charge Stars for Messages" | 💰 | |
-| 예외 목록 `ChannelAddException` "Add Exception" | 🔴 | |
-| `ChannelBlacklist` "Removed Users" → `ChannelBlockUser` "Remove User", `NoBlockedGroup2` | ✅ | `BannedPage` |
-| `ChannelRestrictedUsers` "Restricted users" | 🟡 제한 중 표시 | `ChatInfoScreen` "발언 제한 중" |
-| 관리자 목록 `ChannelAdministrators` + `ChannelAddAdmin` "Add Admin", `MegaAdminsInfo` | 🟡 멤버 목록의 관리자 표시 | |
-| `ChannelAntiSpam` "Aggressive Anti-Spam" | ⛔ 서버가 내용 모름 | |
-| `ChannelHideMembers` "Hide Members" | ✅ (앱 표시 규칙, 정직하게 설명) | `PermissionsPage` |
-| `ChannelMemberTags` "Allow Member Tags" | 🔴 | |
-| `ChannelSignMessages`, `ChannelSignMessagesWithProfile` "Show Authors' Profiles" (채널) | 🟡 서명 엔진만 | |
-| `BroadcastGroupConvert` "Convert to Broadcast Group" → 39장 | ✅ 되돌릴 수 없음, 모든 기기가 검사 | `PermissionsPage` |
-| 멤버 목록: 검색, 섹션 `ChannelContacts`/`GroupContacts`, `ChannelBots` "Bots", `ChannelOtherMembers`; 멤버 길게: `EditAdminRights`, `ChannelEditPermissions`, `ChannelRemoveUserAdmin`, `ChannelDeleteFromList` | 🟡 목록 ✅, 검색·섹션 🔴, 멤버 대화상자(관리자·역할·제한·내보내기) ✅ | `MemberDialog` |
-| `AddMember`/`AddSubscriber`, `ChannelInviteViaLink` "Invite via Link" | ✅ 멤버 초대(@아이디) / 링크 | `InviteDialog`, `AdminCard` |
-| `EventLog` "Recent Actions" | ✅ | |
+| 권한 화면 `ChannelPermissionsHeader` + Send Messages, Send Media(하위 10개, `ChatUsersActivity.java:411-421` 순서), Add Users, Pin, Edit Tags, Change Info, Create topics | ✅ 같은 화면·순서, MLS 설정 `member_deny` | `MemberPermissionsPage` |
+| `Slowmode` 7단계 + 설명 | ✅ (ban_users 권한) | |
+| `GroupNotRestrictBoosters`, `GroupMessagesChargePrice` | 💰 | |
+| `ChannelBlacklist` "Removed Users" 행 → 화면 | ✅ | `BannedPage` |
+| 예외 `ChannelAddException` "Add Exception" + 예외 목록(무엇이 막혔는지·남은 시간) | ✅ | `pick:restrict` → `MemberRestrictPage` |
+| 관리자 목록 + `ChannelAddAdmin` + `MegaAdminsInfo` + 지정한 사람 `EditAdminPromotedBy` | ✅ | `AdminsListPage` |
+| `ChannelAntiSpam` | ⛔ 서버가 내용 모름 | |
+| `ChannelHideMembers` + `ChannelHideMembersInfo` | ✅ 멤버 화면 위(기준 위치), 앱 표시 규칙 | `MembersListPage` |
+| `ChannelMemberTags` "Allow Member Tags" | 🟡 역할(`chat.roles`) 켬/끔으로 | |
+| `ChannelSignMessages` / `ChannelSignMessagesWithProfile` | 🟡 서명만(프로필 표시 🔴) | |
+| `BroadcastGroupConvert` → 39장 | ✅ (기준은 한도 근처에서만 보임 — 우리는 늘 맨 아래 따로) | |
+| 멤버 목록: 검색 `SearchMembers`, `GroupContacts`/`ChannelBots`/`ChannelOtherMembers` 섹션, 직함 표시, 누르면 멤버 대화상자 | ✅ | `MembersListPage`, `MemberDialog` |
+| `AddMember`/`AddSubscriber`, `ChannelInviteViaLink` | ✅ | |
+| `EventLog` | ✅ | |
 
 ## 35. 초대 링크 `ManageLinksActivity` + `LinkEditActivity` + `InviteLinkBottomSheet`
+링크는 만든 기기에만 있음(서버는 해시만 앎). 화면 `GroupPages.kt`, 엔진 `invites.rs`.
+
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| 기본 링크(공개면 `PublicLink`, 아니면 `ChannelInviteLinkTitle`) + 복사·공유·QR + `PrimaryLinkHelp` | 🟡 만들기 시 대화상자로 링크 표시·복사 | `AdminCard` "초대 링크 만들기", `ChatInfoScreen` link |
-| `CreateNewLink` "Create a New Link" → 링크 편집: 이름 `LinkNameHelp`, `LimitByPeriod` "Limit by time period" (1시간·1일·1주·직접), `LimitNumberOfUses` "Limit number of uses" (1·10·100·무제한·직접), `ApproveNewMembers2` "Approve New Members" (링크별), `RequireMonthlyFee` 💰, `CreateLink`/`SaveLink`, `RevokeLink` | 🟡 이름·기간(1시간·1일·1주·30일)·횟수(1·10·100·무제한)·링크 하나 취소 ✅, 직접 입력·링크별 승인 🔴 | `LinksPage` |
-| 링크 목록(사용 수·남은 시간), 메뉴 `CopyLink`, `ShareLink`, `Delete` | 🟡 남은 시간·한도·복사·취소 ✅, 사용 수 🔴 | `LinksPage` |
-| `LinksCreatedByOtherAdmins`, `PermanentLinkForThisAdmin` | 🔴 | |
-| `RevokedLinks` "Revoked Links" + `DeleteAllRevokedLinks` | 🟡 모두 취소만 | `AdminCard` "초대 링크 모두 취소" |
-| 링크 시트: 들어온 사람 목록, 요청 수 | 🔴 | |
+| 기본 링크 `ChannelInviteLinkTitle` + 복사·공유·QR(`GetQRCode`, `QRCodeLinkHelpGroup`)·취소(`RevokeAlert` → `RevokeAlertNewLink`) + `PrimaryLinkHelp` | ✅ 단 "영구" ⛔ — 서버가 링크를 30일까지만 지킴(만료되면 새로 만듦) | `PrimaryLinkBox`, `primary_invite_link` |
+| `CreateNewLink` → `LinkEditActivity`: `ApproveNewMembers2`(링크별 승인), `LimitByPeriod`(1시간·1일·1주·제한 없음·직접, `LinkEditActivity.java:117`), `LimitNumberOfUses`(1·10·100·제한 없음·직접, 승인 켜면 숨김), `LinkNameHint`/`LinkNameHelp`, `CreateLink`/`SaveLink`, `RevokeLink` | ✅ 편집은 한도를 줄이기만(서버가 처음 정한 한도가 바깥) / `RequireMonthlyFee` 💰 | `LinkEditPage`, `edit_invite_link` |
+| 링크 목록(이름, `PeopleJoined`, `CanJoin`, `JoinRequests`, 남은 시간/만료) | ✅ | `InviteLinksPage` |
+| `LinksCreatedByOtherAdmins`, `PermanentLinkForThisAdmin` | ⛔ 다른 관리자 링크는 그 기기에만 있음(서버가 링크 내용을 모르게 한 설계) | |
+| `RevokedLinks` + `DeleteAllRevokedLinks` (+ `DeleteAllRevokedLinkHelp`) | ✅ | `delete_revoked_links` |
+| 링크 시트: 링크·복사·QR, 들어온 사람 목록, 요청 수, `LinkCreatedeBy`, 편집 | ✅ (들어온 사람 최근 100명) | `LinkSheetPage` |
 
 ## 36. 관리 기록 `ChannelAdminLogActivity` + `AdminLogFilterAlert2`
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| 기록 목록(대화 말풍선 모양, 바뀐 것 전/후, 지운 메시지 내용, 여러 개 지움 `EventLogDeletedMultipleMessagesShow`) | 🟡 글 목록 + 시각 | `GroupAdminScreen("log")`, `AppModel.describeLog` |
-| 빈 화면 `EventLogEmpty2` (48시간) | ✅ | |
-| 검색 `Search` | 🔴 | |
-| 아래 단추 `SETTINGS` / 정보 `EventLogInfoTitle` "What is the Recent Actions?" | 🟡 설명 Caption | `admin_log_note` |
-| 거르기 `EventLogFilterByActions`: `EventLogFilterSectionMembers` "Members And Admins"(`EventLogFilterNewMembers`, `EventLogFilterLeavingMembers2`, `EventLogFilterNewRestrictions`, `EventLogFilterSectionAdmin`, `EventLogFilterMembersRank`), `EventLogFilterSectionGroupSettings`(`EventLogFilterGroupInfo`, `EventLogFilterInvites`, `EventLogFilterCalls`), `EventLogFilterSectionMessages`(`EventLogFilterDeletedMessages`, `EventLogFilterEditedMessages`, `EventLogFilterPinnedMessages`) | 🔴 | |
-| `EventLogFilterByAdmins` + `EventLogFilterByAdminsAll`, `EventLogFilterApply` | 🔴 | |
-| 기록 메시지 길게: `Copy`, 저장, `Restrict`, `Ban`, `ReportFalsePositive` | 🔴 | |
+| 기록 목록(바뀐 것, 지운 메시지 id, 시각) | 🟡 글 줄 목록(말풍선 모양·전/후 비교 🔴) | `GroupAdminScreen("log")` |
+| 빈 화면 `EventLogEmpty2` | ✅ | |
+| 검색 `Search` | ✅ | `GroupAdmin.kt` logQuery |
+| 정보 `EventLogInfoTitle` | 🟡 설명 Caption(이 기기가 본 것만 — 기록은 기기마다) | `admin_log_note` |
+| 거르기 `EventLogFilterByActions`: 섹션 Members And Admins(New Admin Rights, New exceptions, New members, Members left, Members Tag Updates), Group Settings(Group info, Invite links, Voice chats), Messages(Deleted, Edited, Pinned) — 섹션 전체 체크 + 하위, `AdminLogFilterAlert2.java:223-261` 순서 | ✅ (음성 채팅은 통화 없음 — 항목만) | `LOG_SECTIONS` |
+| `EventLogFilterByAdmins` + `EventLogFilterByAdminsAll`, `EventLogFilterApply` | ✅ | |
+| 새로 기록되는 것: 관리자 권한·직함, 멤버 권한, 예외, 모양, 게시물 수정, 링크 편집·취소, 주제 고정·숨김·삭제 | ✅ | `admin_log.rs` |
+| 기록 메시지 길게: `Copy`, `Restrict`, `Ban`, `ReportFalsePositive` | 🔴 | |
 
 ## 37. 반응 설정 `ChatReactionsEditActivity` (+ `ChatCustomReactionsEditActivity`)
 | `AvailableReactions` 머리: `AllReactions` "All reactions" / `SomeReactions` "Some reactions" / `NoReactions` "No reactions" + 설명 `EnableAllReactionsInfo` 등, `OnlyAllowThisReactions` 격자(커스텀 이모지 포함, 부스트 수준) | ✅ 모두/일부(최대 100, 보낼 때·받을 때 검사)/없음 |
 |---|---|
 
 ## 38. 가입 요청 `MemberRequestsActivity`
-| 요청 목록(사진·이름·시각·소개), `Add to group`/`Dismiss`, 검색, 모두 처리 | 🟡 계정 ID 앞자리·시각 + 수락/거절 | `JoinRequestsCard` |
+| 요청 목록(사진·이름·시각·소개), `Add to group`/`Dismiss`, 검색, 모두 처리 | 🟡 계정 ID 앞자리·시각 + 수락/거절, 링크별 요청 수 ✅ | `JoinRequestsCard` |
 |---|---|---|
 
 ## 39. 일반 그룹 → 슈퍼그룹 → 방송 그룹
+우리 그룹은 한 종류(MLS 그룹)라 "올리기"로 바뀌는 것은 없음 — 기준 앱의 줄·안내만 같은 시점에 보임.
+
 | 단계 (키 = English) | 우리 상태 |
 |---|---|
-| 일반 그룹 최대 `maxGroupCount`=200명; 넘으면 자동으로 슈퍼그룹으로 바뀌고 줄 `ActionMigrateFromGroup` "This group was upgraded to a supergroup" (`SoftUserLimitAlert`) | 🔴 (MLS 그룹 하나, "큰 그룹" 설정 — PARITY.md 11장) |
-| 슈퍼그룹 `maxMegagroupCount` 기본 10,000(서버가 200,000까지 올림) | 🟡 실측 2,000 |
-| 한도 닿음 `GigagroupAlertTitle` "Limit reached" / `GigagroupAlertText` → `BroadcastGroupConvert` "Convert to Broadcast Group" 안내 화면 `GigagroupConvertTitle` "Broadcast Groups" (`GigagroupConvertProcessButton`, `GigagroupConvertCancelButton` "Leave as regular group") → 확인 `GigagroupConvertAlertTitle` "Are you sure?" (`…AlertText` 되돌릴 수 없음) → `BroadcastGroupConvertSuccess` | 🔴 |
-| 방송 그룹 표시 `BroadcastGroup`, `BroadcastGroupInfo` "Only admins can send messages in this group." | 🔴 |
+| 일반 그룹 최대 `maxGroupCount`=200 (`MessagesController.java:1583`); 만들 때 200명 넘게 고르면 `SoftUserLimitAlert` | ✅ 새 그룹 1단계에서 200명에서 멈추고 알림 (`GroupCreate.kt`) |
+| 200명(계정) 넘으면 줄 `ActionMigrateFromGroup` "This group was upgraded to a supergroup" | ✅ 기기마다 한 번, 대화에 서비스 줄 (`admin_log.rs` `note_supergroup`, 종류 `migrated`) — 201명 실제 테스트는 안 함 |
+| 슈퍼그룹 `maxMegagroupCount` 10,000 | 🟡 한도 없음(실측 2,000 기기) — 한도 닿음 `GigagroupAlertTitle` 알림 🔴 |
+| `BroadcastGroupConvert` 안내 `GigagroupConvertTitle` + `GigagroupConvertInfo1..3` + `GigagroupConvertProcessButton`/`GigagroupConvertCancelButton` → `GigagroupConvertAlertTitle`/`…AlertText` → 완료 알림 | ✅ (`BroadcastConvertPage`, 되돌릴 수 없음은 모든 기기가 검사) |
+| 방송 그룹 표시 `BroadcastGroup`, `BroadcastGroupInfo` | ✅ 편집 화면 종류 값·권한 화면·전환 알림 |
 
 ## 40. 그룹·채널 모양 `ChannelColorActivity` / `GroupColorActivity`
-| 이름 색, `ChannelReplyLogo` "Reply Logo", `ChannelProfileLogo` "Profile Logo", 프로필 색, `ChannelEmojiStatus` "Channel Emoji Status", `ChannelWallpaper` "Channel Wallpaper"/`ChannelNoWallpaper`, 그룹 이모지 팩 `GroupEmoji`, 부스트 수준 잠금 `BoostingGroupBoostWhatAreBoosts` | 🔴 (부스트 💰) |
+| 항목 | 우리 상태 |
 |---|---|
+| 그룹: 프로필 미리보기, 프로필 색, `ChannelProfileLogo`, `ChannelProfileColorReset`, `GroupProfileInfo`, `GroupEmojiStatus` + 설명 (`GroupColorActivity.java:69-107` 순서) | ✅ (색은 우리 이름 색 7개 — 기준 프로필 색 16개 중 나머지 🔴) |
+| 채널: 메시지 미리보기, 답장 색, `ChannelReplyLogo`, 프로필 색·로고, `ChannelEmojiStatus` (`ChannelColorActivity.java:1016` 순서) | ✅ |
+| `GroupEmojiPack`, `GroupStickerPack`, `ChannelWallpaper`/`GroupWallpaper` | 🔴 |
+| 부스트 수준 잠금 `BoostingGroupBoostWhatAreBoosts` | ⛔ 부스트는 유료(💰) — 잠그지 않고 모두에게 열어 둠 |
+| 모양 값은 MLS 설정 `look`, change_info 권한, 모든 기기 검사 | ✅ `rights.rs` `set_group_look` |
 
 ## 41. 주제 `TopicsFragment` / `TopicCreateFragment`
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| 주제 목록 화면(주제마다 아이콘·이름·마지막 글·안 읽음), `NoTopics` | 🟡 칩 줄(이름·안 읽음 수) | `TopicBar` |
-| 메뉴 `TopicViewAsMessages`, `AddMember`, `CreateTopic` "Create topic", `ReportChat`, `LeaveMegaMenu` | 🟡 주제 만들기 "+" | |
-| 주제 길게: `DialogPin`/`DialogUnpin`, `Mute`/`Unmute`, `CloseTopic`/`RestartTopic` "Reopen topic", `MarkAsRead`, `Delete`, `Hide`/`Show`(General) | 🟡 닫힌 주제 숨김(엔진 closed) / 메뉴 🔴 | |
-| 만들기: `CreateTopicTitle` "Choose topic title and icon" (색·커스텀 이모지 아이콘), General 숨기기 `EditTopicHide` | 🟡 이름만 | `TopicBar` 대화상자 |
+| 주제 목록 화면(아이콘·이름·마지막 글·안 읽음·닫힘·고정), `NoTopics` + `NoTopicsDescription` | ✅ | `GroupPages.kt` `TopicsPage` |
+| 메뉴 `CreateTopic`, `TopicViewAsMessages` | ✅ / `AddMember`, `ReportChat`, `LeaveMegaMenu` 🔴(정보 화면에 있음) | |
+| 주제 길게: `DialogPin`/`DialogUnpin`(최대 3, `topicsPinnedLimit`), `MarkAsRead`, `CloseTopic`/`RestartTopic`, 편집, `DeleteTopics`(+ `DeleteSelectedTopic`), General `Hide`/`Show` | ✅ 모두에게(받는 기기 검사) / `Mute` 🔴 | `topics.rs` `pin_topic`, `delete_topic`, `hide_general_topic` |
+| 만들기 `NewTopic`/`EditTopic`: `CreateTopicTitle`, `EnterTopicName`, 색 거품 6색(`ForumBubbleDrawable.java:42`, 누르면 다음 색) 또는 이모지 아이콘, General 숨기기 `EditTopicHide` | ✅ (아이콘은 일반 이모지 — 커스텀 이모지 🔴) | `TopicEditPage` |
+| 주제 만든 사람도 이름·아이콘·닫기 가능(`canManageTopic`) | ✅ | |
+| 대화방 주제 칩 줄 + 목록 열기 | ✅ | `TopicBar` |
 | 검색 `Topics`/`SearchMessages` | 🔴 | |
 
 ---
@@ -936,15 +945,13 @@
 ## 44. 새 그룹·새 채널 만들기
 | 단계 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| 그룹 1: `GroupCreateActivity` 제목 `NewGroup`, 입력 `SendMessageTo` "Add people..."(이름 칩), 연락처 목록 체크, 전체 검색 `GlobalSearch`, `MembersCountZero` "up to %1$s", `Next` | 🟡 이름 칸 + @아이디 추가 + 연락처 고르기 한 화면 | `People.kt` `NewGroupScreen` |
-| 그룹 2: `GroupCreateFinalActivity` 사진 `ChoosePhoto`, 이름 `EnterGroupNamePlaceholder`, `AutoDeleteMessages` (`GroupCreateAutodeleteDescription`), `ChannelTopics` 주제 켜기, 고른 멤버 목록, `Done` | 🟡 사진·자동 삭제·주제 🔴 | |
-| 멤버 추가 시 지난 메시지 보여주기 `AddMembersForwardMessages` "Show the last 100 messages to the new members" | 🟡 `chat.history_share` | |
-| 채널 1: `ChannelCreateActivity` 사진 `ChatSetPhotoOrVideo`, `EnterChannelName` "Channel name", `DescriptionPlaceholder` + `DescriptionInfo` | 🟡 이름만 대화상자 | `ChatList.kt` channelDialog |
-| 채널 2: `ChannelSettingsTitle` → 종류(공개·비공개) + 링크(`ChannelLinkTitle`, `ChannelUsernameHelp`, `ChannelPrivateLinkHelp`) | 🟡 공개 공간 따로 만들기 | `Spaces.kt` `CreateSpaceDialog` |
-| 채널 3: `ChannelAddSubscribers` "Add Subscribers" (`AddMutual`) | 🔴 | |
+| 그룹 1: `GroupCreateActivity` 제목 `NewGroup`, `SendMessageTo` "Add people..."(이름 칩), 연락처 목록 체크, `GlobalSearch`(@아이디), `MembersCountZero` "up to 200", `Next` | ✅ | `GroupCreate.kt` `GroupCreateFlow` |
+| 그룹 2: `GroupCreateFinalActivity` 사진 `ChoosePhoto`, `EnterGroupNamePlaceholder`, `AutoDeleteMessages`(끔·1일·1주·1달) + `GroupCreateAutodeleteDescription`, `ChannelTopics` + `ForumToggleDescription`, 고른 멤버 목록, `Done` | ✅ | |
+| `AddMembersForwardMessages` | 🟡 `chat.history_share` | |
+| 채널 1: `ChannelCreateActivity` 사진, `EnterChannelName`, `DescriptionPlaceholder` + `DescriptionInfo` | ✅ | `ChannelCreateFlow` |
+| 채널 2: `ChannelSettingsTitle` → `ChannelTypeHeader` 비공개/공개 + `ChannelInviteLinkTitle` + `ChannelPrivateLinkHelp` | ✅ 공개는 ⛔(32장 이유) | |
+| 채널 3: `ChannelAddSubscribers` (`AddMutual`) | ✅ | |
 | 새 방송 목록 `NewBroadcastList` | 🔴 | |
-
----
 
 ## 45. 스토리 `Stories/*`
 | 화면 / 항목 (키 = English) | 우리 상태 |

@@ -202,7 +202,7 @@ fn group_rules_do_not_touch_the_self_group() {
     assert!(synced_keys(&ev).iter().any(|k| k == "feature/user.typing"), "{ev:?}");
     assert_eq!(state(&phone, "user.typing"), State::Released);
     // Topics and community joins are not taken in the self group.
-    desk.send_unchecked(&own, &Payload::Topic { id: "t1".into(), name: Some("x".into()), closed: None }).unwrap();
+    desk.send_unchecked(&own, &Payload::Topic { id: "t1".into(), name: Some("x".into()), closed: None, x: None }).unwrap();
     desk.send_unchecked(&own, &Payload::JoinChat { chat: hex::encode(&own), account: desk.account_id().to_string() }).unwrap();
     let ev = phone.sync(0).unwrap();
     let dropped = ev.iter().filter(|e| matches!(e, Event::Dropped { reason } if reason.contains("self group"))).count();

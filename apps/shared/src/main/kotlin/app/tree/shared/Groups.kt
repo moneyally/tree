@@ -54,6 +54,8 @@ data class GroupsUi(
     val info: uniffi.tree_ffi.GroupInfo? = null,
     /** Invite links this device made (admins). */
     val inviteLinks: List<uniffi.tree_ffi.InviteLinkInfo> = emptyList(),
+    /** Wave 6b: admin rights, member permissions, exceptions, look ([RightsUi]). */
+    val rights: RightsUi = RightsUi(),
 )
 
 /** Reloads [GroupsUi] ([AppModel.refresh] calls this). */
@@ -91,6 +93,7 @@ suspend fun AppModel.loadGroups() {
             communities = communities,
             info = s.group(open),
             inviteLinks = if (admin) s.inviteLinks(open) else emptyList(),
+            rights = loadRights(s, open),
         )
     } ?: return
     _state.update { it.copy(groups = g) }

@@ -207,6 +207,10 @@ pub enum Payload {
         name: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         closed: Option<bool>,
+        /// Icon colour and emoji, pin, the General topic's visibility,
+        /// deletion (reference `TopicCreateFragment`, `TopicsFragment`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<crate::topics::TopicExt>,
     },
     /// The topics the sender knows, sent after it added members so they
     /// learn the names (`topics.rs`).
@@ -295,6 +299,12 @@ pub struct TopicDef {
     pub name: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 /// One message inside a `history` bundle, as the sharing device has it.
@@ -716,9 +726,9 @@ mod group_tests {
         assert_eq!(String::from_utf8(t.encode()).unwrap(), r#"{"t":"text","id":"01","text":"hi","topic":"t1"}"#);
         let all = [
             t,
-            Payload::Topic { id: "t1".into(), name: Some("일정".into()), closed: None },
-            Payload::Topic { id: "t1".into(), name: None, closed: Some(true) },
-            Payload::Topics { list: vec![TopicDef { id: "t1".into(), name: "n".into(), closed: false }] },
+            Payload::Topic { id: "t1".into(), name: Some("일정".into()), closed: None, x: None },
+            Payload::Topic { id: "t1".into(), name: None, closed: Some(true), x: None },
+            Payload::Topics { list: vec![TopicDef { id: "t1".into(), name: "n".into(), closed: false, color: None, icon: None, pinned: false }] },
             Payload::History {
                 to: vec!["ab".into()],
                 msgs: vec![SharedMsg { id: "1".into(), from: "cd".into(), name: Some("bob".into()), at: 5, kind: "text".into(), text: Some("x".into()), file: None, topic: None }],
@@ -729,7 +739,7 @@ mod group_tests {
             assert_eq!(Payload::decode(&p.encode()), Some(p.clone()), "{p:?}");
             assert!(!matches!(p, Payload::Topic { .. } | Payload::Topics { .. } | Payload::History { .. } | Payload::JoinChat { .. }) || !p.is_franked_kind());
         }
-        assert_eq!(String::from_utf8(Payload::Topic { id: "t".into(), name: None, closed: Some(false) }.encode()).unwrap(), r#"{"t":"topic","id":"t","closed":false}"#);
+        assert_eq!(String::from_utf8(Payload::Topic { id: "t".into(), name: None, closed: Some(false), x: None }.encode()).unwrap(), r#"{"t":"topic","id":"t","closed":false}"#);
         let v: serde_json::Value = serde_json::from_slice(&Payload::File(blob_file()).encode()).unwrap();
         assert!(v.get("topic").is_none(), "no topic field unless set");
     }

@@ -226,8 +226,9 @@ impl Group {
         me: &Client<P>,
         new: &GroupSettings,
     ) -> Result<PendingCommit, TreeError> {
-        if !self.is_admin(&me.member_id()) {
-            return Err(TreeError::NotAdmin);
+        let before = self.settings();
+        if let Err(e) = crate::group_rights::authorize(&before, new, &me.member_id(), &self.members()) {
+            return Err(if before.is_admin(&me.member_id()) { TreeError::Group(e) } else { TreeError::NotAdmin });
         }
         new.check_own(&self.members())?;
         if new.channel != self.settings().channel {
@@ -542,8 +543,11 @@ impl Group {
                     .queued_proposals()
                     .any(|q| matches!(q.proposal(), Proposal::GroupContextExtensions(_)));
                 let removes_others = staged.remove_proposals().next().is_some();
-                if (changes_settings || removes_others) && !before.is_admin(&committer_id) {
-                    return Err(TreeError::Rejected("only an admin may change settings or remove members".into()));
+                // Removing others stays with admins (any admin carries out
+                // a member's leave); what a settings change may touch is
+                // judged right by right below (`group_rights::authorize`).
+                if removes_others && !before.is_admin(&committer_id) {
+                    return Err(TreeError::Rejected("only an admin may remove members".into()));
                 }
                 // `chat.member_adds` released: admins and roles with `add` only.
                 if staged.add_proposals().next().is_some() && !before.may_add(&committer_id) {
@@ -557,6 +561,10 @@ impl Group {
                 };
                 let after = settings_of(staged.group_context().extensions())?;
                 after.check(&new_members).map_err(|e| TreeError::Rejected(format!("settings after this commit: {e}")))?;
+                if changes_settings {
+                    crate::group_rights::authorize(&before, &after, &committer_id, &new_members)
+                        .map_err(|e| TreeError::Rejected(format!("settings change refused: {e}")))?;
+                }
                 // Rule 6 (PROTOCOL.md 6.11.2): the channel flag is fixed at creation.
                 if after.channel != before.channel {
                     return Err(TreeError::Rejected("a group cannot become a channel or stop being one".into()));

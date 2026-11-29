@@ -484,6 +484,18 @@ impl Session {
                 }
                 events.push(Event::Text { group: gid.to_vec(), id, from, name, text, request, formatted, mentions_me, preview, silent, bot, buttons, entities });
             }
+            // A channel post of another admin: "Edit Messages of Others" (rights.rs).
+            Payload::Edit { id, text, ents }
+                if self.client.message(gid, &id)?.is_some_and(|m| m.sender != from.to_hex() && !m.deleted && m.kind == "text")
+                    && self.may_edit_post(gid, &from, &id)? =>
+            {
+                let m = self.client.message(gid, &id)?.expect("checked above");
+                let entities = if !ents.is_empty() && self.chat_allows(gid, "chat.formatting")? { crate::entities::sanitize(&text, ents) } else { Vec::new() };
+                self.client.edit_message(gid, &id, &text, now(), franking.as_deref())?;
+                self.client.set_message_data(gid, &id, crate::entities::with_entities(m.data.clone(), &entities).as_deref())?;
+                self.log_admin(gid, &from, "edit", None, Some(id.clone()))?;
+                events.push(Event::Edited { group: gid.to_vec(), id, from, text });
+            }
             Payload::Edit { id, text, ents } => match self.changeable_by(gid, &id, &from, "chat.edit")? {
                 Ok(m) if m.kind == "text" => {
                     if self.is_applied("user.ghost_keep_edits")? {

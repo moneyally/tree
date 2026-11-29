@@ -312,7 +312,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                     },
                 )
             } else ChatTopBar(platform, nav, state, media, chat, isNotes, group, typers)
-            if (group && !isNotes && (state.groups.topics.isNotEmpty() || state.groups.mayCreateTopics)) TopicBar(model, state, chat)
+            if (group && !isNotes && (state.groups.topics.isNotEmpty() || state.groups.mayCreateTopics)) TopicBar(model, state, chat, nav)
             if (state.rich.pins.isNotEmpty()) PinnedBar(state, listState, msgs)
             LiveShareBar(model, platform, media, chat)
             ScheduledBar(model, state)
@@ -366,7 +366,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     }
 }
 
-private fun isSystem(m: Message) = m.kind == "left" || m.kind == "removed" || m.kind == "welcome"
+private fun isSystem(m: Message) = m.kind == "left" || m.kind == "removed" || m.kind == "welcome" || m.kind == "migrated"
 
 @Composable
 private fun EmptyChat(isNotes: Boolean) {

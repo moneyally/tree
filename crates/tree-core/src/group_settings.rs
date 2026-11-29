@@ -147,6 +147,21 @@ pub struct GroupSettings {
     /// once set it stays.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub broadcast: bool,
+    /// Wave 6b (PROTOCOL.md 6.11.4, `group_rights.rs`): each admin's rights,
+    /// custom title and promoter. Admins without an entry hold every right
+    /// but anonymity.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", rename = "admin_rights")]
+    pub admin_entries: crate::group_rights::AdminEntries,
+    /// What members may not do (bits of `group_rights::right::MEMBER`;
+    /// `None`: `group_rights::default_member_deny`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_deny: Option<u32>,
+    /// Per-member exceptions ("Add Exception").
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub exceptions: crate::group_rights::Exceptions,
+    /// Appearance (name and profile colours, logos, emoji status).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<crate::group_rights::Look>,
 }
 
 /// A valid role id.
@@ -275,6 +290,7 @@ impl GroupSettings {
         if self.broadcast && self.channel {
             return bad("a channel is not a broadcast group".into());
         }
+        self.check_rights().map_err(TreeError::Group)?;
         if self.restricted.len() > MAX_RESTRICTED {
             return bad(format!("at most {MAX_RESTRICTED} restricted members"));
         }
@@ -334,7 +350,9 @@ impl GroupSettings {
     /// May `m` post in this group? Everyone, except in a channel, where
     /// only admins post (members comment, [`GroupSettings::may_comment`]).
     pub fn may_post(&self, m: &MemberId) -> bool {
-        (!self.channel && !self.broadcast) || self.is_admin(m)
+        (!self.channel && !self.broadcast)
+            || (self.broadcast && self.is_admin(m))
+            || (self.channel && self.admin_has(m, crate::group_rights::right::POST_MESSAGES))
     }
 
     /// The owner, if it is still a member.
@@ -365,7 +383,13 @@ impl GroupSettings {
     /// May `m` do what permission `p` ([`perm`]) covers? Admins may do
     /// everything; others through a role, while `chat.roles` is applied.
     pub fn may(&self, m: &MemberId, p: &str) -> bool {
-        self.is_admin(m)
+        let admin_right = match p {
+            perm::PIN => crate::group_rights::right::PIN_MESSAGES,
+            perm::DELETE => crate::group_rights::right::DELETE_MESSAGES,
+            perm::ADD => crate::group_rights::right::INVITE_USERS,
+            _ => crate::group_rights::right::MANAGE_TOPICS,
+        };
+        self.admin_has(m, admin_right)
             || (self.feature_on("chat.roles")
                 && self.member_roles.get(m).is_some_and(|held| {
                     held.iter().any(|r| self.roles.get(r).is_some_and(|r| r.perms.contains(p)))
@@ -375,7 +399,8 @@ impl GroupSettings {
     /// May `m` add members? Everyone while `chat.member_adds` is applied;
     /// otherwise admins and roles with [`perm::ADD`].
     pub fn may_add(&self, m: &MemberId) -> bool {
-        self.feature_on("chat.member_adds") || self.may(m, perm::ADD)
+        (self.feature_on("chat.member_adds") && !self.member_denied(m, crate::group_rights::right::INVITE_USERS, None))
+            || self.may(m, perm::ADD)
     }
 
     /// Until when `m` is restricted (`chat.restrict` applied, the time not
@@ -407,6 +432,8 @@ impl GroupSettings {
         self.admins.retain(|a| set.contains(a));
         self.member_roles.retain(|m, _| set.contains(m));
         self.restricted.retain(|m, _| set.contains(m));
+        self.admin_entries.retain(|m, _| set.contains(m) && self.admins.contains(m));
+        self.exceptions.retain(|m, _| set.contains(m));
         self
     }
 }

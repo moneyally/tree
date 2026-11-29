@@ -289,6 +289,12 @@ impl Session {
         if self.restricted_until(gid)?.is_some() {
             return Err(Error::Feature("RESTRICTED".into()));
         }
+        // Member permissions and exceptions (`rights.rs`).
+        if let Some(r) = crate::rights::payload_right(p) {
+            if self.group_settings(gid)?.member_denied(&me, r, Some(now())) {
+                return Err(Error::Feature("RESTRICTED".into()));
+            }
+        }
         if !counts_for_slow_mode(p) {
             return Ok(false);
         }
@@ -319,6 +325,12 @@ impl Session {
         if s.restricted_until(from, now()).is_some() {
             events.push(Event::Dropped { reason: "from a restricted member (chat.restrict)".into() });
             return Ok(false);
+        }
+        if let Some(r) = crate::rights::payload_right(p) {
+            if s.member_denied(from, r, Some(now())) {
+                events.push(Event::Dropped { reason: format!("members may not do this here ({r})") });
+                return Ok(false);
+            }
         }
         if !counts_for_slow_mode(p) || s.is_admin(from) {
             return Ok(true);

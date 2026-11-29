@@ -283,7 +283,7 @@ impl Session {
         }
         // Both ways, as the reference (`CustomHelp`): no last seen of
         // people this user does not share theirs with.
-        if !self.member_allowed(crate::account::PrivacyKind::LastSeen, gid, member)? {
+        if !self.privacy_allows_member(crate::account::PrivacyKind::LastSeen, gid, member)? {
             return Ok(None);
         }
         Ok(self.json::<BTreeMap<String, i64>>(&seen_key(gid))?.get(&member.to_hex()).copied())

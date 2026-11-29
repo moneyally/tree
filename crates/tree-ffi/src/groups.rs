@@ -39,6 +39,10 @@ pub struct TopicInfo {
     pub closed: bool,
     pub unread: u32,
     pub created_by: Option<String>,
+    /// Icon colour `0xRRGGBB` (one of `topic_colors()`), emoji icon, pinned.
+    pub color: u32,
+    pub icon: Option<String>,
+    pub pinned: bool,
 }
 
 /// One admin action this device observed (`chat.admin_log`).
@@ -57,6 +61,8 @@ pub struct AdminLogItem {
 pub struct JoinRequestInfo {
     pub account: String,
     pub at: i64,
+    /// The invite link it came through (its id).
+    pub link: Option<String>,
 }
 
 /// A restricted member and until when.
@@ -168,7 +174,7 @@ impl TreeSession {
             .s()
             .topics(&unhex(&group, "group")?)?
             .into_iter()
-            .map(|t| TopicInfo { id: t.id, name: t.name, closed: t.closed, unread: t.unread, created_by: t.created_by.map(|m| m.to_hex()) })
+            .map(|t| TopicInfo { id: t.id, name: t.name, closed: t.closed, unread: t.unread, created_by: t.created_by.map(|m| m.to_hex()), color: t.color, icon: t.icon, pinned: t.pinned })
             .collect())
     }
 
@@ -237,7 +243,7 @@ impl TreeSession {
             .s()
             .join_requests(&unhex(&group, "group")?)?
             .into_iter()
-            .map(|r| JoinRequestInfo { account: r.account, at: r.at })
+            .map(|r| JoinRequestInfo { account: r.account, at: r.at, link: r.link })
             .collect())
     }
 

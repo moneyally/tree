@@ -475,7 +475,7 @@ impl Session {
 
     /// Does the rule allow one member of this group? An account this
     /// device cannot vouch for is a stranger.
-    pub(crate) fn member_allowed(&self, kind: PrivacyKind, gid: &[u8], m: &MemberId) -> Result<bool, Error> {
+    pub(crate) fn privacy_allows_member(&self, kind: PrivacyKind, gid: &[u8], m: &MemberId) -> Result<bool, Error> {
         if self.is_own_device(m)? {
             return Ok(true);
         }
@@ -493,7 +493,7 @@ impl Session {
     /// message reaches them all)?
     pub(crate) fn group_allows(&mut self, kind: PrivacyKind, gid: &[u8]) -> Result<bool, Error> {
         for m in self.group(gid)?.members() {
-            if !self.member_allowed(kind, gid, &m)? {
+            if !self.privacy_allows_member(kind, gid, &m)? {
                 return Ok(false);
             }
         }

@@ -21,6 +21,7 @@ mod rich_media;
 mod sticker_lists;
 mod settings_b5;
 pub use account::*;
+mod rights;
 pub use bots::*;
 pub use groups::*;
 pub use public::*;
@@ -615,6 +616,23 @@ pub struct InviteLinkInfo {
     pub expires_at: i64,
     pub max_uses: u32,
     pub created_at: i64,
+    /// Joins wait for approval ("Approve New Members").
+    pub approve: bool,
+    /// Joined through it, and who (account, when).
+    pub uses: u32,
+    pub joined: Vec<JoinedViaInfo>,
+    pub revoked: bool,
+    /// The group's main link.
+    pub primary: bool,
+    /// Join requests waiting that came through it.
+    pub requests: u32,
+}
+
+/// Someone who joined through an invite link.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct JoinedViaInfo {
+    pub account: String,
+    pub at: i64,
 }
 
 /// The message of another chat a text answers (copied by its sender, not checked).
@@ -1198,8 +1216,13 @@ impl TreeSession {
 
     /// Links this device made for the group, newest first.
     pub fn invite_links(&self, group: String) -> R<Vec<InviteLinkInfo>> {
-        let mut v: Vec<InviteLinkInfo> = self.s().invite_links(&unhex(&group, "group")?)?.into_iter().map(|(id, l)| InviteLinkInfo {
+        let gid = unhex(&group, "group")?;
+        let reqs = self.s().join_requests(&gid)?;
+        let mut v: Vec<InviteLinkInfo> = self.s().invite_links(&gid)?.into_iter().map(|(id, l)| InviteLinkInfo {
+            requests: reqs.iter().filter(|r| r.link.as_deref() == Some(id.as_str())).count() as u32,
             id, name: l.name, link: l.link, expires_at: l.expires_at, max_uses: l.max_uses, created_at: l.created_at,
+            approve: l.approve, uses: l.uses, revoked: l.revoked, primary: l.primary,
+            joined: l.joined.into_iter().map(|j| JoinedViaInfo { account: j.account, at: j.at }).collect(),
         }).collect();
         v.sort_by_key(|l| -l.created_at);
         Ok(v)

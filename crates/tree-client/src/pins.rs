@@ -111,7 +111,7 @@ impl Session {
     /// only then.
     pub fn may_pin(&mut self, gid: &[u8]) -> Result<bool, Error> {
         let me = self.member_id();
-        Ok(self.chat_on(gid, "chat.pins")? && (self.may_moderate(gid, &me)? || self.may(gid, tree_core::group_settings::perm::PIN)?))
+        Ok(self.chat_on(gid, "chat.pins")? && self.may_pin_as(gid, &me)?)
     }
 
     /// Pins message `id` for everyone, for `ttl` seconds (one of
@@ -131,7 +131,7 @@ impl Session {
             return Err(Error::Feature("LOCKED_BY_CHAT".into()));
         }
         let me = self.member_id();
-        if !self.may_moderate(gid, &me)? && !self.may(gid, tree_core::group_settings::perm::PIN)? {
+        if !self.may_pin_as(gid, &me)? {
             return Err(Error::Feature("NOT_ADMIN".into()));
         }
         if !valid_ttl(ttl) {
@@ -192,7 +192,7 @@ impl Session {
         let drop = |events: &mut Vec<Event>, why: &str| events.push(Event::Dropped { reason: why.to_string() });
         if !self.chat_on(gid, "chat.pins")? {
             drop(events, "pins are released in this group (chat.pins)");
-        } else if !self.may_moderate(gid, &from)? && !self.member_may(gid, &from, tree_core::group_settings::perm::PIN)? {
+        } else if !self.may_pin_as(gid, &from)? {
             drop(events, "only admins pin in this group");
         } else if !valid_ttl(ttl) {
             drop(events, "malformed pin");

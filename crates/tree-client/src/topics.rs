@@ -38,6 +38,32 @@ pub const MAX_TOPICS: usize = 100;
 pub const MAX_TOPIC_NAME: usize = 64;
 /// Longest topic id taken from another device.
 const MAX_TOPIC_ID: usize = 32;
+/// Pinned topics at most (reference `topicsPinnedLimit` default 3,
+/// MessagesController.java:1680).
+pub const MAX_PINNED_TOPICS: usize = 3;
+/// The reference's topic icon colours (ForumBubbleDrawable.java:42-49).
+pub const TOPIC_COLORS: [u32; 6] = [0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F];
+/// The id that stands for the General topic (the main chat).
+pub const GENERAL: &str = "general";
+
+/// What a `topic` payload changes besides the name and closing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TopicExt {
+    /// One of [`TOPIC_COLORS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u32>,
+    /// A plain emoji instead of the coloured bubble ("" clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<bool>,
+    /// General only: hidden from the topic list ("Show in Topics" off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    /// The topic and its messages are deleted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Stored {
@@ -47,6 +73,20 @@ struct Stored {
     closed: bool,
     by: String,
     at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    color: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pinned: bool,
+}
+
+fn general_key(gid: &[u8]) -> String {
+    format!("topicgeneral/{}", hex::encode(gid))
+}
+
+fn valid_icon(i: &str) -> bool {
+    i.is_empty() || (i.len() <= 32 && !i.chars().any(|c| c.is_control() || c.is_ascii_alphanumeric()))
 }
 
 /// A topic as the apps show it.
@@ -59,6 +99,9 @@ pub struct Topic {
     pub created_by: Option<MemberId>,
     /// Messages in it since the user last read it.
     pub unread: u32,
+    pub color: u32,
+    pub icon: Option<String>,
+    pub pinned: bool,
 }
 
 fn topics_key(gid: &[u8]) -> String {
@@ -101,7 +144,10 @@ impl Session {
     /// role with `topics`, or anyone with the option `all`.
     fn may_create_topic(&mut self, gid: &[u8], who: &MemberId) -> Result<bool, Error> {
         let (on, opt) = self.chat_feature(gid, "chat.topics")?;
-        Ok(on && (opt.as_deref() == Some("all") || self.member_may(gid, who, perm::TOPICS)?))
+        Ok(on
+            && (opt.as_deref() == Some("all")
+                || self.member_may(gid, who, perm::TOPICS)?
+                || self.as_member_allowed(gid, who, tree_core::group_rights::right::MANAGE_TOPICS)?))
     }
 
     /// May this device create topics in the group?
@@ -128,6 +174,9 @@ impl Session {
             .map(|t| Topic {
                 unread: unread.get(&t.id).copied().unwrap_or(0),
                 created_by: MemberId::from_hex(&t.by),
+                color: t.color.filter(|c| TOPIC_COLORS.contains(c)).unwrap_or(TOPIC_COLORS[0]),
+                icon: t.icon,
+                pinned: t.pinned,
                 id: t.id,
                 name: t.name,
                 closed: t.closed,
@@ -136,27 +185,60 @@ impl Session {
         // Messages in topics this device was never told about.
         for (id, n) in unread {
             if !out.iter().any(|t| t.id == id) {
-                out.push(Topic { id, name: String::new(), closed: false, created_by: None, unread: n });
+                out.push(Topic { id, name: String::new(), closed: false, created_by: None, unread: n, color: TOPIC_COLORS[0], icon: None, pinned: false });
             }
         }
+        // Pinned first (in pin order kept by the list), then the rest as created.
+        out.sort_by_key(|t| !t.pinned);
         Ok(out)
+    }
+
+    /// Whether the General topic is hidden from the topic list.
+    pub fn general_hidden(&self, gid: &[u8]) -> Result<bool, Error> {
+        Ok(self.client.app_data(&general_key(gid))?.is_some())
     }
 
     /// Whether `from` may make this topic change (sender and receivers
     /// alike). `Err` is the reason it does not apply.
-    fn topic_change_ok(&mut self, gid: &[u8], from: &MemberId, id: &str, name: Option<&str>) -> Result<Result<(), &'static str>, Error> {
+    fn topic_change_ok(&mut self, gid: &[u8], from: &MemberId, id: &str, name: Option<&str>, x: Option<&TopicExt>) -> Result<Result<(), &'static str>, Error> {
         if !self.topics_on(gid)? {
             return Ok(Err("topics are released in this group (chat.topics)"));
         }
         if !valid_id(id) || name.is_some_and(|n| !valid_name(n)) {
             return Ok(Err("malformed topic"));
         }
+        if let Some(x) = x {
+            if x.color.is_some_and(|c| !TOPIC_COLORS.contains(&c)) || x.icon.as_deref().is_some_and(|i| !valid_icon(i)) || (x.hidden.is_some() && id != GENERAL) {
+                return Ok(Err("malformed topic"));
+            }
+        }
+        // Pinning, hiding General and deleting: managers only. Renaming,
+        // the icon, closing: managers and the topic's creator (reference
+        // ChatObject.canManageTopic).
+        let manager = self.member_may(gid, from, perm::TOPICS)?;
+        let managers_only = x.is_some_and(|x| x.pinned.is_some() || x.hidden.is_some() || x.deleted);
+        if id == GENERAL {
+            return Ok(if !manager {
+                Err("only admins and roles with the topics permission change topics")
+            } else if name.is_some() || x.is_none_or(|x| x.hidden.is_none()) {
+                Err("the General topic is the main chat")
+            } else {
+                Ok(())
+            });
+        }
         let v = self.stored_topics(gid)?;
-        if v.iter().any(|t| t.id == id) {
-            if !self.member_may(gid, from, perm::TOPICS)? {
+        if let Some(t) = v.iter().find(|t| t.id == id) {
+            let creator = t.by == from.to_hex();
+            if !(manager || (creator && !managers_only)) {
                 return Ok(Err("only admins and roles with the topics permission change topics"));
             }
+            if x.is_some_and(|x| x.pinned == Some(true)) && !t.pinned && v.iter().filter(|t| t.pinned).count() >= MAX_PINNED_TOPICS {
+                return Ok(Err("too many pinned topics"));
+            }
         } else {
+            if managers_only {
+                return Ok(Err("unknown topic"));
+            }
             if name.is_none() {
                 return Ok(Err("unknown topic"));
             }
@@ -172,15 +254,43 @@ impl Session {
 
     /// Applies a topic change to this device's list (sender and receivers
     /// alike). `Err` is the reason it does not apply.
-    fn apply_topic(&mut self, gid: &[u8], from: &MemberId, id: &str, name: Option<&str>, closed: Option<bool>) -> Result<Result<(), &'static str>, Error> {
-        if let Err(why) = self.topic_change_ok(gid, from, id, name)? {
+    fn apply_topic(&mut self, gid: &[u8], from: &MemberId, id: &str, name: Option<&str>, closed: Option<bool>, x: Option<&TopicExt>) -> Result<Result<(), &'static str>, Error> {
+        if let Err(why) = self.topic_change_ok(gid, from, id, name, x)? {
             return Ok(Err(why));
         }
+        if id == GENERAL {
+            let hide = x.and_then(|x| x.hidden).unwrap_or(false);
+            self.client.set_app_data(&general_key(gid), hide.then_some(&b"1"[..]))?;
+            self.log_admin(gid, from, if hide { "topic_hide" } else { "topic_show" }, Some(id.to_string()), None)?;
+            return Ok(Ok(()));
+        }
         let mut v = self.stored_topics(gid)?;
+        if x.is_some_and(|x| x.deleted) {
+            v.retain(|t| t.id != id);
+            self.save_topics(gid, &v)?;
+            // Its messages go on every device.
+            for m in self.client.messages(gid, u32::MAX, None)? {
+                if message_topic(&m).as_deref() == Some(id) {
+                    self.client.delete_message(gid, &m.id)?;
+                }
+            }
+            self.mark_topic_read(gid, id)?;
+            self.log_admin(gid, from, "topic_delete", Some(id.to_string()), None)?;
+            return Ok(Ok(()));
+        }
         match v.iter_mut().find(|t| t.id == id) {
             None => {
                 let name = name.unwrap_or_default();
-                v.push(Stored { id: id.into(), name: name.trim().into(), closed: closed.unwrap_or(false), by: from.to_hex(), at: now() });
+                v.push(Stored {
+                    id: id.into(),
+                    name: name.trim().into(),
+                    closed: closed.unwrap_or(false),
+                    by: from.to_hex(),
+                    at: now(),
+                    color: x.and_then(|x| x.color),
+                    icon: x.and_then(|x| x.icon.clone()).filter(|i| !i.is_empty()),
+                    pinned: false,
+                });
             }
             Some(t) => {
                 if let Some(n) = name {
@@ -189,12 +299,25 @@ impl Session {
                 if let Some(c) = closed {
                     t.closed = c;
                 }
+                if let Some(x) = x {
+                    if let Some(c) = x.color {
+                        t.color = Some(c);
+                    }
+                    if let Some(i) = &x.icon {
+                        t.icon = Some(i.clone()).filter(|i| !i.is_empty());
+                    }
+                    if let Some(p) = x.pinned {
+                        t.pinned = p;
+                    }
+                }
             }
         }
         self.save_topics(gid, &v)?;
-        let action = match (name, closed) {
-            (_, Some(true)) => "topic_close",
-            (_, Some(false)) => "topic_reopen",
+        let action = match (name, closed, x.and_then(|x| x.pinned)) {
+            (_, Some(true), _) => "topic_close",
+            (_, Some(false), _) => "topic_reopen",
+            (_, _, Some(true)) => "topic_pin",
+            (_, _, Some(false)) => "topic_unpin",
             _ => "topic",
         };
         self.log_admin(gid, from, action, Some(id.to_string()), name.map(str::to_string))?;
@@ -202,9 +325,13 @@ impl Session {
     }
 
     fn send_topic(&mut self, gid: &[u8], id: &str, name: Option<&str>, closed: Option<bool>) -> Result<(), Error> {
+        self.send_topic_x(gid, id, name, closed, None)
+    }
+
+    fn send_topic_x(&mut self, gid: &[u8], id: &str, name: Option<&str>, closed: Option<bool>, x: Option<TopicExt>) -> Result<(), Error> {
         let me = self.member_id();
         // Checked here exactly as receivers check it.
-        if let Err(w) = self.topic_change_ok(gid, &me, id, name)? {
+        if let Err(w) = self.topic_change_ok(gid, &me, id, name, x.as_ref())? {
             return Err(if w.contains("released") {
                 Error::Feature("LOCKED_BY_CHAT".into())
             } else if w.starts_with("only") {
@@ -213,9 +340,48 @@ impl Session {
                 Error::Usage(w.into())
             });
         }
-        let p = Payload::Topic { id: id.into(), name: name.map(str::to_string), closed };
-        self.queue_payload(gid, &p, None, |s| s.apply_topic(gid, &me, id, name, closed).map(|_| ()))?;
+        let p = Payload::Topic { id: id.into(), name: name.map(str::to_string), closed, x: x.clone() };
+        self.queue_payload(gid, &p, None, |s| s.apply_topic(gid, &me, id, name, closed, x.as_ref()).map(|_| ()))?;
         Ok(())
+    }
+
+    /// Creates a topic with an icon colour (one of [`TOPIC_COLORS`]) and
+    /// an optional emoji icon (reference "Choose topic title and icon").
+    pub fn create_topic_with(&mut self, gid: &[u8], name: &str, color: u32, icon: Option<&str>) -> Result<String, Error> {
+        if !valid_name(name) {
+            return Err(Error::Usage(format!("a topic name is 1 to {MAX_TOPIC_NAME} characters")));
+        }
+        let id = new_id()[..16].to_string();
+        let x = TopicExt { color: Some(color), icon: icon.map(str::to_string).filter(|i| !i.is_empty()), ..Default::default() };
+        self.send_topic_x(gid, &id, Some(name), None, Some(x))?;
+        Ok(id)
+    }
+
+    /// Edits a topic's name, colour and icon ("Edit topic").
+    pub fn edit_topic(&mut self, gid: &[u8], id: &str, name: &str, color: u32, icon: Option<&str>) -> Result<(), Error> {
+        if !self.stored_topics(gid)?.iter().any(|t| t.id == id) {
+            return Err(Error::Usage("no such topic".into()));
+        }
+        let x = TopicExt { color: Some(color), icon: Some(icon.unwrap_or("").to_string()), ..Default::default() };
+        self.send_topic_x(gid, id, Some(name), None, Some(x))
+    }
+
+    /// Pins or unpins a topic for everyone (at most [`MAX_PINNED_TOPICS`]).
+    pub fn pin_topic(&mut self, gid: &[u8], id: &str, pinned: bool) -> Result<(), Error> {
+        self.send_topic_x(gid, id, None, None, Some(TopicExt { pinned: Some(pinned), ..Default::default() }))
+    }
+
+    /// Hides or shows the General topic in the list ("Show in Topics").
+    pub fn hide_general_topic(&mut self, gid: &[u8], hidden: bool) -> Result<(), Error> {
+        self.send_topic_x(gid, GENERAL, None, None, Some(TopicExt { hidden: Some(hidden), ..Default::default() }))
+    }
+
+    /// Deletes a topic and its messages for everyone ("Delete topic").
+    pub fn delete_topic(&mut self, gid: &[u8], id: &str) -> Result<(), Error> {
+        if !self.stored_topics(gid)?.iter().any(|t| t.id == id) {
+            return Err(Error::Usage("no such topic".into()));
+        }
+        self.send_topic_x(gid, id, None, None, Some(TopicExt { deleted: true, ..Default::default() }))
     }
 
     /// Creates a topic; returns its id.
@@ -300,8 +466,9 @@ impl Session {
     }
 
     /// A `topic` payload from `from`.
-    pub(crate) fn on_topic(&mut self, gid: &[u8], from: MemberId, id: String, name: Option<String>, closed: Option<bool>, events: &mut Vec<Event>) -> Result<(), Error> {
-        match self.apply_topic(gid, &from, &id, name.as_deref(), closed)? {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn on_topic(&mut self, gid: &[u8], from: MemberId, id: String, name: Option<String>, closed: Option<bool>, x: Option<TopicExt>, events: &mut Vec<Event>) -> Result<(), Error> {
+        match self.apply_topic(gid, &from, &id, name.as_deref(), closed, x.as_ref())? {
             Ok(()) => events.push(Event::TopicChanged { group: gid.to_vec(), id, from }),
             Err(why) => events.push(Event::Dropped { reason: why.into() }),
         }
@@ -321,7 +488,9 @@ impl Session {
             if v.len() >= MAX_TOPICS || !valid_id(&t.id) || !valid_name(&t.name) || v.iter().any(|s| s.id == t.id) {
                 continue;
             }
-            v.push(Stored { id: t.id, name: t.name.trim().into(), closed: t.closed, by: from.to_hex(), at: now() });
+            let color = t.color.filter(|c| TOPIC_COLORS.contains(c));
+            let icon = t.icon.filter(|i| !i.is_empty() && valid_icon(i));
+            v.push(Stored { id: t.id, name: t.name.trim().into(), closed: t.closed, by: from.to_hex(), at: now(), color, icon, pinned: t.pinned });
             changed = true;
         }
         if changed {
@@ -337,7 +506,7 @@ impl Session {
         if !self.may_manage_topics(gid)? {
             return Ok(());
         }
-        let list: Vec<TopicDef> = self.stored_topics(gid)?.into_iter().map(|t| TopicDef { id: t.id, name: t.name, closed: t.closed }).collect();
+        let list: Vec<TopicDef> = self.stored_topics(gid)?.into_iter().map(|t| TopicDef { id: t.id, name: t.name, closed: t.closed, color: t.color, icon: t.icon, pinned: t.pinned }).collect();
         if !list.is_empty() {
             self.send_payload(gid, &Payload::Topics { list })?;
         }

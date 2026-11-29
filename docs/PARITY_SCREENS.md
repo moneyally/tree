@@ -40,10 +40,10 @@
 | 탭 2 `MainTabsContacts` = "Contacts" | | ✅ | `Tab.CONTACTS` |
 | 탭 3 `Settings` 또는 `MainTabsCalls` = "Calls" (사용자가 통화 탭을 켜면 3번 자리가 통화) | `GroupCallShowInMainTabs` "Show Calls Tab", `HideCallTab` "Hide Call Tab" | 🟡 설정만 있음, 통화 탭 🔴 | `Tab.SETTINGS` |
 | 탭 4 `MainTabsProfile` = "Profile" (내 사진 동그라미 32dp, 선택 시 테두리 1.33dp) | | 🟡 아이콘만(사진 아님) | `Tab.PROFILE` |
-| 대화 탭 길게 누르기 → 폴더 목록(`FilterAllChats` "All Chats" + 폴더) | 팝업 모서리 28dp, 그림자 6dp | 🔴 | |
-| 연락처 탭 길게 → `NewContact` "New Contact", `VoipChatRecentCalls` "Recent calls" | | 🔴 | |
+| 대화 탭 길게 누르기 → 폴더 목록(`FilterAllChats` "All Chats" + 폴더) | 팝업 모서리 28dp, 그림자 6dp | ✅ (팝업 모양은 기본 메뉴) | `AppRoot.kt` `TabLongMenu` |
+| 연락처 탭 길게 → `NewContact` "New Contact", `VoipChatRecentCalls` "Recent calls" | | 🟡 새 연락처(QR·아이디) ✅, 최근 통화 ⛔ 통화 없음 | `AppRoot.kt` `TabLongMenu` |
 | 통화 탭 길게 → `GroupCallCreate2` "Create New Call", `HideCallTab` | | 🔴 | |
-| 프로필 탭 길게 → 계정 목록 + `AddAccount` "Add Account" | | 🔴 (여러 계정 없음) | |
+| 프로필 탭 길게 → 계정 목록 + `AddAccount` "Add Account" | | 🔴 여러 계정 없음(계정 하나만) | |
 
 ---
 
@@ -54,9 +54,9 @@
 
 | 순서 | 항목 (키 = English) / 부제 키 | 타일 색 | 우리 상태 | 우리 위치 |
 |---|---|---|---|---|
-| 머리 | 사진·이름·전화·아이디, 카메라 버튼, 이모지 상태 | — | 🟡 48dp 카드 행(사진·이름만, 카메라·큰 머리 없음) | `Settings.kt` `SettingsHome` |
-| 액션바 | 설정 검색(`SettingsFaqSearchTitle`, `SettingsRecent` "Recent searches", `SettingsNoResults`) | — | 🔴 | |
-| 액션바 | QR 코드 / 로그아웃 | — | 🟡 QR은 프로필 탭에, 로그아웃 🔴(계정 삭제만) | `People.kt` `ProfileScreen` |
+| 머리 | 사진·이름·전화·아이디, 카메라 버튼, 이모지 상태 | — | ✅ 큰 머리(사진 90dp 가운데, 카메라 32dp, 이름 22sp, @아이디 13sp, `SettingsActivity.java:370-457`), 이모지 상태 🔴, 전화 ⛔ | `SettingsExtras.kt` `SettingsTop` |
+| 액션바 | 설정 검색(`SettingsFaqSearchTitle`, `SettingsRecent` "Recent searches", `SettingsNoResults`) | — | ✅ 이름으로 모든 설정 찾기 + 경로("설정 > 대화 설정"), 최근 검색, 결과 없음. FAQ 웹 검색은 ⛔(웹 FAQ 없음) | `SettingsExtras.kt` `settingsIndex`, `SettingsSearchResults` |
+| 액션바 | QR 코드 / 로그아웃 | — | ✅ 왼쪽 QR(프로필 탭으로), ⋮ → 로그아웃 | `SettingsExtras.kt` `SettingsTop` |
 | 제안 카드 | `GraceSuggestionTitle`, `CheckPhoneNumber`, `YourPasswordHeader` | — | ⛔ 전화·비밀번호 없음 | |
 | 계정 목록 | `SettingsAccounts` "Accounts" | — | 🔴 | |
 | 1 | `SettingsAccount` "Account" / `SettingsAccountInfo` | BLUE | ✅ | `AccountPage` |
@@ -93,41 +93,42 @@
 | 영업시간·위치 `EditProfileHours`, `EditProfileLocation` | 비즈니스 | 💰 | |
 | 자동 응답 봇 `EditProfileChatAutomation` | | 🔴(봇 게이트웨이로 가능) | |
 | `AddAccount` "Add Account", `SettingsAccounts` 목록 | | 🔴 | |
-| `LogOut` "Log out" (빨강) | `LogoutActivity`: `AlternativeOptions`, `AddAnotherAccount`, `SetPasscode`, `ClearCache`, `ChangePhoneNumber`, `AreYouSureLogout` | 🔴 로그아웃 없음, `계정 삭제`만 | `AccountPage` |
+| `LogOut` "Log out" (빨강) | `LogoutActivity`: `AlternativeOptions`, `AddAnotherAccount`, `SetPasscode`, `ClearCache`, `ChangePhoneNumber`, `AreYouSureLogout` | ✅ 다른 방법(앱 잠금·캐시 지우기·문의) + 로그아웃 + 확인 창. 로그아웃 = 이 기기에서 프로필 닫기(잠금 문장으로 다시 열림). 계정 추가 🔴(여러 계정 없음), 전화번호 바꾸기 ⛔ | `SettingsExtras.kt` `LogoutPage`, `AppModel.logOut` |
 | (우리만) 복구 문구 만들기·끄기, 계정 ID, 계정 삭제 | | ✅ | `AccountPage` |
 
 ---
 
 ## 4. 대화 설정 `ThemeActivity(THEME_TYPE_BASIC)`
 
-행 순서(updateRows): 글자 크기 → 배경 → 내 색 → 테마 → 말풍선 모서리 → 대화 목록 모양 → 앱 아이콘 → 밀기 동작 → 밤 모드 → 브라우저 → 애니메이션 → 스티커 → 미디어와 소리 → 기타.
+행 순서(updateRows, `ThemeActivity.java:765-818`): 글자 크기 → 배경 → 내 색 → 테마 → 말풍선 모서리 → 대화 목록 모양 → 앱 아이콘 → 밀기 동작 → 밤 모드 → 브라우저 → 애니메이션 → 스티커 → 미디어와 소리 → 기타.
+구현: `ChatThemeSettings.kt` (2026-11-29, 웨이브 B7). 테마 색은 `Themes.kt` → `Theme.kt` `TreeTheme(theme, accent)`로 흐름.
 
 | 항목 (키 = English) | 치수·값 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
-| `TextSizeHeader` "Message text size" + 미리보기 + 슬라이더(값 숫자 16sp, 오른쪽 39dp) | 12~30, 기본 16 | 🟡 5단계(0.85~1.4배) 알약 버튼, 미리보기 ✅ | `LookSettings.kt` `LookPage` |
-| `ChangeChatBackground` "Change Chat Background" (파란 글자, 48dp) → `WallpapersListActivity` | | 🟡 무늬 켬/끔만 | `LookPage` "배경 무늬" |
-| `ChangeUserNameColor` "Change Your Color" → `PeerColorActivity` | | 🔴 | |
-| `ColorTheme` "Color theme" / `SelectTheme` 가로 목록(미리보기 카드, 높이 148dp) + 강조색 원(62dp) | 테마: Classic/Day/Dark/Night(+tinted), 강조색 | 🟡 시스템/어둡게/밝게 3개, 강조색 🔴 | `LookPage` "테마" |
-| `BuildMyOwnTheme`, `EditCurrentTheme`, `CreateNewTheme`, 메뉴 `ShareTheme`, `EditThemeColors`, `CreateNewThemeMenu`, `ThemeResetToDefaults` | | 🔴 | |
-| `BubbleRadius` "Message corners" 슬라이더 | 0~17, 기본 17 | 🔴 (17dp 고정 `Dims.bubbleRadius`) | |
-| `ChatList` "Chat list view": `ChatListDefault` "Two lines" / `ChatListExpanded` "Three lines" | 행 70dp / 76dp | 🔴 | |
-| `AppIcon` "App Icon" 선택 | | 🔴 | |
-| `ChatListSwipeGesture` "Chat list swipe gesture": `SwipeSettingsPin` Pin / `SwipeSettingsRead` Read / `SwipeSettingsArchive` Archive / `SwipeSettingsMute` Mute / `SwipeSettingsDelete` Delete / `SwipeSettingsFolders` "Change Folder" + `ChatListSwipeGestureInfo` | | 🔴 | |
-| `AutoNightTheme` "Auto-Night Mode" → 밤 모드 화면(5장) | | 🟡 "기기 설정" 테마만 | `LookPage` |
-| `InappBrowser` "In-App Browser" | | 🔴 | |
-| `LiteMode` "Animations" / `LiteModeInfo` (60dp) → 절전 화면 | | 🟡 | `PowerPage` |
-| `StickersName` "Stickers" / `StickersNameInfo2` "Manage stickers, emoji and reactions" → `StickersActivity` | | 🔴 (정원사 안내만) | `ChatScreen.kt` `StickerPanel` "+" 탭 |
-| 머리 `MediaAndSoundSettings`: `NextMediaTap` "Show next media on Tap", `RaiseToListen`, `RaiseToSpeak`, `PauseMusicOnRecord`, `PauseMusicOnMedia`, `MicrophoneForVoiceMessages` (Headset/Built-In) | | 🔴 | |
-| 머리 `OtherSettings`: `DirectShare` "Direct Share", `ShowSensitiveContent` "Show 18+ Content", `SendByEnter` "Send by Enter", `DistanceUnits` "Distance Units" | | 🟡 Enter로 보내기(PC만) ✅, 나머지 🔴 | `ChatHandlingCard` |
-| (우리만) 촘촘하게 보기, 이모지 크게 보기, 밀어서 답장 | 기준 앱: 이모지 크게 = `StickersActivity` `LargeEmoji`, 밀어서 답장은 항상 켜짐 | ✅ | `LookPage`, `ChatHandlingCard` |
+| `TextSizeHeader` "Message text size" + 미리보기 + 슬라이더(값 숫자 16sp, 오른쪽 39dp) | 12~30, 기본 16 (`TextSizeCell`) | ✅ 12~30 슬라이더 + 숫자, 미리보기(`ThemePreviewMessagesCell`: Bob Harris 답장 + 두 말풍선)가 바로 바뀜. 메시지 글자만 바뀜(`Theme.java:8133-8136`, 이름·답장 = (2×크기+10)/3). 예전 앱 전체 배율(textScale)은 처음 한 번 메시지 크기로 옮겨짐 | `TgSlider`, `PreviewMessages`, `Theme.kt` `LocalMessageSize` |
+| `ChangeChatBackground` "Change Chat Background" (파란 글자, 48dp) → `WallpapersListActivity` | | ✅ | `Wallpapers.kt` |
+| `ChangeUserNameColor` "Change Your Color" → `PeerColorActivity` | | 🟡 행 ✅ → 우리 프리미엄 화면(이름 색), `PeerColorActivity` 자체는 4.3 🔴 | |
+| `ColorTheme` "Color theme" / 테마 카드(76×97, 높이 148dp) + 강조색 원(62dp) | 테마: Classic(Blue)/Day/Dark(Dark Blue)/Night/Arctic, 강조색 `Theme.java:3979-4115` | ✅ 기본 테마 5개(각 `.attheme` 색) + 강조색 전부(`changeColorAccent`·`fillAccentColors` 계산법), `Switch to Night/Day Mode`, `Browse Themes` 화면(미리보기+테마+강조색). 기준 앱 이 자리의 서버 이모지 테마 목록은 ⛔(서버 테마 없음) → 대신 기본 테마 카드. 테마마다 다른 기본 배경은 🟡(낮·밤 기본 배경 하나씩). Dark Blue/Night 기본 강조의 4색 그라데이션 말풍선(`Theme.java:1806-1811`)은 🟡: 말풍선이 한 색이라 테마 파일 색 유지 | `ThemeCards`, `AccentRow`, `BrowseThemesPage`, `Themes.kt` |
+| `BuildMyOwnTheme`, `EditCurrentTheme`, `CreateNewTheme`, 메뉴 `ShareTheme`, `EditThemeColors`, `CreateNewThemeMenu`, `ThemeResetToDefaults` | | 🔴 테마 편집기·내보내기 없음 | |
+| `BubbleRadius` "Message corners" 슬라이더 | 0~17, 기본 17 | ✅ `Look.bubbleRadius` → `Dims.bubbleRadius` → `BubbleShape` | `TgSlider` |
+| `ChatList` "Chat list view": `ChatListDefault` "Two lines" / `ChatListExpanded` "Three lines" | 행 70dp / 76dp | ✅ 그림 둘(`ChatListCell` 74dp 상자·라디오 22dp), 세 줄 = 76dp·사진 56dp·미리보기 2줄 | `ChatListViewPicker`, `ChatList.kt` `ChatRow` |
+| `AppIcon` "App Icon" 선택 | | 🔴 우리 아이콘이 하나뿐 + 안드로이드 activity-alias 필요(여기서 빌드 불가) | |
+| `ChatListSwipeGesture` "Chat list swipe gesture" + `ChatListSwipeGestureInfo` | | ✅ 6가지 + 설명. "Change Folder"는 기준대로 목록을 옆으로 밀어 폴더 탭 넘기기(폴더 없으면 보관) | `SwipeSettingCard`, `ChatList.kt` `folderPaging` |
+| `AutoNightTheme` "Auto-Night Mode" (값 "Adaptive Night"/"Off" + 스위치) → 밤 모드 화면 | | ✅ (스위치 켜기 = 기준은 Adaptive; 밝기 센서 없는 기기는 System Default) | `nightValue`, `NightModePage` |
+| `InappBrowser` "In-App Browser" | | 🔴 앱 안 브라우저 없음(링크는 기기 브라우저) | |
+| `LiteMode` "Animations" / `LiteModeInfo` (60dp) → 절전 화면 | | ✅ 행 + 설명 (절전 화면 내용은 21장) | `PowerPage` |
+| `StickersName` "Stickers" / `StickersNameInfo2` "Manage stickers, emoji and reactions" → `StickersActivity` | | 🟡 행 ✅ → `Route.Settings("stickers")`(화면은 다른 작업자, 23장) | |
+| 머리 `MediaAndSoundSettings`: `NextMediaTap`, `RaiseToListen`, `RaiseToSpeak`, `PauseMusicOnRecord`, `PauseMusicOnMedia`, `MicrophoneForVoiceMessages` | | 🔴 모두 안드로이드 센서·오디오 포커스·블루투스 기능이라 공용 UI에서 못 함(안드로이드 빌드 필요). 미디어 다음 넘기기는 사진 보기 화면 없음 | |
+| 머리 `OtherSettings`: `DirectShare`, `ShowSensitiveContent`, `SendByEnter`, `DistanceUnits` | | 🟡 Enter로 보내기(PC) ✅, 거리 단위(자동/킬로미터/마일) ✅ 저장 — 위치 메시지에 거리 표시가 아직 없어 쓰는 곳 없음. Direct Share 🔴(안드로이드 공유 대상), 18+ ⛔(서버 콘텐츠 설정 없음) | `ChatThemeSettings` |
+| (우리만) 배경 무늬, 촘촘하게 보기, 이모지 크게 보기, 밀어서 답장 | 기준 앱: 이모지 크게 = `StickersActivity` `LargeEmoji`, 밀어서 답장은 항상 켜짐 | ✅ 기준 행 아래 "Secretgram" 묶음 | `LookPage`, `ChatHandlingCard` |
 
 ### 4.1 밤 모드 `ThemeActivity(THEME_TYPE_NIGHT)`
 | 항목 | 우리 상태 |
 |---|---|
-| `AutoNightDisabled` Disabled / `AutoNightScheduled` Scheduled / `AutoNightAdaptive` Adaptive / `AutoNightSystemDefault` System Default | 🟡 System만(`theme=system`) |
-| 예약: `AutoNightSchedule`, `AutoNightLocation` "Use Local Sunset & Sunrise", `AutoNightFrom`, `AutoNightTo`, `AutoNightUpdateLocation` | 🔴 |
-| 밝기: `AutoNightBrightness` "Brightness threshold", `AutoNightBrightnessInfo` | 🔴 |
-| `AutoNightPreferred` "Preferred night theme" | 🔴 |
+| `AutoNightDisabled` Disabled / `AutoNightScheduled` Scheduled / `AutoNightAdaptive` Adaptive / `AutoNightSystemDefault` System Default | ✅ 넷 다 (`Look.nightMode`, `Look.isNight` = `Theme.needSwitchToTheme`). 테마를 직접 고르면 자동 밤 모드 꺼짐 + 알림(`turnOffAutoNight`) |
+| 예약: `AutoNightSchedule`, `AutoNightLocation` "Use Local Sunset & Sunrise", `AutoNightFrom`, `AutoNightTo`, `AutoNightUpdateLocation` | ✅ 시작·끝(시간 고르기, 기본 22:00–08:00), 일몰·일출(기기 위치 한 번 → `SunTimes.kt`, 설명 `AutoNightUpdateLocationInfo`에 시각). 🟡 도시 이름 대신 좌표(지오코더 없음), PC는 위치 없음 |
+| 밝기: `AutoNightBrightness` "Brightness threshold", `AutoNightBrightnessInfo` | 🟡 슬라이더·설명·판정 ✅, 밝기 센서 값은 `TreePlatform.ambientLight`로 받게 해 둠 — 안드로이드 쪽 센서 연결 🔴(여기서 안드로이드 빌드 불가) |
+| `AutoNightPreferred` "Preferred night theme" | ✅ 어두운 테마 둘(Dark, Night) + 강조색 |
 
 ### 4.2 배경 `WallpapersListActivity` / 대화별 테마 `ChatThemeBottomSheet`
 | 항목 | 우리 상태 |
@@ -336,20 +337,22 @@
 
 ## 20. 대화 폴더 `FiltersSetupActivity` / `FilterCreateActivity` / `FilterChatlistActivity`
 
+구현: `Folders.kt` (2026-11-29, 웨이브 B7). 엔진 `crates/tree-client/src/organize.rs` (손으로 넣은 대화 읽기 `folder_hand_chats` 추가).
+
 | 항목 (키 = English) | 메모 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
-| 위 그림 + `CreateNewFilterInfo` | Lottie `filters` | 🔴 | |
-| 머리 `Filters` "Folders": 폴더 행(이름 + 포함 요약 `FilterAllChats`/`FilterContacts`/…, 끌어서 순서 `FilterReorder`, 공유 아이콘 `FilterShare`, 더보기 `FilterEditItem` Edit / `FilterDeleteItem` Delete) | 첫 행 "All Chats"는 프리미엄이면 이동 가능 | 🟡 이름·대화 수·삭제 ✅, 순서·편집·요약 🔴 | `Organize.kt` `FoldersCard` |
-| `CreateNewFilter` "Create New Folder" | | ✅ | `FoldersCard` "새 폴더" |
-| 추천 `FilterRecommended` (안 읽음·개인·…) | | 🟡 기본 폴더 켬/끔 | `user.default_folders` |
-| `FolderShowTags` "Show Folder Tags" + `FolderShowTagsInfo(Premium)` | 대화 행에 폴더 색 태그 | 🔴 | |
-| 폴더 만들기: 이름 입력(이모지 이름, `FilterNameAnimationsDisable`) | | ✅ 이름 | `FoldersCard` 대화상자 |
-| `FilterInclude`: `FilterAddChats` "Add Chats" + 종류 `FilterContacts` Contacts / `FilterNonContacts` Non Contacts / `FilterGroups` Groups / `FilterChannels` Channels / `FilterBots` Bots | | 🟡 대화 고르기만, 종류 규칙 🔴 | |
-| `FilterExclude`: `FilterRemoveChats` + `FilterMuted` Muted / `FilterRead` Read / `FilterArchived` Archived | | 🔴 | |
-| `FolderTagColor` "Folder color in chat list" (색 7개 + `FolderTagNoColor`) | 프리미엄 | 🔴 | |
-| `FilterShareFolder` → `FilterShareFolderButton` "Create an Invite Link", 링크 목록(`CopyLink`, `GetQRCode`, `DeleteLink`), 공유할 대화 고르기 `FilterChatlistActivity` (`FilterInviteHint`, `EditName`, `RevokeLink`) | 한도 `chatlistInvitesLimitDefault`=3 | 🔴 | |
-| `FilterDelete` "Delete Folder" (빨강) | | ✅ | |
-| 한도: 폴더 `dialogFiltersLimitDefault`=10(프리미엄 20), 폴더 안 대화 100(200), 폴더 안 고정 5(10) | `LimitReachedFolders`, `LimitReachedChatInFolders` | 🔴 한도 안내 | |
+| 위 그림 + `CreateNewFilterInfo` | Lottie `filters` | ✅ 문구 + 폴더 아이콘(기준 Lottie 그림은 안 가져옴) | `FiltersSetupPage` |
+| 머리 `Filters` "Folders": 폴더 행(이름 + 포함 요약 `FilterAllChats`/`FilterContacts`/…/`Exception`, 끌어서 순서 `FilterReorder`, 공유 아이콘 `FilterShare`, 더보기 `FilterEditItem` Edit / `FilterDeleteItem` Delete) | 첫 행 "All Chats"는 프리미엄이면 이동 가능 | ✅ 이름·요약(`FiltersSetupActivity.java:491-549`)·⋮ 편집/삭제(+확인 창)·순서(위로/아래로). 🟡 끌어서 순서 대신 메뉴, 공유 아이콘 🔴(초대 링크 없음) | `FiltersSetupPage` |
+| `CreateNewFilter` "Create New Folder" | 한도 10 | ✅ → 새 폴더 편집 화면 | `FolderEditScreen("")` |
+| 추천 `FilterRecommended` | 기준은 서버가 줌 | 🟡 서버 추천 없음 → 기준 문구에 있는 두 개(`FilterNameUnread` 안 읽음, `FilterNameNonMuted` 알림 켠 대화) + "추가" | `FiltersSetupPage` |
+| `FolderShowTags` "Show Folder Tags" + `FolderShowTagsInfo(Premium)` | 대화 행에 폴더 색 태그 | ✅ 프리미엄일 때(기준과 같음), 태그 14.66dp·10sp 대문자·밤 20%/낮 10% (`DialogCellTags`) | `ChatList.kt` `FolderTags` |
+| 폴더 만들기: 이름 입력(이모지 이름, `FilterNameAnimationsDisable`) | | ✅ 이름(12자) / 이모지 움직임 끄기 🔴 | `FolderEditScreen` |
+| `FilterInclude`: `FilterAddChats` "Add Chats" + 종류 `FilterContacts` / `FilterNonContacts` / `FilterGroups` / `FilterChannels` / `FilterBots` | | ✅ 고르기 화면("대화 종류" + "대화" 체크), 고른 종류·대화는 목록에서 ✕로 빼기, 설명 `FilterIncludeInfo` | `ChatPicker` |
+| `FilterExclude`: `FilterRemoveChats` + `FilterMuted` / `FilterRead` / `FilterArchived` | | ✅ 같은 방식, 설명 `FilterExcludeInfo` | `ChatPicker` |
+| `FolderTagColor` "Folder color in chat list" (색 7개 + `FolderTagNoColor`) | 프리미엄 | ✅ 머리에 태그 미리보기 + 이름 색 7개 + 태그 없음, 새 폴더는 아무 색(`FilterCreateActivity.java:204`). 색은 이 기기에만 저장(`Look.folderColors`) | `FolderEditScreen` |
+| `FilterShareFolder` → `FilterShareFolderButton` "Create an Invite Link", 링크 목록(`CopyLink`, `GetQRCode`, `DeleteLink`), 공유할 대화 고르기 `FilterChatlistActivity` (`FilterInviteHint`, `EditName`, `RevokeLink`) | 한도 `chatlistInvitesLimitDefault`=3 | 🔴 폴더 초대 링크는 서버에 "대화 묶음 초대" 저장소와, 받는 쪽이 각 대화(MLS 그룹)에 들어가는 절차가 새로 필요 — 큰 설계라 이번엔 못 함 | |
+| `FilterDelete` "Delete Folder" (빨강) | | ✅ + 확인 창 `FilterDeleteAlert` | |
+| 한도: 폴더 `dialogFiltersLimitDefault`=10(프리미엄 20), 폴더 안 대화 100(200), 폴더 안 고정 5(10) | `LimitReachedFolders`, `LimitReachedChatInFolders` | 🟡 폴더 10개 한도(넘으면 만들기 대신 안내), 프리미엄 20·대화 수 한도 🔴 | |
 | 대화 → 폴더 넣기 | | ✅ | `FolderPickDialog` |
 
 ---
@@ -435,10 +438,10 @@
 | 항목 (키 = English) | 치수·메모 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
 | 제목(앱 이름) / 보관함 안에서 `ArchivedChats` "Archived Chats" | | ✅ "Secretgram" 큰 제목 | `ChatList.kt` `ChatListScreen` `BigHeader` |
-| 암호 잠금 자물쇠 아이콘 | 잠금 켜면 보임 | 🔴 | |
-| 다운로드 아이콘 `DownloadsTabs` | 받는 중일 때 | 🔴 | |
+| 암호 잠금 자물쇠 아이콘 | 잠금 켜면 보임 | ✅ 앱 잠금 켜면 보이고 누르면 바로 잠금 (`DialogsActivity.java:3193`) | `ChatList.kt` 머리 |
+| 다운로드 아이콘 `DownloadsTabs` | 받는 중일 때 | 🔴 받기 목록 화면 없음 | |
 | 검색 | | ✅ | |
-| 스토리 줄(`DialogStoriesCell`), 내 스토리 `AddStory`, 메뉴 `ArchivedStories`, `SavedStories`, `StoryCameraHint` | | 🔴 | |
+| 스토리 줄(`DialogStoriesCell`), 내 스토리 `AddStory`, 메뉴 `ArchivedStories`, `SavedStories`, `StoryCameraHint` | | ⛔ 스토리 기능 없음(45장) | |
 | "+"/더보기 메뉴: `SwitchThemeToDay`/`SwitchThemeToNight`, `NewGroup` "New Group", `SavedMessages` "Saved Messages", `WalletAttachMoney`, 봇 메뉴, `Settings`, 프록시 `MenuProxyTitle` | | 🟡 연필 단추 메뉴에 새 그룹·QR 친구·새 채널·링크 참여·나에게 메모 | `ChatListScreen` FAB 메뉴 |
 | 새 메시지 둥근 단추(연필) `NewMessageTitle` → 연락처 고르기(새 그룹·새 채널·연락처) + 위에 카메라(스토리) 단추 | FAB 56dp | 🟡 연필 → 메뉴(연락처 고르기 화면 없음) | |
 | 상단 알림 카드: `PasskeyPopupTitle`, `GraceTitle`, `BirthdaySetupTitle` "Add your birthday!" | | 🔴 | |
@@ -447,15 +450,15 @@
 ### 25.2 폴더 탭 `FilterTabsView`
 | 항목 | 치수 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
-| 탭(`FilterAllChats` "All Chats", 좁으면 `FilterAllChatsShort`) + 폴더 이름 + 안 읽음 수(둥근 11.5dp) + 밑줄 표시 | 높이 `FILTER_TABS_HEIGHT`=36dp | 🟡 알약 칩(채움 색), 안 읽음 수 🔴 | `FolderChips` |
-| 탭 길게: `FilterEdit` "Edit folder"/`FilterEditAll` "Edit folders", `LinkActionShare` Share, `MarkAllAsRead` "Mark all as read", `FilterMuteAll`/`FilterUnmuteAll`, `FilterReorder` Reorder, `FilterDeleteItem` Delete | | 🔴 | |
-| 탭 끌어서 순서 | | 🔴 | |
-| 옆으로 밀어 폴더 넘기기 | | 🔴 | |
+| 탭(`FilterAllChats` "All Chats", 좁으면 `FilterAllChatsShort`) + 폴더 이름 + 안 읽음 수(둥근 11.5dp) + 밑줄 표시 | 높이 `FILTER_TABS_HEIGHT`=36dp | ✅ 36dp, 14sp Medium, 고른 탭 28dp 알약(`actionBarTabLine` 31/255, 반지름 14), 안 읽음 17.33dp·11sp (`FilterTabsView.java:177-179, 909-919, 1510`) | `FolderChips` |
+| 탭 길게: `FilterEdit` "Edit folder"/`FilterEditAll` "Edit folders", `LinkActionShare` Share, `MarkAllAsRead` "Mark all as read", `FilterMuteAll`/`FilterUnmuteAll`, `FilterReorder` Reorder, `FilterDeleteItem` Delete | | ✅ 기준 순서(`DialogsActivity.java:3721-3751`), Reorder는 왼쪽/오른쪽 옮기기, Share 🔴(폴더 초대 링크 없음) | `ChatListActions.kt` `FolderTabMenu` |
+| 탭 끌어서 순서 | | 🟡 메뉴로 왼쪽/오른쪽 | |
+| 옆으로 밀어 폴더 넘기기 | | ✅ 밀기 동작이 "Change Folder"일 때(기준과 같음) | `ChatList.kt` `folderPaging` |
 
 ### 25.3 대화 행 `DialogCell`
 | 항목 | 치수 | 우리 상태 |
 |---|---|---|
-| 두 줄 70dp(사진 52dp, x=11 y=9) / 세 줄 76dp(사진 56dp, y=11), 사이 구분선 | 이름 16~17sp 굵게, 글 15~16sp, 시간 12sp, 안 읽음 수 12sp | ✅ 두 줄(70dp, 52dp, 11dp), 세 줄 🔴 — `ChatRow`, `Dims.dialogRow` |
+| 두 줄 70dp(사진 52dp, x=11 y=9) / 세 줄 76dp(사진 56dp, y=11), 사이 구분선 | 이름 16~17sp 굵게, 글 15~16sp, 시간 12sp, 안 읽음 수 12sp | ✅ 두 줄·세 줄(대화 설정 "Chat list view") — `ChatRow` |
 | 이름 옆 표시: 확인 배지, 프리미엄 별/이모지 상태, 음소거 아이콘, 비밀 대화 자물쇠, 봇·채널 아이콘 | | 🟡 음소거·"채널" 태그 |
 | 보낸 사람 이름 "나:"/이름: (`dialogs_messageNamePaint` 14sp) | | ✅ |
 | 글 미리보기 안 사진·영상 작은 그림(최대 3개, thumbSize) | | 🔴 |
@@ -463,40 +466,40 @@
 | 임시 저장 "Draft:" 빨강 | | ✅ |
 | 시간 + 보냄/읽음 체크 | | ✅ |
 | 안 읽음 수(음소거면 회색), @멘션 표시, 반응 표시(하트), 고정 핀, 안 읽음 표시 점 | | 🟡 수·핀·점 ✅, 멘션·반응 표시 🔴 |
-| 폴더 태그(색 이름표) | | 🔴 |
+| 폴더 태그(색 이름표) | | ✅ "Show Folder Tags"(프리미엄) — `FolderTags` |
 | 온라인 점(사진 오른쪽 아래) | | 🔴 목록에선 없음 |
-| 스토리 고리(사진 둘레) | | 🔴 |
+| 스토리 고리(사진 둘레) | | ⛔ 스토리 없음 |
 
 ### 25.4 밀기 `SwipeGestureSettingsView` (기본: 왼쪽으로 밀면 보관, 폴더 안이면 폴더 바꾸기)
-| `SwipeSettingsPin`, `SwipeSettingsRead`, `SwipeSettingsArchive`, `SwipeSettingsMute`, `SwipeSettingsDelete`, `SwipeSettingsFolders` | 🔴 (`docs/PARITY.md` W5) |
+| `SwipeSettingsPin`, `SwipeSettingsRead`, `SwipeSettingsArchive`, `SwipeSettingsMute`, `SwipeSettingsDelete`, `SwipeSettingsFolders` | ✅ 6가지(B1), "Change Folder" = 목록 밀어 폴더 넘기기(B7). 기준의 기본값(폴더 있으면 Change Folder)은 🟡 우리 기본은 보관 |
 |---|---|
 
 ### 25.5 길게 누르기 → 고르기 모드 액션바 + 미리보기 메뉴
 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
-| 고르기 모드(여러 개): 액션바 `PinMessage`/`UnpinMessage` Pin, `Mute`/`Unmute`, `Archive`, `Delete`; 더보기 `DialogPin`, `FilterAddTo` "Add to folder", `FilterRemoveFrom` "Remove from folder", `MarkAsRead`/`MarkAsUnread`, `ClearHistory` "Clear history", `BlockUser` "Block user" | msg_pin, msg_mute, msg_archive, msg_delete, msg_addfolder… | 🔴 여러 개 고르기 없음 | |
-| 한 대화 길게(미리보기 + 메뉴): `MarkAsRead`/`MarkAsUnread`, `DialogPin`/`DialogUnpin`, `Mute`/`Unmute`, `Delete` | | 🟡 드롭다운: 고정, 알림 끄기, 폴더에 넣기, 위로 올리기, 보관, 읽음 표시 ✅ / 미리보기·삭제·기록 지우기 🔴 | `ChatRow` `DropdownMenu` |
-| 삭제 확인: `ClearHistory`, `ClearHistoryCache` "Delete from cache", 상대에게서도 지우기 체크 | | 🔴 | |
-| 보관하면 알림(`ArchiveHidden` 등)·되돌리기 막대 `UndoView` | | 🔴 | |
+| 고르기 모드(여러 개): 액션바 `PinMessage`/`UnpinMessage` Pin, `Mute`/`Unmute`, `Archive`, `Delete`; 더보기 `DialogPin`, `FilterAddTo` "Add to folder", `FilterRemoveFrom` "Remove from folder", `MarkAsRead`/`MarkAsUnread`, `ClearHistory` "Clear history", `BlockUser` "Block user" | msg_pin, msg_mute, msg_archive, msg_delete, msg_addfolder… | ✅ (B1) 고정·알림·보관·삭제 + 더보기 읽음/안 읽음·폴더에 넣기/빼기·기록 지우기. `BlockUser` 🔴 | `ChatListActions.kt` `ChatSelectionBar` |
+| 한 대화 길게(미리보기 + 메뉴): `MarkAsRead`/`MarkAsUnread`, `DialogPin`/`DialogUnpin`, `Mute`/`Unmute`, `Delete` | | 🟡 길게 = 고르기 모드(위 액션바에 같은 항목) ✅, 대화 미리보기 창 🔴 | `ChatRow` |
+| 삭제 확인: `ClearHistory`, `ClearHistoryCache` "Delete from cache", 상대에게서도 지우기 체크 | | ✅ (B1) 상대에게서도 지우기 체크, "Delete from cache" 🔴 | `DeleteChatsDialog` |
+| 보관하면 알림(`ArchiveHidden` 등)·되돌리기 막대 `UndoView` | | ✅ 되돌리기 막대(B1), 보관함 숨김/고정 알림 | `UndoBar` |
 
 ### 25.6 보관함
 | 항목 | 우리 상태 | 우리 위치 |
 |---|---|---|
-| 목록 맨 위 "Archived Chats" 행(보관 아이콘 사진, 안 읽은 수), 당겨 내리면 보이는 숨김 보관함, 길게: `PinInTheList`/`HideAboveTheList`, `ArchiveSettings`, `HowDoesItWork` | 🟡 행 ✅, 숨김·메뉴 🔴 | `ChatListScreen` |
+| 목록 맨 위 "Archived Chats" 행(보관 아이콘 사진, 안 읽은 수), 당겨 내리면 보이는 숨김 보관함, 길게: `PinInTheList`/`HideAboveTheList`, `ArchiveSettings`, `HowDoesItWork` | ✅ 행, 길게 메뉴 셋 다, 숨기면 목록이 보관함 다음부터 시작(위로 당기면 보임) + 알림 `ArchiveHidden`/`ArchivePinned`, "어떻게 작동하나요?" = `ArchiveHintHeader1-3` | `ChatList.kt` `ArchiveHelpDialog` |
 | 보관함 설정 `ArchiveSettingsActivity`: `ArchiveSettingUnmutedFolders` "Unmuted chats" → "Always keep archived", `ArchiveSettingUnmutedChats` "Chats from folders" → "Always keep archived", `NewChatsFromNonContacts` → `NewChatsFromNonContactsCheck` "Automatically archive" | 🟡 새 메시지 오면 보관 해제 `user.unarchive_on_message`(엔진) | 
 | 보관된 스토리 `ArchivedStories` | 🔴 |
 
 ### 25.7 검색 `SearchViewPager` / `FiltersView`
 | 탭 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| `SearchAllChatsShort` "Chats" (대화·사람·최근 검색·전체 검색) | 🟡 메시지 검색 결과만(대화 이름·사람 섹션 없음) | `SearchResults` |
+| `SearchAllChatsShort` "Chats" (대화·사람·최근 검색·전체 검색) | ✅ 최근(지우기 `ClearSearch`), 대화 이름, 사람(연락처), 메시지(이 기기 안). 전체(서버) 검색 ⛔(서버가 대화를 모름) | `ChatListSearch.kt` `ChatSearch` |
 | `ChannelsTab` "Channels" (추천 채널, `NoChannelsTitle`) | 🟡 공개 공간 화면 따로 | `Spaces.kt` `PublicScreen` |
 | `AppsTab` "Apps" (미니앱 봇) | 🔴 | |
 | `SearchPosts` "Posts" / `PublicPostsTabs` "Public Posts" (해시태그) | 🔴 | |
 | `SharedMediaTab2` Media / `SharedLinksTab2` Links / `SharedFilesTab2` Files / `SharedMusicTab2` Music / `SharedVoiceTab2` Voice | 🔴 | |
 | `DownloadsTabs` "Downloads" (받는 중·받은 것) | 🔴 | |
 | 날짜·대화 필터 칩(`ArchiveSearchFilter` 등), 고르기 모드(`Forward`, `Delete`, 메시지로 가기) | 🔴 | |
-| 최근 찾은 사람 줄(가로 사진), `ClearSearch` | 🔴 | |
+| 최근 찾은 사람 줄(가로 사진), `ClearSearch` | 🟡 최근 대화 목록(세로) + 지우기 ✅, 가로 사진 줄 🔴 | `ChatSearch` |
 
 ---
 

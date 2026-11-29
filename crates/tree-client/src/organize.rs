@@ -396,6 +396,11 @@ impl Session {
         Ok(self.json::<BTreeMap<String, FolderRules>>(K_FOLDER_RULES)?.remove(name).unwrap_or_default())
     }
 
+    /// The chats put into a user folder by hand (group hex), without the ones its rules bring in.
+    pub fn folder_hand_chats(&self, name: &str) -> Result<Vec<String>, Error> {
+        Ok(self.json::<Folders>(K_FOLDERS)?.0.remove(name).map(|s| s.into_iter().collect()).unwrap_or_default())
+    }
+
     pub fn set_folder_rules(&self, name: &str, rules: &FolderRules) -> Result<(), Error> {
         if !self.json::<Folders>(K_FOLDERS)?.0.contains_key(name) {
             return Err(Error::Usage("no such folder".into()));

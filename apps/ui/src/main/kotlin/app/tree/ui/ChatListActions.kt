@@ -237,85 +237,41 @@ internal fun UndoBar(pending: Pending?, onGone: () -> Unit, modifier: Modifier) 
     }
 }
 
-/** Folder tab long press (reference FilterTabsView): edit, read all, reorder, delete. */
+/**
+ * Folder tab long press, in the reference order (DialogsActivity.java:3721-3751): reorder (here:
+ * move left / right), edit folder (All Chats: edit folders), mute / unmute all, mark all as read,
+ * delete. "Share" needs folder invite links (not yet, see PARITY_SCREENS §20).
+ */
 @Composable
-internal fun FolderTabMenu(model: AppModel, state: UiState, name: String, open: Boolean, onDismiss: () -> Unit, onEdit: () -> Unit) {
+internal fun FolderTabMenu(model: AppModel, state: UiState, name: String?, open: Boolean, onDismiss: () -> Unit, onEdit: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
     val user = state.folders.firstOrNull { it.name == name && it.kind == "user" }
+    val ids = if (name == null) state.chats.map { it.id } else state.folders.firstOrNull { it.name == name }?.chats.orEmpty()
+    val chats = state.chats.filter { it.id in ids && !it.archived }
     DropdownMenu(open, onDismiss) {
-        if (user != null) DropdownMenuItem({ Text(t("폴더 편집", "Edit folder")) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { onDismiss(); onEdit() })
-        DropdownMenuItem({ Text(t("모두 읽음으로 표시", "Mark all as read")) }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) }, onClick = {
-            onDismiss()
-            scope.launch { state.folders.firstOrNull { it.name == name }?.chats?.forEach { model.markChatRead(it) } }
-        })
         if (user != null) {
             val users = state.folders.filter { it.kind == "user" }.map { it.name }
-            val i = users.indexOf(name)
-            if (i > 0) DropdownMenuItem({ Text(t("왼쪽으로", "Move left")) }, onClick = {
-                onDismiss(); scope.launch { model.setFolderOrder(users.toMutableList().apply { removeAt(i); add(i - 1, name) }) }
+            val i = users.indexOf(user.name)
+            if (i > 0) DropdownMenuItem({ Text(t("순서: 왼쪽으로", "Reorder: move left")) }, onClick = {
+                onDismiss(); scope.launch { model.setFolderOrder(users.toMutableList().apply { removeAt(i); add(i - 1, user.name) }) }
             })
-            if (i in 0 until users.lastIndex) DropdownMenuItem({ Text(t("오른쪽으로", "Move right")) }, onClick = {
-                onDismiss(); scope.launch { model.setFolderOrder(users.toMutableList().apply { removeAt(i); add(i + 1, name) }) }
-            })
-            DropdownMenuItem({ Text(t("폴더 삭제", "Delete folder"), color = extra.danger) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = extra.danger) }, onClick = {
-                onDismiss(); scope.launch { model.deleteFolder(name); model.showFolder(null) }
+            if (i in 0 until users.lastIndex) DropdownMenuItem({ Text(t("순서: 오른쪽으로", "Reorder: move right")) }, onClick = {
+                onDismiss(); scope.launch { model.setFolderOrder(users.toMutableList().apply { removeAt(i); add(i + 1, user.name) }) }
             })
         }
-    }
-}
-
-/** The folder editor (reference FilterCreateActivity): name, kinds of chats in, exclusions, chats in and out by hand. */
-@Composable
-internal fun FolderEditScreen(model: AppModel, nav: TreeNav, state: UiState, name: String) {
-    val scope = rememberCoroutineScope()
-    var title by remember { mutableStateOf(name) }
-    var rules by remember { mutableStateOf<uniffi.tree_ffi.FolderRules?>(null) }
-    LaunchedEffect(name) { rules = model.folderRules(name) ?: uniffi.tree_ffi.FolderRules(false, false, false, false, false, false, false, false, emptyList()) }
-    val r = rules ?: return
-    val inFolder = state.folders.firstOrNull { it.name == name }?.chats.orEmpty()
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BackHeader(t("폴더 편집", "Edit folder"), { nav.pop() }) {
-            TextButton(onClick = {
-                scope.launch {
-                    model.setFolderRules(name, r)
-                    if (title.isNotBlank() && title.trim() != name) model.renameFolder(name, title.trim())
-                    nav.pop()
-                }
-            }) { Text(t("저장", "Save"), fontWeight = FontWeight.Medium) }
+        DropdownMenuItem({ Text(if (name == null) t("폴더 편집", "Edit folders") else t("폴더 편집", "Edit folder")) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { onDismiss(); onEdit(name) })
+        if (name != null && chats.isNotEmpty()) {
+            val muteAll = chats.any { !it.muted }
+            DropdownMenuItem({ Text(if (muteAll) t("모두 알림 끄기", "Mute All") else t("모두 알림 켜기", "Unmute All")) }, leadingIcon = { Icon(Icons.Rounded.NotificationsOff, null) }, onClick = {
+                onDismiss(); scope.launch { chats.forEach { if (muteAll) model.mute(it.id, null) else model.unmute(it.id) } }
+            })
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
-            CardGroup(title = t("폴더 이름", "Folder name")) {
-                OutlinedTextField(title, { title = it.take(64) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
-            }
-            CardGroup(title = t("포함할 대화", "Included chats")) {
-                SwitchRow(t("연락처", "Contacts"), null, r.contacts) { rules = r.copy(contacts = it) }
-                SwitchRow(t("연락처가 아닌 사람", "Non-contacts"), null, r.nonContacts) { rules = r.copy(nonContacts = it) }
-                SwitchRow(t("그룹", "Groups"), null, r.groups) { rules = r.copy(groups = it) }
-                SwitchRow(t("채널", "Channels"), null, r.channels) { rules = r.copy(channels = it) }
-                SwitchRow(t("봇", "Bots"), null, r.bots) { rules = r.copy(bots = it) }
-            }
-            CardGroup(title = t("제외할 대화", "Excluded chats")) {
-                SwitchRow(t("알림 끈 대화", "Muted"), null, r.excludeMuted) { rules = r.copy(excludeMuted = it) }
-                SwitchRow(t("읽은 대화", "Read"), null, r.excludeRead) { rules = r.copy(excludeRead = it) }
-                SwitchRow(t("보관된 대화", "Archived"), null, r.excludeArchived) { rules = r.copy(excludeArchived = it) }
-            }
-            CardGroup(title = t("대화마다", "Each chat")) {
-                state.chats.filter { it.id != state.notes && it.status == "accepted" }.forEach { c ->
-                    val shown = c.id in inFolder && c.id !in r.excluded
-                    Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(c.title, c.peer ?: c.id, 40.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(c.title, style = TgText.dialogName, modifier = Modifier.weight(1f), maxLines = 1)
-                        Checkbox(shown, { on ->
-                            scope.launch {
-                                if (on) { rules = r.copy(excluded = r.excluded - c.id); model.fileChat(name, c.id, true) }
-                                else { model.fileChat(name, c.id, false); rules = r.copy(excluded = r.excluded + c.id) }
-                            }
-                        })
-                    }
-                }
-            }
-        }
+        if (chats.any { it.unread > 0 || it.markedUnread }) DropdownMenuItem({ Text(t("모두 읽음으로 표시", "Mark all as read")) }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) }, onClick = {
+            onDismiss(); scope.launch { chats.filter { it.unread > 0 || it.markedUnread }.forEach { model.markChatRead(it.id) } }
+        })
+        if (user != null) DropdownMenuItem({ Text(t("삭제", "Delete"), color = extra.danger) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = extra.danger) }, onClick = {
+            onDismiss(); scope.launch { model.deleteFolder(user.name); model.showFolder(null) }
+        })
     }
 }
 
@@ -323,7 +279,7 @@ internal fun FolderEditScreen(model: AppModel, nav: TreeNav, state: UiState, nam
 @Composable
 internal fun SwipeSettingCard() {
     val look by Looks.state.collectAsState()
-    CardGroup(title = t("대화 목록 밀기", "Chat list swipe")) {
+    CardGroup(title = t("대화 목록 밀기", "Chat list swipe gesture")) {
         app.tree.shared.Look.SWIPES.forEach { k ->
             Row(Modifier.fillMaxWidth().clickable { Looks.update { it.copy(swipeAction = k) } }.height(Dims.settingsRow).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(swipeIcon(k), null, tint = swipeColor(k), modifier = Modifier.size(24.dp))

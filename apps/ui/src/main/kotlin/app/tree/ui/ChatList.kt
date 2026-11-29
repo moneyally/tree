@@ -48,6 +48,10 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -89,6 +93,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
     var query by remember { mutableStateOf("") }
     val botFatherLines by model.botFather.lines.collectAsState()
     var fabMenu by remember { mutableStateOf(false) }
+    var archiveHelp by remember { mutableStateOf(false) }
     var joinDialog by remember { mutableStateOf(false) }
     var channelDialog by remember { mutableStateOf(false) }
     val search by model.device.search.collectAsState()
@@ -108,7 +113,10 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         hidden = hidden + ids
         pending = Pending(text, commit = { commit(); hidden = hidden - ids.toSet() }, undo = { hidden = hidden - ids.toSet() })
     }
-    val swipe = app.tree.shared.Looks.state.collectAsState().value.swipeAction
+    val look by app.tree.shared.Looks.state.collectAsState()
+    // "Change Folder" swipes the whole list between folder tabs; without folders it falls back to archive (SharedConfig.getChatSwipeAction).
+    val pageFolders = look.swipeAction == "folders" && state.folders.isNotEmpty()
+    val swipe = if (look.swipeAction == "folders" && !pageFolders) "archive" else look.swipeAction
     fun swiped(c: Chat) {
         when (swipe) {
             "pin" -> scope.launch { model.pin(c.id, !c.pinned) }
@@ -121,7 +129,8 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
     }
 
     // The compose button hides while scrolling down and comes back on the way up (CHATLIST_SPEC §8).
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val archiveShown = !state.showArchived && state.chats.any { it.archived }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = if (look.archiveHidden && archiveShown && requests.isEmpty()) 1 else 0)
     var fabShown by remember { mutableStateOf(true) }
     androidx.compose.runtime.LaunchedEffect(listState) {
         var last = 0
@@ -153,6 +162,10 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     Logo(26.dp)
                     Spacer(Modifier.width(10.dp))
                     Text("Secretgram", fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    // The passcode lock (DialogsActivity.java:3193): shown while app lock is on, tap to lock now.
+                    if (state.features.any { it.key == "user.app_lock" && it.applied }) IconButton(onClick = { scope.launch { model.lockIfEnabled() } }) {
+                        Icon(Icons.Rounded.LockOpen, t("지금 잠그기", "Lock now"))
+                    }
                     Box {
                         IconButton(onClick = { topMenu = true }) { Icon(Icons.Rounded.MoreVert, t("더 보기", "More")) }
                         DropdownMenu(topMenu, { topMenu = false }) {
@@ -163,7 +176,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                         }
                     }
                 }
-                FolderChips(model, state) { nav.push(Route.FolderEdit(it)) }
+                FolderChips(model, state) { k -> nav.push(if (k == null || state.folders.none { it.name == k && it.kind == "user" }) Route.Settings("folders") else Route.FolderEdit(k)) }
                 // Search pill (§3): 40 dp, 11 dp from the edges, radius 20, text colour at 7 % (night) / 5 % (day).
                 val ink = MaterialTheme.colorScheme.onSurface
                 val night = MaterialTheme.colorScheme.background.luminance() < 0.4f
@@ -177,12 +190,11 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     Text(t("대화 검색", "Search Chats"), fontSize = 15.sp, color = ink.copy(alpha = 0.5f))
                 }
             }
-            if (searching && query.isNotBlank()) {
-                if (botFatherMatches(query)) BotFatherRow(model) { nav.push(Route.BotFather) }
-                SearchResults(model, nav, state, search.results)
+            if (searching) {
+                ChatSearch(model, platform, nav, state, query, search.results)
                 return@Column
             }
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 110.dp)) {
+            LazyColumn(Modifier.fillMaxSize().folderPaging(pageFolders, state, model), state = listState, contentPadding = PaddingValues(bottom = 110.dp)) {
                 if (requests.isNotEmpty() && !state.showArchived) {
                     item {
                         RequestsBanner(requests.size) { model.showArchived(false); scope.launch { model.openChat(requests.first().id) }; nav.push(Route.Chat(requests.first().id)) }
@@ -215,15 +227,24 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                                 val n = state.chats.count { it.archived && (it.unread > 0 || it.markedUnread) }
                                 if (n > 0) CountBadge(n, true)
                             }
+                            // Archive row menu (DialogsActivity): pin in the list / hide above it, archive settings, how it works.
                             DropdownMenu(archMenu, { archMenu = false }) {
-                                DropdownMenuItem({ Text(t("보관함 설정", "Archive settings")) }, leadingIcon = { Icon(Icons.Rounded.Settings, null) }, onClick = { archMenu = false; nav.push(Route.Settings("archive")) })
+                                DropdownMenuItem({ Text(if (look.archiveHidden) t("목록에 고정", "Pin in the list") else t("목록 위로 숨기기", "Hide above the list")) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) }, onClick = {
+                                    archMenu = false
+                                    val hide = !look.archiveHidden
+                                    app.tree.shared.Looks.update { it.copy(archiveHidden = hide) }
+                                    model.notice(if (hide) t("보관함을 숨겼어요. 아래로 당기면 보여요.", "Archive hidden. Swipe down to see the archive.") else t("보관함을 고정했어요.", "Archive pinned."))
+                                    if (hide) scope.launch { listState.scrollToItem(1) }
+                                })
+                                DropdownMenuItem({ Text(t("보관함 설정", "Archive Settings")) }, leadingIcon = { Icon(Icons.Rounded.Settings, null) }, onClick = { archMenu = false; nav.push(Route.Settings("archive")) })
+                                DropdownMenuItem({ Text(t("어떻게 작동하나요?", "How does it work?")) }, leadingIcon = { Icon(Icons.Rounded.Archive, null) }, onClick = { archMenu = false; archiveHelp = true })
                             }
                         }
                     }
                 }
                 if (!state.showArchived && botFatherLines.isNotEmpty()) item(key = "botFather") { BotFatherRow(model) { nav.push(Route.BotFather) } }
                 items(list, key = { it.id }) { c ->
-                    SwipeToAct(enabled = picked.isEmpty() && c.id != state.notes, onAct = { swiped(c) }) {
+                    SwipeToAct(enabled = picked.isEmpty() && c.id != state.notes && !pageFolders, onAct = { swiped(c) }) {
                         ChatRow(model, platform, nav, state, c, selecting = picked.isNotEmpty(), selected = c.id in picked) {
                             picked = if (c.id in picked) picked - c.id else picked + c.id
                         }
@@ -275,6 +296,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         }
     }
     if (joinDialog) JoinDialog(model) { joinDialog = false }
+    if (archiveHelp) ArchiveHelpDialog { archiveHelp = false }
     if (channelDialog) {
         var name by remember { mutableStateOf("") }
         androidx.compose.material3.AlertDialog(
@@ -292,46 +314,95 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
     }
 }
 
-/** Folder tabs with unread counts; hold one for its menu (reference FilterTabsView). */
+/**
+ * Folder tabs (reference FilterTabsView): 36 dp, names in 14 sp Medium, 24 dp apart; the chosen
+ * one in a 28 dp pill of the tab line colour at 31/255 (radius 14); unread counts in a 17.33 dp
+ * pill, 11 sp. Hold one for its menu.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderChips(model: AppModel, state: UiState, onEdit: (String) -> Unit) {
-    val folders = listOf<Triple<String?, String, List<String>>>(Triple(null, t("전체", "All"), state.chats.map { it.id })) + state.folders.map { f ->
-        Triple(f.name, when (f.kind) {
-            "unread" -> t("안 읽음", "Unread")
-            "direct" -> t("1:1", "1:1")
-            "groups" -> t("그룹", "Groups")
-            "quiet" -> t("조용한 대화", "Quiet")
-            else -> f.name
-        }, f.chats)
-    }
+private fun FolderChips(model: AppModel, state: UiState, onEdit: (String?) -> Unit) {
+    val folders = listOf<Triple<String?, String, List<String>>>(Triple(null, t("모든 대화", "All Chats"), state.chats.map { it.id })) + state.folders.map { f -> Triple(f.name, folderLabel(f), f.chats) }
     if (folders.size <= 1) return
     val unreadIn = { ids: List<String> -> state.chats.count { it.id in ids && !it.muted && !it.archived && (it.unread > 0 || it.markedUnread) } }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().height(36.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 11.5.dp), verticalAlignment = Alignment.CenterVertically) {
         folders.forEach { (key, label, ids) ->
             val on = state.folder == key
             var menu by remember { mutableStateOf(false) }
             Box {
                 Row(
-                    Modifier.clip(RoundedCornerShape(18.dp))
-                        .background(if (on) MaterialTheme.colorScheme.primary else extra.card)
-                        .combinedClickable(onClick = { model.showFolder(key) }, onLongClick = { if (key != null) menu = true })
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.height(28.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (on) extra.tabLine.copy(alpha = 31f / 255f) else Color.Transparent)
+                        .combinedClickable(onClick = { model.showFolder(key) }, onLongClick = { menu = true })
+                        .padding(horizontal = 12.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                    Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = if (on) extra.tabActive else extra.tabInactive)
                     val n = unreadIn(ids)
                     if (n > 0) {
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp)) {
-                            Text(n.toString(), style = TgText.badge, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(5.dp))
+                        Box(Modifier.height(17.333.dp).widthIn(min = 17.333.dp).clip(RoundedCornerShape(8.667.dp)).background(if (on) extra.tabActive else extra.badgeMuted).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                            Text(n.toString(), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White, lineHeight = 12.sp)
                         }
                     }
                 }
-                if (key != null) FolderTabMenu(model, state, key, menu, { menu = false }) { onEdit(key) }
+                FolderTabMenu(model, state, key, menu, { menu = false }) { k -> onEdit(k) }
             }
         }
     }
+}
+
+/** A folder's tag colour on chat rows (FolderTagColor): one of the seven name colours, null for "No Tag". */
+@Composable
+internal fun folderTagColor(look: app.tree.shared.Look, name: String): Color? {
+    val i = look.folderColors[name] ?: TreeColors.slot(name)
+    return if (i < 0) null else extra.names[i % 7]
+}
+
+/** Folder tags under the preview (DialogCellTags): 14.66 dp, 4.66 dp sides, radius 4, 10 sp Medium capitals, 20 % (night) / 10 % (day) fill, 4 dp apart. */
+@Composable
+private fun FolderTags(tags: List<Pair<String, Color>>) {
+    val dark = isDarkTheme
+    Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        tags.take(3).forEach { (n, col) ->
+            Box(Modifier.height(14.66.dp).clip(RoundedCornerShape(4.dp)).background(col.copy(alpha = if (dark) 0.2f else 0.1f)).padding(horizontal = 4.66.dp), contentAlignment = Alignment.Center) {
+                Text(n.uppercase(), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, color = col, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** "Change Folder" swipe: dragging the list sideways moves to the next or previous folder tab. */
+private fun Modifier.folderPaging(on: Boolean, state: UiState, model: AppModel): Modifier = if (!on) this else this.pointerInput(state.folder, state.folders.size) {
+    var dx = 0f
+    detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
+        val keys = listOf<String?>(null) + state.folders.map { it.name }
+        val i = keys.indexOf(state.folder).coerceAtLeast(0)
+        val limit = 80.dp.toPx()
+        if (dx < -limit && i < keys.lastIndex) model.showFolder(keys[i + 1])
+        else if (dx > limit && i > 0) model.showFolder(keys[i - 1])
+    }) { _, d -> dx += d }
+}
+
+/** "How does it work?" on the archive row: the three archive hints (ArchiveHintHeader1-3 / ArchiveHintText1-3). */
+@Composable
+private fun ArchiveHelpDialog(onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(t("여기는 보관함이에요", "This is your Archive")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    t("알림 켠 대화", "Unmuted chats") to t("새 메시지가 오면 보관함에서 나와요.", "Chats with enabled notifications get unarchived when new messages arrive."),
+                    t("알림 끈 대화", "Muted chats") to t("새 메시지가 와도 보관함에 그대로 있어요.", "Chats with disabled notifications stay archived when new messages arrive."),
+                    t("고정한 대화", "Pinned chats") to t("보관한 대화는 개수 제한 없이 위에 고정할 수 있어요.", "You can pin an unlimited number of archived chats to the top."),
+                ).forEach { (h, b) ->
+                    Column { Text(h, style = MaterialTheme.typography.titleSmall); Text(b, color = extra.muted, style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(t("알겠어요", "Got it"), fontWeight = FontWeight.Medium) } },
+    )
 }
 
 /** The undo bar above the tabs. */
@@ -363,6 +434,13 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
     val me = model.session?.memberId()
     val last = c.last
     val isNotes = c.id == state.notes
+    val look by app.tree.shared.Looks.state.collectAsState()
+    // Three lines (DialogCell heightThreeLines 76, avatar 56 at 11) or two (70, 52 at 9); folder tags add 3 dp (addHeightForTags).
+    val three = look.threeLines
+    // Folder tags are a premium feature in the reference (FolderShowTagsInfoPremium).
+    val tags = if (look.folderTags && state.premium?.active == true) state.folders.filter { f -> f.kind == "user" && c.id in f.chats && f.name != state.folder }
+        .mapNotNull { f -> folderTagColor(look, f.name)?.let { f.name to it } } else emptyList()
+    val avatar = if (three) 56.dp else Dims.dialogAvatar
     Box {
         Row(
             Modifier.fillMaxWidth()
@@ -370,17 +448,17 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                 // Hold to pick chats (reference action mode); while picking, a tap picks.
                 .combinedClickable(onClick = { if (selecting) onSelect() else nav.push(Route.Chat(c.id)) }, onLongClick = onSelect)
                 // Reference dialog row (two lines): 70 dp high, 52 dp photo 11 dp from the edge, text from 76 dp.
-                .height(Dims.dialogRow).padding(start = 11.dp, end = 12.dp),
+                .height((if (three) 76.dp else Dims.dialogRow) + if (tags.isNotEmpty() && !three) 3.dp else 0.dp).padding(start = 11.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isNotes) {
-                Box(Modifier.size(Dims.dialogAvatar).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(avatar).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Bookmark, null, tint = MaterialTheme.colorScheme.onPrimary)
                 }
             } else {
-                Avatar(c.title, c.peer ?: c.id, Dims.dialogAvatar, image = rememberPhoto(platform, c.id, model.rich.state.collectAsState().value.chatPhotos[c.id]?.bytes))
+                Avatar(c.title, c.peer ?: c.id, avatar, image = rememberPhoto(platform, c.id, model.rich.state.collectAsState().value.chatPhotos[c.id]?.bytes))
             }
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(if (three) 11.dp else 13.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -431,12 +509,13 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                         Text(t("임시 저장: ", "Draft: "), color = extra.danger, style = TgText.dialogMessage)
                         Text(c.draft ?: "", color = extra.muted, style = TgText.dialogMessage, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     } else {
-                        Text(preview, color = extra.muted, style = TgText.dialogMessage, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(preview, color = extra.muted, style = TgText.dialogMessage, maxLines = if (three && tags.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                     if (c.markedUnread && c.unread == 0) Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                     Spacer(Modifier.width(4.dp))
                     CountBadge(c.unread, c.muted)
                 }
+                if (tags.isNotEmpty()) FolderTags(tags)
             }
         }
         // No divider lines between rows in the reference's current design (CHATLIST_SPEC §4-7).
@@ -446,30 +525,6 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                 .background(MaterialTheme.colorScheme.background).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
-    }
-}
-
-@Composable
-private fun SearchResults(model: AppModel, nav: TreeNav, state: UiState, results: List<uniffi.tree_ffi.Message>) {
-    if (results.isEmpty()) {
-        EmptyState(Icons.Rounded.Search, t("찾는 메시지가 없어요", "No messages found"), t("검색은 이 기기 안에서만 해요. 서버는 검색어를 몰라요.", "Search runs on this device only. The server never sees it."))
-        return
-    }
-    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
-        items(results, key = { it.group + it.id }) { m ->
-            val chat = state.chats.firstOrNull { it.id == m.group }
-            Row(Modifier.fillMaxWidth().clickable { nav.push(Route.Chat(m.group)) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(chat?.title ?: "?", m.group, 46.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Row {
-                        Text(chat?.title ?: "", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text(Format.listTime(m.receivedAt), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    }
-                    Text(Format.preview(m), color = extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
     }
 }
 

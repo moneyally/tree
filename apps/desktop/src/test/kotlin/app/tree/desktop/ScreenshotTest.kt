@@ -176,10 +176,10 @@ class ScreenshotTest {
 
         // 화면 settings, and the group chat in a bigger text size, then compact on a plain background.
         shot("24-look-dark", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("look")) }, dark = true)
-        Looks.update { it.copy(textScale = 1.3f) }
+        Looks.update { it.copy(fontSize = 21) }
         shot("25-look-large-light", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("look")) }, dark = false)
         shot("26-group-large-text", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = true)
-        Looks.update { it.copy(textScale = 1f, compact = true, wallpaper = false) }
+        Looks.update { it.copy(fontSize = 16, compact = true, wallpaper = false) }
         shot("27-group-compact-plain", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = false)
         assertTrue(File("$dir/phone.db.look").readText().contains("compact=true"))
         Looks.update { Look() }

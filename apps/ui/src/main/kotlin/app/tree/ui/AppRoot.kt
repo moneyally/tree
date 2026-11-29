@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -113,12 +115,17 @@ fun TreeUi(model: AppModel, platform: TreePlatform, nav: TreeNav, dark: Boolean?
     remember(platform.profilePath) { app.tree.shared.Looks.open(platform.profilePath) }
     val look by app.tree.shared.Looks.state.collectAsState()
     val system = androidx.compose.foundation.isSystemInDarkTheme()
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    // Text size from 화면 settings, on top of the system's own.
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * look.textScale),
-    ) {
-        TreeTheme(dark = dark ?: when (look.theme) { "dark" -> true; "light" -> false; else -> system }, font = platform.font) {
+    // Auto-night (Theme.checkAutoNightThemeConditions): the clock for a schedule, the light sensor for adaptive.
+    val minutes by androidx.compose.runtime.produceState(nowMinutes(), look.nightMode) {
+        while (look.nightMode == "scheduled") { value = nowMinutes(); kotlinx.coroutines.delay(30_000) }
+    }
+    val light = platform.ambientLight?.collectAsState()?.value
+    val sun = remember(look.nightByLocation, look.nightLat, look.nightLon, minutes / 60) {
+        if (look.nightByLocation && look.nightLat != null && look.nightLon != null) app.tree.shared.SunTimes.minutes(look.nightLat!!, look.nightLon!!) else null
+    }
+    val night = dark ?: look.isNight(system, minutes, light, sun)
+    androidx.compose.runtime.CompositionLocalProvider(LocalMessageSize provides look.fontSize) {
+        TreeTheme(dark = night, font = platform.font, theme = look.currentTheme(night), accent = look.accents[look.currentTheme(night)]) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Box(Modifier.fillMaxSize()) {
                     if (!state.signedIn) Onboarding(model, platform) else Signed(model, platform, nav, state)
@@ -224,6 +231,7 @@ internal fun TabsFade(modifier: Modifier, bg: androidx.compose.ui.graphics.Color
  * 7.7 dp above the navigation bar, centred; selected tab a pill at 9 %; chats badge
  * 16 dp (radius 8, 10 sp bold) 11 dp right of the tab centre; profile shows my photo.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun FloatingTabBar(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, modifier: Modifier) {
     val unread = state.chats.count { (it.unread > 0 || it.markedUnread) && !it.muted && !it.archived }
@@ -246,11 +254,14 @@ private fun FloatingTabBar(model: AppModel, platform: TreePlatform, nav: TreeNav
     ) {
         Tab.entries.forEach { tab ->
             val selected = nav.tab == tab
+            var menu by remember { mutableStateOf(false) }
             Box(
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
                     .background(if (selected) selIcon.copy(alpha = 0.09f) else androidx.compose.ui.graphics.Color.Transparent)
-                    .clickable { nav.tab = tab; nav.home() },
+                    // Long press (MainTabsActivity.java:335-338): chats → folders, contacts → its menu.
+                    .combinedClickable(onClick = { nav.tab = tab; nav.home() }, onLongClick = { if (tab == Tab.CHATS || tab == Tab.CONTACTS) menu = true }),
             ) {
+                TabLongMenu(model, nav, state, tab, menu) { menu = false }
                 if (tab == Tab.PROFILE) Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp)) { Avatar(state.name, state.account, 22.dp, image = myPhoto) }
                 else Icon(
                     if (selected) tab.on else tab.off, contentDescription = t(tab.ko, tab.en),
@@ -274,6 +285,41 @@ private fun FloatingTabBar(model: AppModel, platform: TreePlatform, nav: TreeNav
             }
         }
     }
+}
+
+internal fun nowMinutes(): Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+
+/**
+ * A tab's long-press menu (MainTabsActivity): Chats lists "All Chats" and the folders
+ * (FilterAllChats); Contacts offers "New Contact" (its "Recent calls" needs calls, which
+ * Secretgram does not have yet). The profile tab's account list needs several accounts (not yet).
+ */
+@Composable
+private fun TabLongMenu(model: AppModel, nav: TreeNav, state: UiState, tab: Tab, open: Boolean, onDismiss: () -> Unit) {
+    androidx.compose.material3.DropdownMenu(open, onDismiss) {
+        when (tab) {
+            Tab.CHATS -> {
+                (listOf<Pair<String?, String>>(null to t("모든 대화", "All Chats")) + state.folders.map { it.name to folderLabel(it) }).forEach { (key, label) ->
+                    androidx.compose.material3.DropdownMenuItem({ Text(label, fontWeight = if (state.folder == key) FontWeight.Medium else null) }, onClick = {
+                        onDismiss(); nav.tab = Tab.CHATS; nav.home(); model.showArchived(false); model.showFolder(key)
+                    })
+                }
+            }
+            Tab.CONTACTS -> androidx.compose.material3.DropdownMenuItem({ Text(t("새 연락처", "New Contact")) }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.PersonAdd, null) }, onClick = {
+                onDismiss(); nav.push(Route.Scan(CodeKind.USERNAME))
+            })
+            else -> {}
+        }
+    }
+}
+
+/** A folder's name as the tabs show it (built-in folders by their kind). */
+internal fun folderLabel(f: uniffi.tree_ffi.ChatFolder): String = when (f.kind) {
+    "unread" -> t("안 읽음", "Unread")
+    "direct" -> t("1:1", "1:1")
+    "groups" -> t("그룹", "Groups")
+    "quiet" -> t("조용한 대화", "Quiet")
+    else -> f.name
 }
 
 /** Errors and notices slide in at the top for a few seconds instead of a dialog. */

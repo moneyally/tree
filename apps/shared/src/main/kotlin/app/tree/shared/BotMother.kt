@@ -8,14 +8,14 @@ import uniffi.tree_ffi.MyBot
 import uniffi.tree_ffi.NewStickerItem
 
 /**
- * @gardenerbot: the app's own helper, talked to like a bot, for making and
+ * @BotMother: the app's own helper, talked to like a bot, for making and
  * running bots and sticker packs. It runs inside the app on this device:
  * nothing typed here goes to any server except the calls it makes on the
  * person's behalf (the same ones the account makes anyway), so a bot token
  * it hands out is seen by nobody else. The server reserves the name, so no
  * real bot can pass for it. The conversation lives only in memory.
  */
-class Gardener internal constructor(private val model: AppModel) {
+class BotMother internal constructor(private val model: AppModel) {
     /** One line of the conversation. `buttons`: commands to tap; `secret`: a token, shown with a copy button. */
     data class Line(val fromBot: Boolean, val text: String, val at: Long, val buttons: List<String> = emptyList(), val secret: String? = null)
 
@@ -44,7 +44,7 @@ class Gardener internal constructor(private val model: AppModel) {
     /** The first lines, when the chat opens empty. */
     fun greet() {
         if (_lines.value.isNotEmpty()) return
-        say(Strings.t("gardener_hello"), listOf("/newbot", "/mybots", "/newpack", "/help"))
+        say(Strings.t("botmother_hello"), listOf("/newbot", "/mybots", "/newpack", "/help"))
     }
 
     /** Commands for the "/" menu: command and what it does. */
@@ -203,6 +203,6 @@ class Gardener internal constructor(private val model: AppModel) {
 
     companion object {
         /** The helper's @name (reserved on the server) and how it shows. */
-        const val USERNAME = "gardenerbot"
+        const val USERNAME = "BotMother"
     }
 }

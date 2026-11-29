@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Park
@@ -56,33 +57,33 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.tree.shared.AppModel
-import app.tree.shared.Gardener
+import app.tree.shared.BotMother
 import app.tree.shared.Strings
 import kotlinx.coroutines.launch
 
 /** The helper's round picture: a tree on the app's green. */
 @Composable
-fun GardenerAvatar(size: androidx.compose.ui.unit.Dp) {
+fun BotMotherAvatar(size: androidx.compose.ui.unit.Dp) {
     Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.Park, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.56f))
+        Icon(Icons.Rounded.SmartToy, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.56f))
     }
 }
 
 /** Name with the mark only the app's own helper carries (it cannot be registered by anyone). */
 @Composable
-fun GardenerName(style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium) {
+fun BotMotherName(style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(Strings.t("gardener_name"), style = style)
+        Text(Strings.t("botmother_name"), style = style)
         Spacer(Modifier.width(4.dp))
         Icon(Icons.Rounded.Verified, t("Secretgram 기본 봇", "Secretgram's own bot"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
     }
 }
 
-/** The conversation with @gardenerbot, in the chat's look: bubbles, tappable commands, the "/" menu. */
+/** The conversation with @BotMother, in the chat's look: bubbles, tappable commands, the "/" menu. */
 @Composable
-fun GardenerScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
+fun BotMotherScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
     val scope = rememberCoroutineScope()
-    val g = model.gardener
+    val g = model.botMother
     val lines by g.lines.collectAsState()
     val list = rememberLazyListState()
     var text by remember { mutableStateOf("") }
@@ -102,11 +103,11 @@ fun GardenerScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
                 Modifier.weight(1f).heightIn(min = 56.dp).shadow(4.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(extra.floating).padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GardenerAvatar(42.dp)
+                BotMotherAvatar(42.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    GardenerName()
-                    Text("@" + Gardener.USERNAME + " · " + t("봇", "bot"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    BotMotherName()
+                    Text("@" + BotMother.USERNAME + " · " + t("봇", "bot"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             }
         }

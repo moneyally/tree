@@ -1,11 +1,11 @@
 package app.tree.shared
 
-/** Texts of @gardenerbot, merged into [Strings]. */
-internal object GardenerStrings {
+/** Texts of @BotMother, merged into [Strings]. */
+internal object BotMotherStrings {
     val ko = mapOf(
-        "gardener_name" to "정원사",
-        "gardener_about" to "봇과 스티커 팩을 만들어 주는 Secretgram 기본 봇",
-        "gardener_hello" to "안녕하세요, 정원사예요.\n봇이나 스티커 팩을 만들고 관리해 드려요. 이 대화는 이 기기 안에서만 처리돼요.\n\n아래에서 고르거나 / 를 눌러 명령을 보세요.",
+        "botmother_name" to "봇마더",
+        "botmother_about" to "봇과 스티커 팩을 만들어 주는 Secretgram 기본 봇",
+        "botmother_hello" to "안녕하세요, 봇마더예요.\n봇이나 스티커 팩을 만들고 관리해 드려요. 이 대화는 이 기기 안에서만 처리돼요.\n\n아래에서 고르거나 / 를 눌러 명령을 보세요.",
         "g_cmd_newbot" to "새 봇 만들기",
         "g_cmd_mybots" to "내 봇 목록",
         "g_cmd_token" to "새 토큰 받기 (예전 토큰은 바로 멈춰요)",
@@ -62,9 +62,9 @@ internal object GardenerStrings {
         "g_copy" to "복사",
     )
     val en = mapOf(
-        "gardener_name" to "Gardener",
-        "gardener_about" to "Tree's own bot for making bots and sticker packs",
-        "gardener_hello" to "Hi, I'm the Gardener.\nI make and look after your bots and sticker packs. This chat is handled on this device only.\n\nPick below, or tap / for commands.",
+        "botmother_name" to "BotMother",
+        "botmother_about" to "Tree's own bot for making bots and sticker packs",
+        "botmother_hello" to "Hi, I'm BotMother.\nI make and look after your bots and sticker packs. This chat is handled on this device only.\n\nPick below, or tap / for commands.",
         "g_cmd_newbot" to "Make a new bot",
         "g_cmd_mybots" to "Your bots",
         "g_cmd_token" to "New token (the old one stops at once)",

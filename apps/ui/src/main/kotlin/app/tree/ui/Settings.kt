@@ -207,11 +207,11 @@ fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
         CardGroup {
             SettingsRow(t("고스트 모드", "Ghost Mode"), t("읽음·입력 중·접속 숨기기, 지운 메시지 보기", "Hide reads, typing, online; keep deleted"), Icons.Rounded.VisibilityOff, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("ghost")) })
             SettingsRow(t("공개 공간", "Public Spaces"), t("누구나 보는 채널·그룹", "Channels and groups anyone can read"), Icons.Rounded.Public, TreeColors.TileOrange, onClick = { nav.push(Route.Public) })
-            SettingsRow(t("정원사", "Gardener"), t("봇·스티커 팩 만들기", "Make bots and sticker packs"), Icons.Rounded.Park, TreeColors.TileGreen, onClick = { nav.push(Route.Gardener) })
+            SettingsRow(t("봇마더", "BotMother"), t("봇·스티커 팩 만들기", "Make bots and sticker packs"), Icons.Rounded.SmartToy, TreeColors.TileBlue, onClick = { nav.push(Route.BotMother) })
             SettingsRow(t("고급: 모든 설정", "Advanced: All Settings"), t("모든 기능의 적용/해제", "Apply/release every feature"), Icons.Rounded.Tune, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("advanced")) })
         }
         CardGroup(title = t("도움말", "Help")) {
-            SettingsRow(t("질문하기", "Ask a Question"), null, Icons.Rounded.ChatBubble, TreeColors.TileAmber, onClick = { nav.push(Route.Gardener) })
+            SettingsRow(t("질문하기", "Ask a Question"), null, Icons.Rounded.ChatBubble, TreeColors.TileAmber, onClick = { nav.push(Route.BotMother) })
             SettingsRow(t("Secretgram 자주 묻는 질문", "Secretgram FAQ"), null, Icons.Rounded.Pageview, TreeColors.TileSky, onClick = { nav.push(Route.Settings("faq")) })
             SettingsRow(t("Secretgram 기능", "Secretgram Features"), null, Icons.Rounded.Tune, TreeColors.TileViolet, onClick = { nav.push(Route.Settings("features")) })
             SettingsRow(t("개인정보 처리방침", "Privacy Policy"), null, Icons.Rounded.Policy, TreeColors.TileGreen, onClick = { nav.push(Route.Settings("policy")) })

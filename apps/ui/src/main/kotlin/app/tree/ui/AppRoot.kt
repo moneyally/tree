@@ -71,7 +71,7 @@ sealed class Route {
     data class Comments(val chat: String, val post: String) : Route()
     data object Public : Route()
     data class PublicSpace(val id: String) : Route()
-    data object Gardener : Route()
+    data object BotMother : Route()
     data class FolderEdit(val name: String) : Route()
 }
 
@@ -169,7 +169,7 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
             ?: LaunchedEffect(top) { nav.pop() }
         is Route.Public -> PublicScreen(model, nav, state)
         is Route.PublicSpace -> PublicSpaceScreen(model, nav, state, top.id)
-        is Route.Gardener -> GardenerScreen(model, platform, nav)
+        is Route.BotMother -> BotMotherScreen(model, platform, nav)
         is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
         is Route.NewGroup -> NewGroupScreen(model, nav, state)
         is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let {

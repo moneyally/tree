@@ -152,7 +152,7 @@ private fun Cell(onClick: () -> Unit, enabled: Boolean = true, content: @Composa
 @Composable
 internal fun Composer(
     model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, media: RichState, chat: Chat,
-    replyTo: Message?, quote: String?, byId: Map<String, Message>, onEdit: (Boolean) -> Unit, onGardener: () -> Unit, clearReply: () -> Unit,
+    replyTo: Message?, quote: String?, byId: Map<String, Message>, onEdit: (Boolean) -> Unit, onBotMother: () -> Unit, clearReply: () -> Unit,
 ) {
     val g = glass()
     val scope = rememberCoroutineScope()
@@ -337,7 +337,7 @@ internal fun Composer(
         }
         // Emoji/sticker panel and attach sheet: their own glass below the island (spec §1.4).
         if (panel) Box(Modifier.fillMaxWidth().padding(top = 6.dp).glassIsland(g, RoundedCornerShape(topStart = 29.dp, topEnd = 29.dp, bottomStart = 22.dp, bottomEnd = 22.dp))) {
-            StickerPanel(model, platform, media, chat, onGardener) { e -> setText(text + e) }
+            StickerPanel(model, platform, media, chat, onBotMother) { e -> setText(text + e) }
         }
         if (attach) Box(Modifier.fillMaxWidth().padding(top = 6.dp).glassIsland(g)) {
             AttachSheet(model, platform, state, chat, onEdit = onEdit) { attach = false }

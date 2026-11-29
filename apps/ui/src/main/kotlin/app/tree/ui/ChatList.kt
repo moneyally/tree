@@ -84,7 +84,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
     val scope = rememberCoroutineScope()
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val gardenerLines by model.gardener.lines.collectAsState()
+    val botMotherLines by model.botMother.lines.collectAsState()
     var fabMenu by remember { mutableStateOf(false) }
     var joinDialog by remember { mutableStateOf(false) }
     var channelDialog by remember { mutableStateOf(false) }
@@ -138,7 +138,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                 FolderChips(model, state) { nav.push(Route.FolderEdit(it)) }
             }
             if (searching && query.isNotBlank()) {
-                if (gardenerMatches(query)) GardenerRow(model) { nav.push(Route.Gardener) }
+                if (botMotherMatches(query)) BotMotherRow(model) { nav.push(Route.BotMother) }
                 SearchResults(model, nav, state, search.results)
                 return@Column
             }
@@ -182,7 +182,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                         }
                     }
                 }
-                if (!state.showArchived && gardenerLines.isNotEmpty()) item(key = "gardener") { GardenerRow(model) { nav.push(Route.Gardener) } }
+                if (!state.showArchived && botMotherLines.isNotEmpty()) item(key = "botMother") { BotMotherRow(model) { nav.push(Route.BotMother) } }
                 items(list, key = { it.id }) { c ->
                     SwipeToAct(enabled = picked.isEmpty() && c.id != state.notes, onAct = { swiped(c) }) {
                         ChatRow(model, platform, nav, state, c, selecting = picked.isNotEmpty(), selected = c.id in picked) {
@@ -432,28 +432,28 @@ private fun JoinDialog(model: AppModel, onClose: () -> Unit) {
 }
 
 /** Whether a search names the app's own helper. */
-internal fun gardenerMatches(q: String): Boolean {
+internal fun botMotherMatches(q: String): Boolean {
     val n = q.trim().removePrefix("@").lowercase()
-    return n.length >= 2 && ("gardenerbot".startsWith(n) || "정원사".startsWith(n) || "gardener".startsWith(n))
+    return n.length >= 2 && ("botmother".startsWith(n) || "봇마더".startsWith(n) || "봇 마더".startsWith(n))
 }
 
 /** The helper as a chat-list row: last line and its time. */
 @Composable
-internal fun GardenerRow(model: AppModel, onClick: () -> Unit) {
-    val lines by model.gardener.lines.collectAsState()
+internal fun BotMotherRow(model: AppModel, onClick: () -> Unit) {
+    val lines by model.botMother.lines.collectAsState()
     val last = lines.lastOrNull()
     // Same measures as ChatRow (reference dialog row).
     Box {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).height(Dims.dialogRow).padding(start = 11.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            GardenerAvatar(Dims.dialogAvatar)
+            BotMotherAvatar(Dims.dialogAvatar)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { GardenerName(TgText.dialogName) }
+                    Box(Modifier.weight(1f)) { BotMotherName(TgText.dialogName) }
                     if (last != null) Text(Format.listTime(last.at), style = TgText.dialogTime, color = extra.muted)
                 }
                 Spacer(Modifier.height(2.dp))
-                Text(last?.text?.lineSequence()?.firstOrNull() ?: ("@" + app.tree.shared.Gardener.USERNAME + " · " + t("봇", "bot")),
+                Text(last?.text?.lineSequence()?.firstOrNull() ?: ("@" + app.tree.shared.BotMother.USERNAME + " · " + t("봇", "bot")),
                     style = TgText.dialogMessage, color = extra.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }

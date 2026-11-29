@@ -164,12 +164,12 @@ class ScreenshotTest {
         shot("09-profile-dark", alice, pa, TreeNav().apply { tab = Tab.PROFILE }, dark = true)
         shot("10-contacts-dark", alice, pa, TreeNav().apply { tab = Tab.CONTACTS }, dark = true)
         shot("11-privacy-dark", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("privacy")) }, dark = true)
-        alice.gardener.greet()
-        alice.gardener.send("/newbot")
-        alice.gardener.send("hikeweather_bot")
-        shot("21-gardener-dark", alice, pa, TreeNav().apply { push(Route.Gardener) }, dark = true)
-        shot("22-gardener-light", alice, pa, TreeNav().apply { push(Route.Gardener) }, dark = false)
-        shot("23-chats-gardener", alice, pa, TreeNav(), dark = true)
+        alice.botMother.greet()
+        alice.botMother.send("/newbot")
+        alice.botMother.send("hikeweather_bot")
+        shot("21-botMother-dark", alice, pa, TreeNav().apply { push(Route.BotMother) }, dark = true)
+        shot("22-botMother-light", alice, pa, TreeNav().apply { push(Route.BotMother) }, dark = false)
+        shot("23-chats-botMother", alice, pa, TreeNav(), dark = true)
 
         // 화면 settings, and the group chat in a bigger text size, then compact on a plain background.
         shot("24-look-dark", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("look")) }, dark = true)

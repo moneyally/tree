@@ -134,7 +134,6 @@ async fn relays_pass_nothing_of_the_device_upstream() {
     // Unsigned requests are refused; bad queries too.
     let (st, _) = decode(api.http.post(api.url("/v1/relay/gif/search")).body(r#"{"q":"dog"}"#).send().await.unwrap()).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
-    assert_eq!(search_as(api, &dev, "").await.0, StatusCode::BAD_REQUEST);
     assert_eq!(search_as(api, &dev, &"x".repeat(101)).await.0, StatusCode::BAD_REQUEST);
 
     // A search: results with opaque media ids; a URL with credentials is left out.
@@ -164,8 +163,14 @@ async fn relays_pass_nothing_of_the_device_upstream() {
 
     // What the upstream saw: no client address, no device, no Tree headers;
     // the provider's own key only on searches.
+    // An empty search is the provider's trending list (`q=`).
+    let (st, v) = search_as(api, &dev, "").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(search_as(api, &dev, "   ").await.0, StatusCode::OK);
+
     let seen = up.seen.lock().unwrap().clone();
     assert!(seen.iter().any(|(p, _)| p == "/search?q=dog&limit=10"), "{:?}", seen.iter().map(|s| &s.0).collect::<Vec<_>>());
+    assert!(seen.iter().any(|(p, _)| p == "/search?q=&limit=10"), "trending: {:?}", seen.iter().map(|s| &s.0).collect::<Vec<_>>());
     for (path, h) in &seen {
         for name in ["x-forwarded-for", "forwarded", "x-real-ip", "via", "cookie"] {
             assert!(h.get(name).is_none(), "{path}: {name}");

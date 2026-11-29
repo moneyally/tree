@@ -82,6 +82,8 @@ sealed class Route {
     /** Wallpaper preview (ThemePreviewActivity) of [spec]; a photo comes through [WallpaperDraft]. */
     data class WallpaperPreview(val chat: String?, val spec: String) : Route()
     data class FolderEdit(val name: String) : Route()
+    /** Stickers and Emoji settings (StickersActivity): "stickers", "emoji", "archived", "archivedEmoji". */
+    data class Stickers(val page: String = "stickers") : Route()
 }
 
 enum class Tab(val ko: String, val en: String, val on: ImageVector, val off: ImageVector) {
@@ -99,6 +101,8 @@ class TreeNav {
     var focusMessage by mutableStateOf<String?>(null)
     /** A message of another chat to answer in the chat opened next ("Reply in Another Chat"). */
     var extReply by mutableStateOf<uniffi.tree_ffi.ExtReplyInfo?>(null)
+    /** The emoji panel opens with the next chat (screenshots; reference: the panel state survives). */
+    var panelOpen by mutableStateOf(false)
     val top: Route get() = stack.last()
     val canPop: Boolean get() = stack.size > 1
     fun push(r: Route) { stack.add(r) }
@@ -182,6 +186,7 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
         is Route.Wallpapers -> WallpapersScreen(model, platform, nav, state, top.chat, top.colors)
         is Route.WallpaperPreview -> WallpaperPreviewScreen(model, platform, nav, state, top.chat, top.spec)
         is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
+        is Route.Stickers -> StickersScreen(model, platform, nav, state, top.page)
         is Route.NewGroup -> NewGroupScreen(model, nav, state)
         is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let {
             if (top.page in MANAGE_PAGES) GroupManageScreen(model, platform, nav, state, it, top.page) else GroupAdminScreen(model, nav, state, it, top.page)

@@ -42,6 +42,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     sourceSets["main"].kotlin.srcDirs(generated, File(repoRoot, "apps/shared/src/main/kotlin"), File(repoRoot, "apps/ui/src/main/kotlin"))
+    // Emoji keywords (CLDR) for the emoji panel search, read as Java resources.
+    sourceSets["main"].resources.srcDirs(File(repoRoot, "apps/ui/src/main/resources"))
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 

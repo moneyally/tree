@@ -35,13 +35,74 @@ data class Look(
     /** Chat background for the day / night theme ([Wallpaper.spec]); null: the default. A photo's picture is `<profile>.wallpaper-day|night`. */
     val wpDay: String? = null,
     val wpNight: String? = null,
+    /**
+     * Emoji panel (wave B3, reference Emoji.java): how often each emoji was
+     * picked (`emojiUseHistory`), the Recent row sorted by it (`recentEmoji`,
+     * at most [MAX_RECENT_PANEL]), whether the reference's default Recent was
+     * filled once (`filled_default`), and the skin tone chosen per emoji
+     * (`emojiColor`: a tone, or "tone1\u200Dtone2" for the handshake).
+     */
+    val emojiUse: Map<String, Int> = emptyMap(),
+    val emojiRecent: List<String> = emptyList(),
+    val emojiFilledDefault: Boolean = false,
+    val emojiColor: Map<String, String> = emptyMap(),
+    /** Panel page last open: 0 emoji, 1 GIF, 2 stickers (EmojiView `selected_page`). */
+    val panelPage: Int = 0,
+    /** Suggest stickers by emoji: 0 All Sets, 1 My Sets, 2 None (SharedConfig.suggestStickers, default 0). */
+    val suggestStickers: Int = 0,
+    /** Dynamic Pack Order (SharedConfig.updateStickersOrderOnSend, default true). */
+    val dynamicPackOrder: Boolean = true,
 ) {
     fun wallpaper(dark: Boolean): Wallpaper = Wallpaper.parse(if (dark) wpNight else wpDay) ?: if (dark) Wallpaper.DEFAULT_NIGHT else Wallpaper.DEFAULT
 
     fun usedEmoji(e: String): Look = copy(recentEmoji = (listOf(e) + recentEmoji.filter { it != e }).take(MAX_RECENT))
 
+    /** The panel's Recent: the reference's default set until anything was picked or it was cleared (Emoji.java:1004-1012). */
+    val panelRecent: List<String> get() = if (!emojiFilledDefault && emojiUse.isEmpty()) DEFAULT_RECENT else emojiRecent
+
+    /**
+     * An emoji picked in the panel (Emoji.addRecentEmoji, Emoji.java:893-904):
+     * its count goes up; a new one, when [MAX_RECENT_PANEL] are kept, takes the
+     * last place. With [sort] the Recent row is sorted again (the reference
+     * sorts only while the emoji page is not on screen, EmojiView.java:4747-4750).
+     */
+    fun addRecentEmoji(code: String, sort: Boolean): Look {
+        var use = if (!emojiFilledDefault && emojiUse.isEmpty()) DEFAULT_RECENT.withIndex().associate { (i, e) -> e to DEFAULT_RECENT.size - i } else emojiUse
+        var recent = if (!emojiFilledDefault && emojiUse.isEmpty()) DEFAULT_RECENT else emojiRecent
+        val count = use[code] ?: 0
+        if (count == 0 && use.size >= MAX_RECENT_PANEL && recent.isNotEmpty()) {
+            val last = recent.last()
+            use = use - last
+            recent = recent.dropLast(1) + code
+        }
+        use = LinkedHashMap(use).apply { put(code, count + 1) }
+        val next = copy(emojiUse = use, emojiRecent = recent, emojiFilledDefault = true)
+        return if (sort) next.sortEmoji() else next
+    }
+
+    /** Emoji.sortEmoji (Emoji.java:914-937): by count, most used first, at most [MAX_RECENT_PANEL]. */
+    fun sortEmoji(): Look {
+        val order = emojiRecent.withIndex().associate { (i, e) -> e to i }
+        val sorted = emojiUse.keys.sortedWith(compareByDescending<String> { emojiUse[it] ?: 0 }.thenBy { order[it] ?: Int.MAX_VALUE }).take(MAX_RECENT_PANEL)
+        return copy(emojiRecent = sorted)
+    }
+
+    /** "Clear recent emoji" (Emoji.clearRecentEmoji). */
+    fun clearRecentEmoji(): Look = copy(emojiUse = emptyMap(), emojiRecent = emptyList(), emojiFilledDefault = true)
+
     companion object {
         const val MAX_RECENT = 24
+        /** Emoji.java:84 MAX_RECENT_EMOJI_COUNT. */
+        const val MAX_RECENT_PANEL = 48
+        /** Emoji.java:75-82 DEFAULT_RECENT. */
+        val DEFAULT_RECENT = listOf(
+            "\uD83D\uDE02", "\uD83D\uDE18", "\u2764", "\uD83D\uDE0D", "\uD83D\uDE0A", "\uD83D\uDE01",
+            "\uD83D\uDC4D", "\u263A", "\uD83D\uDE14", "\uD83D\uDE04", "\uD83D\uDE2D", "\uD83D\uDC8B",
+            "\uD83D\uDE12", "\uD83D\uDE33", "\uD83D\uDE1C", "\uD83D\uDE48", "\uD83D\uDE09", "\uD83D\uDE03",
+            "\uD83D\uDE22", "\uD83D\uDE1D", "\uD83D\uDE31", "\uD83D\uDE21", "\uD83D\uDE0F", "\uD83D\uDE1E",
+            "\uD83D\uDE05", "\uD83D\uDE1A", "\uD83D\uDE4A", "\uD83D\uDE0C", "\uD83D\uDE00", "\uD83D\uDE0B",
+            "\uD83D\uDE06", "\uD83D\uDC4C", "\uD83D\uDE10", "\uD83D\uDE15",
+        )
         val SCALES = listOf(0.85f, 1f, 1.15f, 1.3f, 1.4f)
         val THEMES = listOf("system", "dark", "light")
         val SWIPES = listOf("archive", "pin", "read", "mute", "delete", "folders")
@@ -65,8 +126,19 @@ data class Look(
                 wpDay = kv["wpDay"]?.takeIf { Wallpaper.parse(it) != null },
                 wpNight = kv["wpNight"]?.takeIf { Wallpaper.parse(it) != null },
                 recentEmoji = kv["recentEmoji"]?.split(' ')?.filter { it.isNotBlank() && it.length <= 16 }?.distinct()?.take(MAX_RECENT) ?: emptyList(),
+                emojiUse = pairs(kv["emojiUse"]).mapNotNull { (k, v) -> v.toIntOrNull()?.takeIf { it > 0 }?.let { k to it } }.toMap(),
+                emojiRecent = kv["emojiRecent"]?.split(' ')?.filter { it.isNotBlank() && it.length <= 32 }?.distinct()?.take(MAX_RECENT_PANEL) ?: emptyList(),
+                emojiFilledDefault = bool("emojiFilledDefault", d.emojiFilledDefault),
+                emojiColor = pairs(kv["emojiColor"]).filter { (k, v) -> k.length <= 32 && v.length <= 16 }.toMap(),
+                panelPage = kv["panelPage"]?.toIntOrNull()?.takeIf { it in 0..2 } ?: d.panelPage,
+                suggestStickers = kv["suggestStickers"]?.toIntOrNull()?.takeIf { it in 0..2 } ?: d.suggestStickers,
+                dynamicPackOrder = bool("dynamicPackOrder", d.dynamicPackOrder),
             )
         }
+
+        /** `a=1,b=2` (the reference's `emojis2` / `color` preference format). */
+        private fun pairs(v: String?): List<Pair<String, String>> =
+            v?.split(',')?.mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it) to p.substring(it + 1) } } ?: emptyList()
 
         fun format(l: Look): String = buildString {
             appendLine("theme=${l.theme}")
@@ -82,6 +154,13 @@ data class Look(
             appendLine("recentEmoji=${l.recentEmoji.joinToString(" ")}")
             l.wpDay?.let { appendLine("wpDay=$it") }
             l.wpNight?.let { appendLine("wpNight=$it") }
+            appendLine("emojiUse=${l.emojiUse.entries.joinToString(",") { "${it.key}=${it.value}" }}")
+            appendLine("emojiRecent=${l.emojiRecent.joinToString(" ")}")
+            appendLine("emojiFilledDefault=${l.emojiFilledDefault}")
+            appendLine("emojiColor=${l.emojiColor.entries.joinToString(",") { "${it.key}=${it.value}" }}")
+            appendLine("panelPage=${l.panelPage}")
+            appendLine("suggestStickers=${l.suggestStickers}")
+            appendLine("dynamicPackOrder=${l.dynamicPackOrder}")
         }
     }
 }

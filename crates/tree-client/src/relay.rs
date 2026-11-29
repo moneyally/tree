@@ -94,7 +94,11 @@ impl Session {
         }
         let name = if gif.title.is_empty() { "GIF".to_string() } else { gif.title.chars().take(100).collect() };
         let o = SendOptions { gif: true, ..Default::default() };
-        self.send_media(gid, Source::Bytes(&bytes), &name, &mime, &o)
+        let f = self.send_media(gid, Source::Bytes(&bytes), &name, &mime, &o)?;
+        // Saved for the GIF panel's Recent (reference `addRecentGif`); a
+        // failure to keep it does not undo the send.
+        let _ = self.note_gif_sent(gif, &bytes, &mime);
+        Ok(f)
     }
 
     /// One map tile (`z`/`x`/`y`, standard web tiles) through the server's

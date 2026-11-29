@@ -354,6 +354,18 @@ class AppModel(
         return true
     }
 
+    /**
+     * Log out of this device (reference LogoutActivity): closes the session like the app
+     * lock does; the profile stays encrypted on the device and opens again with its passphrase.
+     */
+    suspend fun logOut() {
+        val s = session ?: return
+        stop()
+        session = null
+        withContext(io) { s.close() }
+        _state.value = UiState()
+    }
+
     suspend fun syncNow() {
         val events = call { it.sync(0u) } ?: return
         for (e in events) onEvent(e)
@@ -744,6 +756,7 @@ class AppModel(
     suspend fun deleteFolder(name: String): Boolean = (call { it.deleteFolder(name) } != null).also { refresh() }
 
     suspend fun folderRules(name: String): uniffi.tree_ffi.FolderRules? = call { it.folderRules(name) }
+    suspend fun folderHandChats(name: String): List<String> = call { it.folderHandChats(name) } ?: emptyList()
     suspend fun setFolderRules(name: String, r: uniffi.tree_ffi.FolderRules): Boolean = (call { it.setFolderRules(name, r) } != null).also { refresh() }
     suspend fun renameFolder(name: String, to: String): Boolean = (call { it.renameFolder(name, to) } != null).also { refresh() }
     suspend fun setFolderOrder(names: List<String>): Boolean = (call { it.setFolderOrder(names) } != null).also { refresh() }

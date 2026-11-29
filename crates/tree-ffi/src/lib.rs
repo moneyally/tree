@@ -1491,6 +1491,11 @@ impl TreeSession {
         })
     }
 
+    /// Chats put into a user folder by hand (the folder editor's chat list).
+    pub fn folder_hand_chats(&self, name: String) -> R<Vec<String>> {
+        Ok(self.s().folder_hand_chats(&name)?)
+    }
+
     pub fn set_folder_rules(&self, name: String, r: FolderRules) -> R<()> {
         Ok(self.s().set_folder_rules(&name, &tree_client::organize::FolderRules {
             contacts: r.contacts, non_contacts: r.non_contacts, groups: r.groups, channels: r.channels, bots: r.bots,

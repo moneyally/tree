@@ -119,9 +119,15 @@ data class TreeExtra(
     val names: List<Color> = TreeColors.NamesNight,
     /** The archive row's picture (avatar_backgroundArchived). */
     val archive: Color = Color(0xFF3C3C3C),
+    /** A dark theme (Dark Blue, Night). */
+    val dark: Boolean = true,
+    /** Folder tabs (FilterTabsView): actionBarTabActiveText, actionBarTabUnactiveText, actionBarTabLine. */
+    val tabActive: Color = Color(0xFF5CC1FF),
+    val tabInactive: Color = Color(0xFF8E8E8F),
+    val tabLine: Color = Color(0xFF43B7FF),
 )
 
-private val DarkScheme: ColorScheme = darkColorScheme(
+internal val DarkScheme: ColorScheme = darkColorScheme(
     primary = TreeColors.BlueNight,
     onPrimary = Color.White,
     primaryContainer = Color(0xFF1F3A55),
@@ -140,7 +146,7 @@ private val DarkScheme: ColorScheme = darkColorScheme(
     error = Color(0xFFEF5B5B),
 )
 
-private val LightScheme: ColorScheme = lightColorScheme(
+internal val LightScheme: ColorScheme = lightColorScheme(
     primary = TreeColors.Blue,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFD6ECFC),
@@ -180,7 +186,7 @@ internal val DarkExtra = TreeExtra(
     online = Color(0xFF37A4F9),
 )
 
-private val LightExtra = TreeExtra(
+internal val LightExtra = TreeExtra(
     chatBackground = Color(0xFFD5E3C7),
     wallpaperInk = Color(0x2E6E9A55),
     floating = Color(0xFCFFFFFF),
@@ -207,6 +213,7 @@ private val LightExtra = TreeExtra(
     replyTheirsText = Color(0xFF000000),
     names = TreeColors.NamesDay,
     archive = Color(0xFFB8C2CC),
+    dark = false,
 )
 
 /**
@@ -221,8 +228,8 @@ object Dims {
     val actionBar = 56.dp
     /** Bottom tabs (DialogsActivity.MAIN_TABS_HEIGHT), 8 dp margin around. */
     val mainTabs = 56.dp
-    /** Message bubble corner (SharedConfig.bubbleRadius). */
-    val bubbleRadius = 17.dp
+    /** Message bubble corner (SharedConfig.bubbleRadius): the 대화 설정 "Message corners" value, 0..17, default 17. */
+    val bubbleRadius: androidx.compose.ui.unit.Dp get() = app.tree.shared.Looks.state.value.bubbleRadius.dp
     val hairline = 0.5.dp
 }
 
@@ -241,14 +248,20 @@ object TgText {
     val settingsTitle: TextStyle @Composable get() = t(16)
     val settingsValue: TextStyle @Composable get() = t(13)
     val header: TextStyle @Composable get() = t(14, FontWeight.Medium)
-    val message: TextStyle @Composable get() = t(16)
-    /** Sender name and reply quote: (2 × 16 + 10) / 3 = 14. */
-    val messageSmall: TextStyle @Composable get() = t(14, FontWeight.Medium)
+    /** Message text: the 대화 설정 size (SharedConfig.fontSize, 12..30, default 16; Theme.java:8133). */
+    val message: TextStyle @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontSize = LocalMessageSize.current.sp, fontWeight = FontWeight.Normal, lineHeight = (LocalMessageSize.current * 1.35f).sp)
+    /** Sender name and reply quote: (2 × size + 10) / 3, 14 at 16 (Theme.java:8136). */
+    val messageSmall: TextStyle @Composable get() = ((2 * LocalMessageSize.current + 10) / 3f).let { s ->
+        MaterialTheme.typography.bodyLarge.copy(fontSize = s.sp, fontWeight = FontWeight.Medium, lineHeight = (s * 1.35f).sp)
+    }
     val messageTime: TextStyle @Composable get() = t(12)
     val tabLabel: TextStyle @Composable get() = t(12, FontWeight.Medium)
 }
 
 val LocalTreeExtra = staticCompositionLocalOf { DarkExtra }
+
+/** Message text size in sp (Look.fontSize). */
+val LocalMessageSize = androidx.compose.runtime.compositionLocalOf { 16 }
 
 /** The type scale. Bold is Medium (500) everywhere, as in the reference app; no extra tracking. */
 private fun treeTypography(f: FontFamily?): Typography {
@@ -279,11 +292,14 @@ private val TreeShapes = Shapes(
 )
 
 @Composable
-fun TreeTheme(dark: Boolean = isSystemInDarkTheme(), font: FontFamily? = null, content: @Composable () -> Unit) {
+fun TreeTheme(dark: Boolean = isSystemInDarkTheme(), font: FontFamily? = null, theme: String? = null, accent: Int? = null, content: @Composable () -> Unit) {
     val typography = androidx.compose.runtime.remember(font) { treeTypography(font) }
-    CompositionLocalProvider(LocalTreeExtra provides if (dark) DarkExtra else LightExtra) {
+    // A built-in theme and accent (Themes.kt); without one, the app's own day / night (Classic / Night).
+    val key = theme?.takeIf { Themes.info(it).dark == dark } ?: if (dark) "Night" else "Blue"
+    val (scheme, ex) = androidx.compose.runtime.remember(key, accent) { Themes.palette(key, accent) }
+    CompositionLocalProvider(LocalTreeExtra provides ex) {
         MaterialTheme(
-            colorScheme = if (dark) DarkScheme else LightScheme,
+            colorScheme = scheme,
             typography = typography,
             shapes = TreeShapes,
             content = content,

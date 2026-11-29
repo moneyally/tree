@@ -89,6 +89,12 @@ interface TreePlatform {
     /** Copies text to the clipboard. */
     fun copy(text: String)
 
+    /**
+     * Ambient light 0..1 for adaptive night mode (reference Theme: the light
+     * sensor, lastBrightnessValue); null where the device has no sensor.
+     */
+    val ambientLight: kotlinx.coroutines.flow.StateFlow<Float?>? get() = null
+
     /** The app's font; null: the system's (Android, as the reference app). */
     val font: androidx.compose.ui.text.font.FontFamily? get() = null
 

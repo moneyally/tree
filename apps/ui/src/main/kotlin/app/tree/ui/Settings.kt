@@ -163,6 +163,9 @@ private fun title(p: String) = when (p) {
     "language" -> t("언어", "Language")
     "look" -> t("화면", "Appearance")
     "power" -> t("전력 사용", "Power Usage")
+    "night" -> t("자동 밤 모드", "Auto-Night Mode")
+    "themes" -> t("테마 둘러보기", "Browse Themes")
+    "logout" -> t("로그아웃", "Log out")
     "archive" -> t("보관함 설정", "Archive Settings")
     "faq" -> t("자주 묻는 질문", "FAQ")
     "features" -> t("Secretgram 기능", "Secretgram Features")
@@ -176,18 +179,11 @@ private fun title(p: String) = when (p) {
 @Composable
 fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState) {
     LaunchedEffect(Unit) { model.loadFeatures() }
+    var query by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
-        BigHeader(t("설정", "Settings"))
-        CardGroup(title = t("계정", "Account")) {
-            Row(Modifier.fillMaxWidth().clickable { nav.tab = Tab.PROFILE }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(state.name, state.account, 48.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(state.name, style = MaterialTheme.typography.titleMedium)
-                    Text(t("프로필, 아이디, 내 QR", "Profile, username, my QR"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                }
-            }
-        }
+        // Action bar (search, QR, ⋮ Log out) and the big header (SettingsActivity), see SettingsExtras.kt.
+        SettingsTop(model, platform, nav, state, query) { query = it }
+        query?.let { q -> SettingsSearchResults(nav, q); return@Column }
         // The reference app's order (SettingsActivity.fillItems): account, chats,
         // privacy & security, notifications, data, folders, devices, power, language.
         CardGroup {
@@ -239,7 +235,10 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                 "account" -> AccountPage(model, nav, state)
                 "devices" -> DevicesPage(model, nav, state)
                 "language" -> LanguagePage(model)
-                "look" -> LookPage()
+                "look" -> LookPage(nav, platform)
+                "night" -> NightModePage(platform)
+                "themes" -> BrowseThemesPage()
+                "logout" -> LogoutPage(model, nav)
                 "ghost" -> GhostPage(model, state)
                 "advanced" -> CardGroup {
                     state.features.filter { it.key.startsWith("user.") }.forEach { f -> FeatureRow(model, f) }
@@ -252,18 +251,20 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                     SecurityBlock(model, platform, state)
                 }
                 "chats" -> {
-                    LookPage(nav)
-                    SwipeSettingCard()
+                    LookPage(nav, platform)
                     CardGroup(title = t("대화", "Chats")) { PAGES.getValue("chats").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
                 }
                 "power" -> PowerPage()
+                "folders" -> FiltersSetupPage(model, nav, state) {
+                    // Secretgram's own folder switches, below the reference rows.
+                    CardGroup(title = "Secretgram") { PAGES.getValue("folders").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
+                }
                 "faq", "features", "policy" -> HelpPage(page)
                 else -> CardGroup {
                     PAGES[page]?.forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } }
                 }
             }
             if (page == "chats") ChatHandlingCard(platform)
-            if (page == "folders") FoldersCard(model, state)
             // "지금 정리하기" (user.storage_clean) moved to Data → Storage Usage (DataStorageSettings.kt StoragePage).
         }
     }

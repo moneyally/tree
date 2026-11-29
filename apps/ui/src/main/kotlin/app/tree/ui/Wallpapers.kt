@@ -90,7 +90,7 @@ import kotlin.random.Random
 // (jni/image.cpp:1075-1211); the patterns are our own drawings.
 
 /** The dark theme is on. */
-val isDarkTheme: Boolean @Composable get() = LocalTreeExtra.current === DarkExtra
+val isDarkTheme: Boolean @Composable get() = LocalTreeExtra.current.dark
 
 /** A photo chosen in the gallery, waiting for the preview screen. */
 object WallpaperDraft {

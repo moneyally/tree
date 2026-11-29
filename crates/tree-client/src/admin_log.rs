@@ -109,6 +109,28 @@ pub(crate) fn settings_diff(before: &GroupSettings, after: &GroupSettings) -> Ve
     for m in before.restricted.keys().filter(|m| !after.restricted.contains_key(*m)) {
         out.push(("unrestrict", Some(m.to_hex()), None));
     }
+    // Wave 6 (manage.rs).
+    if before.about != after.about {
+        out.push(("about", None, after.about.clone()));
+    }
+    if before.owner != after.owner {
+        out.push(("owner", after.owner.map(|o| o.to_hex()), None));
+    }
+    for a in after.banned.difference(&before.banned) {
+        out.push(("ban", Some(a.clone()), None));
+    }
+    for a in before.banned.difference(&after.banned) {
+        out.push(("unban", Some(a.clone()), None));
+    }
+    if before.hide_members != after.hide_members {
+        out.push(("hide_members", None, Some(after.hide_members.to_string())));
+    }
+    if before.reactions != after.reactions {
+        out.push(("reactions", None, after.reactions.as_ref().map(|r| r.join(" "))));
+    }
+    if before.broadcast != after.broadcast {
+        out.push(("broadcast", None, None));
+    }
     let chats = |s: &GroupSettings| s.community.as_ref().map(|c| c.chats.iter().map(|c| c.id.clone()).collect::<BTreeSet<_>>()).unwrap_or_default();
     let (cb, ca) = (chats(before), chats(after));
     for c in ca.difference(&cb) {

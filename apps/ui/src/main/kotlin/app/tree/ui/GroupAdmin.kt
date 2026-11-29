@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Edit
 import app.tree.shared.addBot
 import androidx.compose.material.icons.rounded.SmartToy
@@ -282,9 +283,39 @@ fun AdminCard(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, onLink:
 fun GroupAdminScreen(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, page: String) {
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
+    var filtering by remember { mutableStateOf(false) }
+    var logQuery by remember { mutableStateOf("") }
+    val logKinds = remember { mutableStateListOf(*LOG_FILTERS.map { it.first }.toTypedArray()) }
+    var logAdmins by remember { mutableStateOf<Set<String>?>(null) }
+    if (filtering) AlertDialog(
+        onDismissRequest = { filtering = false },
+        title = { Text(t("동작으로 거르기", "Filter by actions")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                LOG_FILTERS.forEach { (k, _) ->
+                    Row(Modifier.fillMaxWidth().clickable { if (k in logKinds) logKinds.remove(k) else logKinds.add(k) }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(k in logKinds, { on -> if (on) logKinds.add(k) else logKinds.remove(k) }); Text(logFilterLabel(k))
+                    }
+                }
+                Text(t("관리자로 거르기", "Filter by admins"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
+                val admins = state.groups.adminLog.map { it.actor }.distinct()
+                Row(Modifier.fillMaxWidth().clickable { logAdmins = null }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(logAdmins == null, { logAdmins = if (it) null else emptySet() }); Text(t("모든 관리자", "All admins"))
+                }
+                admins.forEach { a ->
+                    val on = logAdmins?.contains(a) != false
+                    Row(Modifier.fillMaxWidth().clickable { logAdmins = (logAdmins ?: admins.toSet()).let { if (a in it) it - a else it + a } }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(on, { logAdmins = (logAdmins ?: admins.toSet()).let { s -> if (a in s) s - a else s + a } }); Text(state.names[a]?.ifEmpty { t("나", "You") } ?: a.take(6))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { filtering = false }) { Text(t("적용", "Apply"), fontWeight = FontWeight.Medium) } },
+    )
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        BackHeader(if (page == "roles") t("역할", "Roles") else t("관리 기록", "Admin log"), { nav.pop() }) {
+        BackHeader(if (page == "roles") t("역할", "Roles") else t("최근 활동", "Recent Actions"), { nav.pop() }) {
             if (page == "roles") androidx.compose.material3.IconButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, t("역할 만들기", "New role")) }
+            else androidx.compose.material3.IconButton(onClick = { filtering = true }) { Icon(Icons.Rounded.FilterList, t("거르기", "Filter")) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
             when (page) {
@@ -303,9 +334,17 @@ fun GroupAdminScreen(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, 
                     Caption(t("역할은 멤버 목록에서 사람을 눌러 줄 수 있어요.", "Give roles by tapping a member in the member list."))
                 }
                 else -> {
-                    if (state.groups.adminLog.isEmpty()) EmptyState(Icons.Rounded.History, t("기록이 없어요", "Nothing yet"), "", Modifier.padding(top = 40.dp))
+                    // Reference AdminLogFilterAlert2: by kind of action and by admin, plus search.
+                    val shown = state.groups.adminLog.filter { e ->
+                        LOG_FILTERS.firstOrNull { e.action in it.second }?.first.let { it == null || it in logKinds } &&
+                            (logAdmins == null || e.actor in logAdmins!!) &&
+                            (logQuery.isBlank() || model.describeLog(e, state.names).contains(logQuery, ignoreCase = true))
+                    }
+                    OutlinedTextField(logQuery, { logQuery = it }, placeholder = { Text(t("검색", "Search")) }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
+                    if (shown.isEmpty()) EmptyState(Icons.Rounded.History, t("기록이 없어요", "Nothing yet"), "", Modifier.padding(top = 40.dp))
                     else CardGroup {
-                        state.groups.adminLog.sortedByDescending { it.at }.forEach { e ->
+                        shown.sortedByDescending { it.at }.forEach { e ->
                             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
                                 Text(model.describeLog(e, state.names), style = MaterialTheme.typography.bodyMedium)
                                 Text(Format.stamp(e.at), style = MaterialTheme.typography.bodySmall, color = extra.muted)
@@ -379,4 +418,27 @@ fun TopicBar(model: AppModel, state: UiState, chat: Chat) {
             dismissButton = { TextButton(onClick = { creating = false }) { Text(t("취소", "Cancel")) } },
         )
     }
+}
+
+/** Reference EventLogFilter sections: our log actions in each. */
+private val LOG_FILTERS = listOf(
+    "new" to setOf("add", "join_approve", "join_decline"),
+    "leave" to setOf("remove"),
+    "restrict" to setOf("restrict", "unrestrict", "ban", "unban"),
+    "admins" to setOf("admin_add", "admin_remove", "owner"),
+    "rank" to setOf("role_create", "role_update", "role_delete", "role_assign", "role_unassign"),
+    "info" to setOf("rename", "feature", "about", "community_add", "community_remove", "topic", "topic_close", "topic_reopen"),
+    "deleted" to setOf("delete"),
+    "pinned" to setOf("pin", "unpin"),
+)
+
+private fun logFilterLabel(k: String) = when (k) {
+    "new" -> t("새 멤버", "New Members")
+    "leave" -> t("나간 멤버", "Members left the group")
+    "restrict" -> t("새 제한", "New Restrictions")
+    "admins" -> t("관리자 변경", "Admin Rights")
+    "rank" -> t("멤버 태그", "Member Tags")
+    "info" -> t("그룹 정보", "Group Info")
+    "deleted" -> t("지운 메시지", "Deleted Messages")
+    else -> t("고정한 메시지", "Pinned Messages")
 }

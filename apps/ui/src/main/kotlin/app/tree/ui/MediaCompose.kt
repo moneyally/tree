@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
@@ -73,15 +75,20 @@ fun AttachSheet(model: AppModel, platform: TreePlatform, state: UiState, chat: C
     var poll by remember { mutableStateOf(false) }
     var event by remember { mutableStateOf(false) }
     var place by remember { mutableStateOf(false) }
+    var todo by remember { mutableStateOf(false) }
+    var contact by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val allowed = { key: String -> state.chatFeatures.none { it.key == key && !it.applied } }
+    // Reference order (ChatAttachAlert): Gallery, File, Location, Poll, Contact, Music, Checklist; ours after.
     val tiles = buildList {
         if (allowed("chat.media")) add(Triple(Icons.Rounded.Image, t("사진", "Photo"), TreeColors.TileBlue) to { onEdit(false); onClose() })
-        if (allowed("chat.media") && allowed("chat.view_once")) add(Triple(Icons.Rounded.Visibility, t("한 번 보기", "View once"), TreeColors.TileViolet) to { onEdit(true); onClose() })
         if (allowed("chat.media")) add(Triple(Icons.Rounded.InsertDriveFile, t("파일", "File"), TreeColors.TileSky) to { platform.pickAndSend(chat.id, AttachKind.FILE); onClose() })
-        if (allowed("chat.polls")) add(Triple(Icons.Rounded.BarChart, t("투표", "Poll"), TreeColors.TileAmber) to { poll = true })
-        if (allowed("chat.events")) add(Triple(Icons.Rounded.Event, t("일정", "Event"), TreeColors.TileRed) to { event = true })
         if (allowed("chat.location") && platform.hasLocation) add(Triple(Icons.Rounded.LocationOn, t("위치", "Location"), TreeColors.TileGreen) to { place = true })
+        if (allowed("chat.polls")) add(Triple(Icons.Rounded.BarChart, t("투표", "Poll"), TreeColors.TileAmber) to { poll = true })
+        add(Triple(Icons.Rounded.Person, t("연락처", "Contact"), TreeColors.TileOrange) to { contact = true })
+        if (allowed("chat.polls")) add(Triple(Icons.Rounded.Checklist, t("체크리스트", "Checklist"), TreeColors.TileTeal) to { todo = true })
+        if (allowed("chat.media") && allowed("chat.view_once")) add(Triple(Icons.Rounded.Visibility, t("한 번 보기", "View once"), TreeColors.TileViolet) to { onEdit(true); onClose() })
+        if (allowed("chat.events")) add(Triple(Icons.Rounded.Event, t("일정", "Event"), TreeColors.TileRed) to { event = true })
     }
     Column(Modifier.fillMaxWidth().padding(12.dp)) {
         tiles.chunked(4).forEach { row ->
@@ -105,6 +112,8 @@ fun AttachSheet(model: AppModel, platform: TreePlatform, state: UiState, chat: C
     }
     if (poll) PollDialog(model, chat) { poll = false; onClose() }
     if (event) EventDialog(model, chat) { event = false; onClose() }
+    if (todo) TodoDialog(model, chat) { todo = false; onClose() }
+    if (contact) ContactPickDialog(model, state, chat) { contact = false; onClose() }
     if (place) PlaceDialog(model, platform, chat) { place = false; onClose() }
 }
 
@@ -168,27 +177,42 @@ private fun PollDialog(model: AppModel, chat: Chat, onDone: () -> Unit) {
     val options = remember { mutableStateListOf("", "") }
     var multi by remember { mutableStateOf(false) }
     var anon by remember { mutableStateOf(false) }
-    val ok = question.isNotBlank() && options.count { it.isNotBlank() } >= 2
+    var quiz by remember { mutableStateOf(false) }
+    var correct by remember { mutableStateOf<Int?>(null) }
+    var explanation by remember { mutableStateOf("") }
+    var hide by remember { mutableStateOf(false) }
+    val filled = options.withIndex().filter { it.value.isNotBlank() }
+    val ok = question.isNotBlank() && filled.size >= 2 && (!quiz || filled.any { it.index == correct })
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(t("투표 만들기", "New poll")) },
+        title = { Text(if (quiz) t("새 퀴즈", "New quiz") else t("투표 만들기", "New poll")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(question, { question = it.take(300) }, placeholder = { Text(t("질문", "Question")) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                 options.forEachIndexed { i, o ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (quiz) QuizRadio(correct == i) { correct = i }
                         OutlinedTextField(o, { options[i] = it.take(100) }, placeholder = { Text(t("선택지 ${i + 1}", "Option ${i + 1}")) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
-                        if (options.size > 2) IconButton(onClick = { options.removeAt(i) }) { Icon(Icons.Rounded.Remove, t("빼기", "Remove"), tint = extra.muted) }
+                        if (options.size > 2) IconButton(onClick = { options.removeAt(i); correct = correct?.let { c -> if (c == i) null else if (c > i) c - 1 else c } }) { Icon(Icons.Rounded.Remove, t("빼기", "Remove"), tint = extra.muted) }
                     }
                 }
                 if (options.size < 10) TextButton(onClick = { options.add("") }) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("선택지 추가", "Add option"))
                 }
-                SwitchRow(t("여러 개 고르기", "Several answers"), null, multi) { multi = it }
-                SwitchRow(t("누가 골랐는지 숨기기", "Anonymous"), null, anon) { anon = it }
+                SwitchRow(t("익명 투표", "Anonymous voting"), null, anon) { anon = it }
+                if (!quiz) SwitchRow(t("여러 답 고르기", "Multiple answers"), null, multi) { multi = it }
+                SwitchRow(t("퀴즈 모드", "Quiz mode"), t("정답이 하나이고, 고른 답은 바꿀 수 없어요.", "One correct answer. Answers can't be changed."), quiz) { quiz = it; if (it) multi = false }
+                if (quiz) {
+                    if (correct == null) Text(t("선택지 옆 동그라미로 정답을 고르세요", "Tap the circle next to the correct answer"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    OutlinedTextField(explanation, { explanation = it.take(200) }, placeholder = { Text(t("해설 (선택)", "Explanation (optional)")) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                }
+                SwitchRow(t("마감 전까지 결과 숨기기", "Hide results until closed"), null, hide) { hide = it }
             }
         },
-        confirmButton = { TextButton(onClick = { scope.launch { model.createPoll(chat.id, question.trim(), options.map { it.trim() }, multi, anon); onDone() } }, enabled = ok) { Text(t("보내기", "Send"), fontWeight = FontWeight.Medium) } },
+        confirmButton = { TextButton(onClick = { scope.launch { 
+                // Indexes count only the filled options, as sent.
+                val idx = correct?.let { c -> filled.indexOfFirst { it.index == c }.takeIf { it >= 0 } }
+                model.createPoll(chat.id, question.trim(), filled.map { it.value.trim() }, multi, anon, correct = if (quiz) idx else null, explanation = if (quiz) explanation else null, hideResults = hide); onDone() } }, enabled = ok) { Text(t("보내기", "Send"), fontWeight = FontWeight.Medium) } },
         dismissButton = { TextButton(onClick = onDone) { Text(t("취소", "Cancel")) } },
     )
 }

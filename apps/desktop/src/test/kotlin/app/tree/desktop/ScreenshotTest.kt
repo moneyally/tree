@@ -217,6 +217,28 @@ class ScreenshotTest {
         alice.archive(dc, false)
         shot("37-faq", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("faq")) }, dark = true)
         alice.openChat(null)
+        // Chat extras: a quote reply, a quiz, a checklist and a contact card.
+        bob.syncNow(); bob.openChat(dm)
+        bob.send(dm, "토요일 코스는 북한산 백운대예요. 초보도 갈 만해요.")
+        alice.syncNow(); alice.openChat(dm)
+        val course = alice.state.value.messages.last { it.text?.startsWith("토요일 코스") == true }
+        assertTrue(alice.send(dm, "좋아요! 저도 처음이에요", replyTo = course.id, quote = "초보도 갈 만해요"))
+        val quiz = alice.createPoll(dm, "백운대 높이는?", listOf("736m", "836m", "936m"), correct = 1, explanation = "북한산 최고봉 836m")
+        assertTrue(quiz != null)
+        assertTrue(alice.createTodo(dm, "준비물", listOf("물 1L", "등산화", "간식"), othersAdd = true, othersMark = true) != null)
+        bob.syncNow(); bob.openChat(dm)
+        bob.vote(dm, quiz!!, listOf(0))
+        val todo = bob.state.value.messages.last { it.kind == "todo" }
+        assertTrue(bob.markTodo(dm, todo.id, 1, true))
+        assertTrue(bob.sendContact(dm, carol.state.value.account, "캐롤"))
+        alice.syncNow(); alice.openChat(dm)
+        val r = alice.state.value.messages.last { it.text == "좋아요! 저도 처음이에요" }
+        assertTrue(r.quote == "초보도 갈 만해요")
+        assertTrue(alice.state.value.rich.todos.values.single().tasks[1].doneBy != null)
+        shot("43-chat-extras-dark", alice, pa, TreeNav().apply { push(Route.Chat(dm)) }, dark = true)
+        bob.clearMessages()
+        shot("44-chat-extras-light", bob, phone(bob), TreeNav().apply { push(Route.Chat(dm)) }, dark = false)
+        alice.openChat(null)
 
         alice.openChat(g)
         shot("12-desktop-light", alice, DesktopPlatform(alice, scope), TreeNav().apply { push(Route.Chat(g)) }, dark = false, phone = false)

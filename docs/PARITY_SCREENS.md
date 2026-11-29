@@ -543,6 +543,7 @@
 
 ### 26.4 메시지 길게 누르기 메뉴 (`OPTION_*`)
 위에 빠른 반응 줄(`ReactionsContainerLayout`, 반경 72dp, 기본은 서버의 top reactions, 펼치면 전체 이모지·커스텀 이모지), 그 아래 "본 사람" 줄(`MessageSeenView`, `NobodyViewed`), 그 아래 메뉴.
+우리: "읽은 사람"은 메뉴 항목(내 메시지, 그룹) → 목록 대화상자 `ReadByDialog` 🟡 (기준은 메뉴 위 한 줄, 읽은 시각 🔴).
 
 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
@@ -568,12 +569,12 @@
 | `AddContactTitle`, `Call` (연락처·전화 메시지) | | 🔴 | |
 | `CallBack`, `CallMessageReportProblem` (통화 기록 메시지) | | 🔴 | |
 | `Retry` "Retry", `CancelSending` "Cancel sending" | msg_retry | ✅ | |
-| `Delete` "Delete" (대화상자: 나만/모두에게, 그룹 관리자는 `BanUser`, `ReportSpam`, 해당 사람 메시지 모두 지우기) | msg_delete | 🟡 모두에게서 삭제·관리자 삭제 ✅, 나만 지우기·한꺼번에 처리 🔴 | |
-| `ReportChat` "Report" (사유 고르기 `ReportBottomSheet`) | msg_report | 🟡 사유 없이 신고 | |
+| `Delete` "Delete" (대화상자: 나만/모두에게, 그룹 관리자는 `BanUser`, `ReportSpam`, 해당 사람 메시지 모두 지우기) | msg_delete | 🟡 모두에게서 삭제·관리자 삭제·나만 지우기(삭제 대화상자 "…에게서도 삭제" 체크) ✅, 한꺼번에 처리 🔴 | `MessageExtras.kt` `DeleteMessageDialog` |
+| `ReportChat` "Report" (사유 고르기 `ReportBottomSheet`) | msg_report | ✅ 사유 고르기(스팸·폭력·아동 학대·불법 약물·개인 정보·음란물·기타+설명) | `ReportDialog` |
 | `OpenProfile` | msg_user_search | 🔴 | |
 | `AddFactCheck`, `PremiumSpeedPromo`, 광고 `HideAd`/`ReportAd`/`RemoveAds`, 선물·유료 | | 💰/⛔ | |
 | (우리만) 내 메모에 저장, 나중에 알림 | | ✅ | `onSaveToNotes`, `RemindDialog` |
-| 글자 일부 고르기 → `QuoteSelectedPart` "Quote Selected Part" 등 | | 🔴 | |
+| 글자 일부 고르기 → `QuoteSelectedPart` "Quote Selected Part" 등 | | ✅ 메뉴 "인용" → 일부 고르기 대화상자(엔진: 답장 원문에 있는 글만 인용, 1024자) | `QuoteDialog` |
 
 ### 26.5 고르기 모드 액션바(여러 메시지)
 | `SaveToMusic`, `Edit`, `AccDescrTagMessage` "Edit Message Tag", `AddToFavorites`, `Copy`, `Forward`, `ShareFile`, `Delete` (48dp 단추) | 🟡 복사·전달·삭제 | `ChatExtras.kt` `SelectionBar` |
@@ -583,8 +584,8 @@
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
 | 입력창 위 답장 줄(이름·글, 닫기) | ✅ | `Composer` replyTo |
-| 답장 줄 누르면 시트: `MessageOptionsReplyTitle` "Reply to Message", `QuoteSelectedPart`/`SelectSpecificQuote`, `ClearQuote`, `ReplyToAnotherChat` "Reply in Another Chat", `DoNotReply`/`DoNotQuote`, `ApplyChanges` | 🔴 인용 답장 없음 | |
-| 인용 표시(말풍선 안 `QuoteSpan`, 세로 줄 + 따옴표 아이콘) | 🟡 `> ` 인용 서식만 | `ChatExtras.kt` `messageText` |
+| 답장 줄 누르면 시트: `MessageOptionsReplyTitle` "Reply to Message", `QuoteSelectedPart`/`SelectSpecificQuote`, `ClearQuote`, `ReplyToAnotherChat` "Reply in Another Chat", `DoNotReply`/`DoNotQuote`, `ApplyChanges` | 🟡 인용 답장 ✅(입력창 답장 줄에 인용 표시, 취소 = 인용도 취소), 시트·다른 대화에 답장 🔴 | `Composer` |
+| 인용 표시(말풍선 안 `QuoteSpan`, 세로 줄 + 따옴표 아이콘) | 🟡 `> ` 인용 서식 + 답장 인용(세로 줄·따옴표 아이콘·3줄) ✅ | `ChatExtras.kt` `messageText`, `ReplyQuote` |
 | 답장 미리보기 줄 `ReplyMessageLine` (색 막대, 이름 색, 무늬 이모지) | 🟡 단색 막대 | `ReplyQuote` |
 | 전달 시트: `ShowSendersName`/`HideSendersName`, `ShowSenderNames`/`HideSenderNames`, `ShowCaption`/`HideCaption`, `ChangeRecipient`, `DoNotForward` | 🔴 | |
 | 링크 미리보기 시트: `MessageOptionsLinkTitle` "Link Preview", `LinkAbove`/`LinkBelow`, `LinkMediaLarger`/`LinkMediaSmaller`, `DoNotLinkPreview` | 🔴 (엔진 `user.link_preview` 있음, 만들기 🔴) | |
@@ -619,10 +620,10 @@
 | (우리만) 한 번 보기 | ✅ | `AttachSheet` "한 번 보기" |
 | `ChatDocument` "File" — `RecentFiles` "Recent files", 갤러리에서, 내부 저장소, 음악, 정렬 `RecentFilesAZ` | 🟡 시스템 파일 고르기 | `AttachSheet` "파일" |
 | `ChatLocation` "Location" — 지도(종류 `Map`/`Satellite`/`Hybrid`), 현재 위치 보내기, 실시간 위치(15분/1시간/8시간), 근처 장소 `NoPlacesFound`, 검색 | 🟡 현재 위치·실시간 ✅, 지도 고르기·장소 🔴 | `PlaceDialog` |
-| `Poll` "Poll" — 질문·선택지 + `PollV2ShowWhoVoted` "Show Who Voted"(익명 반대), `PollV2AllowMultipleAnswers`, `PollV2AllowRevoting`, `PollV2AllowAddingOptions`, `PollV2ShuffleOptions`, `PollV2SetCorrectAnswer`(퀴즈) + `AddAnExplanationHeader`, `PollV2HideResults`, `PollV2PollDuration`/`PollV2PollEnds`, `PollV2LimitByCountry` | 🟡 질문·선택지·여러 개·익명 ✅, 나머지 🔴 | `PollDialog` |
-| `AttachContact` "Contact" | 🔴 | |
+| `Poll` "Poll" — 질문·선택지 + `PollV2ShowWhoVoted` "Show Who Voted"(익명 반대), `PollV2AllowMultipleAnswers`, `PollV2AllowRevoting`, `PollV2AllowAddingOptions`, `PollV2ShuffleOptions`, `PollV2SetCorrectAnswer`(퀴즈) + `AddAnExplanationHeader`, `PollV2HideResults`, `PollV2PollDuration`/`PollV2PollEnds`, `PollV2LimitByCountry` | 🟡 질문·선택지·여러 개·익명·퀴즈(정답·해설, 답 바꾸기 불가, 맞음/틀림 색)·결과 숨기기 ✅, 다시 투표·선택지 추가·섞기·나라 제한 🔴 | `PollDialog`, `PollContent` |
+| `AttachContact` "Contact" | ✅ 내 연락처 고르기 → 연락처 카드(이름·"메시지 보내기"), 첨부 순서도 기준과 같게 | `ContactPickDialog`, `ContactContent` |
 | `AttachMusic` "Music" — `AudioSearchLocal`, `AudioSearchChats`, `AudioSearchGlobal` | 🔴 | |
-| `Todo` "Checklist" — `TodoTitle`, `TodoNewTask`, `TodoAllowAddingTasks`, `TodoAllowMarkingDone` | 🔴 | |
+| `Todo` "Checklist" — `TodoTitle`, `TodoNewTask`, `TodoAllowAddingTasks`, `TodoAllowMarkingDone` | ✅ 만들기·완료 표시(누가)·할 일 추가, 권한 규칙은 받는 기기마다 검사 (`checklist.rs`) | `TodoDialog`, `TodoContent` |
 | `AttachQuickReplies` "Replies" | 💰(비즈니스) | |
 | `AttachArticle` "Article" | 🔴 | |
 | `ChatSticker` / `ChatEmoji` / `ChatLink` (스토리·특수 모드) | 🔴 | |

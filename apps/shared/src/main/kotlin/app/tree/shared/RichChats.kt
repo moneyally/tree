@@ -44,6 +44,8 @@ data class RichUi(
     val forwardingAllowed: Boolean = true,
     /** chat.export. */
     val exportAllowed: Boolean = true,
+    /** Checklists of the open chat by message id. */
+    val todos: Map<String, uniffi.tree_ffi.TodoInfo> = emptyMap(),
 )
 
 /** Reloads [RichUi] for the open chat ([AppModel.refresh] calls this). */
@@ -57,7 +59,10 @@ suspend fun AppModel.loadRich() {
     val rich = call { s ->
         val polls = state.value.messages.filter { it.kind == "poll" }
             .mapNotNull { m -> s.poll(open, m.id)?.let { m.id to it } }.toMap()
+        val todos = state.value.messages.filter { it.kind == "todo" }
+            .mapNotNull { m -> s.todo(open, m.id)?.let { m.id to it } }.toMap()
         RichUi(
+            todos = todos,
             pins = s.pins(open),
             mayPin = s.mayPin(open),
             polls = polls,
@@ -83,7 +88,28 @@ suspend fun AppModel.unpinMessage(group: String, id: String): Boolean =
 suspend fun AppModel.createPoll(
     group: String, question: String, options: List<String>,
     multi: Boolean = false, anonymous: Boolean = false, closeIn: Long? = null,
-): String? = call { it.createPoll(group, question, options.filter { o -> o.isNotBlank() }, multi, anonymous, closeIn) }.also { refresh() }
+    correct: Int? = null, explanation: String? = null, hideResults: Boolean = false,
+): String? = call {
+    it.createPoll(group, question, options.filter { o -> o.isNotBlank() }, multi, anonymous, closeIn, correct?.toUInt(), explanation?.takeIf { e -> e.isNotBlank() }, hideResults)
+}.also { refresh() }
+
+/** A checklist; others may add tasks or tick them only if allowed. */
+suspend fun AppModel.createTodo(group: String, title: String, tasks: List<String>, othersAdd: Boolean, othersMark: Boolean): String? =
+    call { it.createTodo(group, title.trim(), tasks.map { t -> t.trim() }.filter { t -> t.isNotEmpty() }, othersAdd, othersMark) }.also { refresh() }
+
+suspend fun AppModel.markTodo(group: String, id: String, task: Int, done: Boolean): Boolean =
+    (call { it.markTodo(group, id, task.toUInt(), done) } != null).also { refresh() }
+
+suspend fun AppModel.addTodoTasks(group: String, id: String, tasks: List<String>): Boolean =
+    (call { it.addTodoTasks(group, id, tasks.map { t -> t.trim() }.filter { t -> t.isNotEmpty() }) } != null).also { refresh() }
+
+/** Shares a person (their account id and the name shown) in the chat. */
+suspend fun AppModel.sendContact(group: String, account: String, name: String): Boolean =
+    (call { it.sendContact(group, account, name) } != null).also { refresh() }
+
+/** Removes a message from this device only; the others keep it. */
+suspend fun AppModel.deleteForMe(group: String, id: String): Boolean =
+    (call { it.deleteForMe(group, id) } != null).also { refresh() }
 
 /** This user's whole vote (option indexes); empty takes it back. */
 suspend fun AppModel.vote(group: String, poll: String, choices: List<Int>): Boolean =

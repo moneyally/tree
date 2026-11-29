@@ -744,10 +744,10 @@ class AppModel(
      */
     suspend fun send(
         group: String, text: String, silent: Boolean = false, formatted: Boolean = false,
-        mentions: List<String> = emptyList(), all: Boolean = false, replyTo: String? = null,
+        mentions: List<String> = emptyList(), all: Boolean = false, replyTo: String? = null, quote: String? = null,
     ): Boolean {
         if (text.isBlank()) return false
-        return (call { it.sendMessage(group, text, formatted, mentions, all, silent, replyTo) } != null).also { refresh() }
+        return (call { it.sendMessage(group, text, formatted, mentions, all, silent, replyTo, quote?.takeIf { q -> q.isNotBlank() && replyTo != null }) } != null).also { refresh() }
     }
 
     /** A text answering message [replyTo] (quoted above it). */
@@ -792,6 +792,9 @@ class AppModel(
     suspend fun accept(group: String) { call { it.acceptRequest(group) }; refresh() }
 
     suspend fun decline(group: String, block: Boolean) { call { it.declineRequest(group, block) }; refresh() }
+
+    /** Member ids that read my message [id] (as their devices told). */
+    suspend fun readBy(group: String, id: String): List<String> = call { it.readBy(group, id) } ?: emptyList()
 
     suspend fun report(group: String, ids: List<String>, reason: String): Boolean? = call { it.report(group, ids, reason) }?.verified
 

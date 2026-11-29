@@ -100,6 +100,8 @@ object Format {
         }
         m.kind == "sticker" -> "스티커"
         m.kind == "poll" -> "📊 투표" + (m.text?.let { ": $it" } ?: "")
+        m.kind == "todo" -> "☑️ 체크리스트" + (m.text?.let { ": $it" } ?: "")
+        m.kind == "contact" -> "👤 연락처" + (m.text?.let { ": $it" } ?: "")
         m.kind == "location" -> "📍 위치"
         m.kind == "event" -> "📅 일정" + (m.text?.let { ": $it" } ?: "")
         m.kind == "welcome" -> m.text ?: "환영합니다"

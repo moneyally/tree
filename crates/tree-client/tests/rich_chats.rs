@@ -204,7 +204,7 @@ fn polls_count_votes_close_and_follow_chat_polls() {
     assert!(bob.vote(&g, &p, &[2]).is_err());
 
     // Anonymous and multiple choice: counts, but no names.
-    let o = PollOptions { multi: true, anonymous: true, close_in: Some(2) };
+    let o = PollOptions { multi: true, anonymous: true, close_in: Some(2), ..Default::default() };
     let q = alice.create_poll(&g, "Snacks?", &opts(&["a", "b", "c"]), &o).unwrap();
     bob.sync(0).unwrap();
     carol.sync(0).unwrap();

@@ -10,6 +10,7 @@ pub mod admin_log;
 pub mod api;
 pub mod bots;
 pub mod channel;
+pub mod checklist;
 pub mod chat_events;
 pub mod device;
 pub mod community;
@@ -1522,6 +1523,13 @@ impl Session {
                     self.decide_request(gid, &adder, &from, vouched, link.as_deref(), events)?;
                 }
                 events.push(Event::RosterUpdated { group: gid.to_vec() });
+            }
+            Some(p @ (Payload::Contact { .. } | Payload::Todo { .. } | Payload::TodoMark { .. } | Payload::TodoAdd { .. })) => {
+                if self.blocked_sender(gid, &from)? {
+                    events.push(Event::Dropped { reason: "from a blocked account".into() });
+                    return Ok(());
+                }
+                self.on_checklist(gid, from, p, events)?
             }
             Some(Payload::ClearHistory) => {
                 if self.blocked_sender(gid, &from)? {

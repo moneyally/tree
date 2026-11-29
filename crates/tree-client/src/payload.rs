@@ -46,6 +46,10 @@ pub enum Payload {
         /// message only; receivers ignore them from people, APP_PROTOCOL.md 11).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         kb: Vec<Vec<Button>>,
+        /// The part of the answered message `re` it quotes (reference
+        /// "Quote Selected Part"), at most 1024 characters.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        q: Option<String>,
     },
     /// The sender replaces the text of its own message `id` (chat.edit).
     Edit { id: String, text: String },
@@ -190,6 +194,14 @@ pub enum Payload {
     /// In a community root group: the sender asks to be added to chat
     /// `chat` (group id, hex) as account `account` (`community.rs`).
     JoinChat { chat: String, account: String },
+    /// A person shared in the chat (checklist.rs).
+    Contact { id: String, account: String, name: String },
+    /// A checklist (checklist.rs).
+    Todo { id: String, def: crate::checklist::TodoDef },
+    /// Ticks or unticks task `task` of checklist `id`.
+    TodoMark { id: String, task: u32, done: bool },
+    /// Adds tasks to checklist `id`.
+    TodoAdd { id: String, tasks: Vec<String> },
     /// The sender cleared this chat's history for everyone (1:1 chats only,
     /// `chat.delete_for_all`): receivers delete every message they hold
     /// that arrived before this one.
@@ -293,6 +305,15 @@ pub struct PollDef {
     /// Closes this many seconds after each device received it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub close_in: Option<i64>,
+    /// Quiz: the index of the right answer (one answer only, final).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correct: Option<u32>,
+    /// Quiz: shown after answering (at most 200 characters).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expl: Option<String>,
+    /// Results stay hidden until the poll closes (the creator still sees them).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide: bool,
 }
 
 /// Lowercase hex SHA-256, as in `pt_sha256` fields.
@@ -516,7 +537,7 @@ mod tests {
 
     #[test]
     fn round_trip_and_format() {
-        let t = Payload::Text { id: "01".into(), text: "안녕".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![] };
+        let t = Payload::Text { id: "01".into(), text: "안녕".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![], q: None };
         assert_eq!(String::from_utf8(t.encode()).unwrap(), r#"{"t":"text","id":"01","text":"안녕"}"#);
         for p in [
             Payload::Edit { id: "01".into(), text: "x".into() },
@@ -546,7 +567,7 @@ mod tests {
         let q = Payload::Leave { quiet: true };
         assert_eq!(q.encode(), br#"{"t":"leave","quiet":true}"#.to_vec());
         assert_eq!(Payload::decode(&q.encode()), Some(q));
-        let s = Payload::Text { id: "02".into(), text: "shh".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: true, fwd: false, topic: None, re: None, kb: vec![] };
+        let s = Payload::Text { id: "02".into(), text: "shh".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: true, fwd: false, topic: None, re: None, kb: vec![], q: None };
         assert_eq!(String::from_utf8(s.encode()).unwrap(), r#"{"t":"text","id":"02","text":"shh","silent":true}"#);
         assert_eq!(Payload::decode(&s.encode()), Some(s));
         let r = Payload::RemoveDevice { members: vec!["ab".into()] };
@@ -603,7 +624,7 @@ mod group_tests {
     /// when unused, so older apps read texts and files unchanged.
     #[test]
     fn wave3_payloads() {
-        let t = Payload::Text { id: "01".into(), text: "hi".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: Some("t1".into()), re: None, kb: vec![] };
+        let t = Payload::Text { id: "01".into(), text: "hi".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: Some("t1".into()), re: None, kb: vec![], q: None };
         assert_eq!(String::from_utf8(t.encode()).unwrap(), r#"{"t":"text","id":"01","text":"hi","topic":"t1"}"#);
         let all = [
             t,
@@ -642,7 +663,7 @@ mod rich_tests {
         assert_eq!(String::from_utf8(pin.encode()).unwrap(), r#"{"t":"pin","id":"01","ttl":86400}"#);
         let unpin = Payload::Pin { id: "01".into(), ttl: None, remove: true };
         assert_eq!(String::from_utf8(unpin.encode()).unwrap(), r#"{"t":"pin","id":"01","remove":true}"#);
-        let poll = Payload::Poll(PollDef { id: "02".into(), q: "Lunch?".into(), opts: vec!["a".into(), "b".into()], multi: true, anon: false, close_in: None });
+        let poll = Payload::Poll(PollDef { id: "02".into(), q: "Lunch?".into(), opts: vec!["a".into(), "b".into()], multi: true, anon: false, close_in: None, correct: None, expl: None, hide: false });
         assert_eq!(String::from_utf8(poll.encode()).unwrap(), r#"{"t":"poll","id":"02","q":"Lunch?","opts":["a","b"],"multi":true}"#);
         assert!(poll.is_franked_kind(), "a poll is content a member can report");
         let vote = Payload::Vote { id: "02".into(), choices: vec![1] };
@@ -654,7 +675,7 @@ mod rich_tests {
             assert_eq!(Payload::decode(&p.encode()), Some(p.clone()));
             assert!(!matches!(p, Payload::Vote { .. } | Payload::Pin { .. } | Payload::PollClose { .. }) || !p.is_franked_kind());
         }
-        let f = Payload::Text { id: "03".into(), text: "hi".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: true, topic: None, re: None, kb: vec![] };
+        let f = Payload::Text { id: "03".into(), text: "hi".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: true, topic: None, re: None, kb: vec![], q: None };
         assert_eq!(String::from_utf8(f.encode()).unwrap(), r#"{"t":"text","id":"03","text":"hi","fwd":true}"#);
         assert_eq!(Payload::decode(&f.encode()), Some(f));
         // A file reference without `fwd` (older apps) reads as not forwarded.

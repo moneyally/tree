@@ -1,0 +1,123 @@
+//! Chat-screen extras through a real server: quote replies, quizzes with
+//! hidden results, checklists, contact cards and deleting for me only.
+
+mod common;
+
+use common::Env;
+use tree_client::checklist::TodoDef;
+use tree_client::messages::TextOptions;
+use tree_client::organize::message_meta;
+use tree_client::polls::PollOptions;
+use tree_client::Session;
+
+fn trio(env: &Env) -> (Session, Session, Session, Vec<u8>) {
+    let mut alice = env.device("alice");
+    let mut bob = env.device("bob");
+    let mut carol = env.device("carol");
+    bob.confirm_contact(alice.account_id()).unwrap();
+    carol.confirm_contact(alice.account_id()).unwrap();
+    let g = alice.create_group().unwrap();
+    alice.invite(&g, bob.account_id()).unwrap();
+    alice.invite(&g, carol.account_id()).unwrap();
+    for s in [&mut bob, &mut carol, &mut alice] {
+        s.sync(0).unwrap();
+    }
+    (alice, bob, carol, g)
+}
+
+fn find(s: &Session, g: &[u8], id: &str) -> tree_client::StoredMessage {
+    s.history(g, 200).unwrap().into_iter().find(|m| m.id == id).expect("message")
+}
+
+#[test]
+fn quote_reply_carries_the_quoted_part() {
+    let env = Env::new("b2quote");
+    let (mut alice, mut bob, _c, g) = trio(&env);
+    let first = alice.send_text(&g, "first line\nsecond line").unwrap();
+    bob.sync(0).unwrap();
+    let o = TextOptions { reply_to: Some(first.clone()), quote: Some("second line".into()), ..Default::default() };
+    let r = bob.send_text_with(&g, "yes", &o).unwrap();
+    alice.sync(0).unwrap();
+    let meta = message_meta(&find(&alice, &g, &r));
+    assert_eq!(meta.quote.as_deref(), Some("second line"));
+    // A quote needs the message it quotes, and text from it.
+    let o = TextOptions { quote: Some("loose".into()), ..Default::default() };
+    assert!(bob.send_text_with(&g, "no reply", &o).is_err());
+    let o = TextOptions { reply_to: Some(first), quote: Some("not in it".into()), ..Default::default() };
+    assert!(bob.send_text_with(&g, "wrong", &o).is_err());
+}
+
+#[test]
+fn quiz_is_final_and_hides_results() {
+    let env = Env::new("b2quiz");
+    let (mut alice, mut bob, mut carol, g) = trio(&env);
+    let o = PollOptions { correct: Some(1), explanation: Some("because".into()), hide_results: true, ..Default::default() };
+    let p = alice.create_poll(&g, "2+2?", &["3".into(), "4".into()], &o).unwrap();
+    bob.sync(0).unwrap();
+    carol.sync(0).unwrap();
+    let v = bob.poll(&g, &p).unwrap().unwrap();
+    assert!(v.quiz && v.results_hidden);
+    assert_eq!(v.correct, None, "the answer is not shown before answering");
+    assert_eq!(alice.poll(&g, &p).unwrap().unwrap().correct, Some(1), "its creator sees it");
+    bob.vote(&g, &p, &[0]).unwrap();
+    assert!(bob.vote(&g, &p, &[1]).is_err(), "a quiz answer is final");
+    let v = bob.poll(&g, &p).unwrap().unwrap();
+    assert_eq!(v.correct, Some(1));
+    assert_eq!(v.explanation.as_deref(), Some("because"));
+    assert!(v.counts.iter().all(|c| *c == 0), "results hidden until closed");
+    // A quiz takes one answer.
+    assert!(alice.create_poll(&g, "x", &["a".into(), "b".into()], &PollOptions { multi: true, correct: Some(0), ..Default::default() }).is_err());
+    assert!(alice.create_poll(&g, "x", &["a".into(), "b".into()], &PollOptions { correct: Some(5), ..Default::default() }).is_err());
+}
+
+#[test]
+fn checklist_marks_and_adds_by_rule() {
+    let env = Env::new("b2todo");
+    let (mut alice, mut bob, mut carol, g) = trio(&env);
+    let d = TodoDef { title: "Trip".into(), tasks: vec!["tickets".into(), "hotel".into()], add: false, mark: true };
+    let id = alice.create_todo(&g, &d).unwrap();
+    bob.sync(0).unwrap();
+    carol.sync(0).unwrap();
+    assert_eq!(find(&bob, &g, &id).kind, "todo");
+    bob.mark_todo(&g, &id, 1, true).unwrap();
+    assert!(bob.add_todo_tasks(&g, &id, &["car".into()]).is_err(), "others may not add");
+    assert!(bob.mark_todo(&g, &id, 9, true).is_err());
+    alice.sync(0).unwrap();
+    carol.sync(0).unwrap();
+    for s in [&alice, &carol] {
+        let t = s.todo(&g, &id).unwrap().unwrap();
+        assert_eq!(t.tasks[1].1.as_ref().map(|x| x.0.clone()), Some(bob.member_id().to_hex()));
+        assert!(t.tasks[0].1.is_none());
+    }
+    alice.add_todo_tasks(&g, &id, &["car".into()]).unwrap();
+    bob.sync(0).unwrap();
+    assert_eq!(bob.todo(&g, &id).unwrap().unwrap().tasks.len(), 3);
+    bob.mark_todo(&g, &id, 1, false).unwrap();
+    alice.sync(0).unwrap();
+    assert!(alice.todo(&g, &id).unwrap().unwrap().tasks[1].1.is_none());
+    // Bad lists are refused.
+    assert!(alice.create_todo(&g, &TodoDef { title: " ".into(), tasks: vec!["a".into()], add: false, mark: false }).is_err());
+    assert!(alice.create_todo(&g, &TodoDef { title: "t".into(), tasks: vec![], add: false, mark: false }).is_err());
+}
+
+#[test]
+fn contact_card_and_delete_for_me() {
+    let env = Env::new("b2contact");
+    let (mut alice, mut bob, _c, g) = trio(&env);
+    let carol_acc = "acc-carol".to_string();
+    let id = alice.send_contact(&g, &carol_acc, "Carol").unwrap();
+    bob.sync(0).unwrap();
+    let m = find(&bob, &g, &id);
+    assert_eq!(m.kind, "contact");
+    assert_eq!(m.text.as_deref(), Some("Carol"));
+    let data: serde_json::Value = serde_json::from_slice(m.data.as_deref().unwrap()).unwrap();
+    assert_eq!(data["account"], carol_acc);
+    assert!(alice.send_contact(&g, "", "x").is_err());
+
+    // Delete for me: gone here, still with the others.
+    bob.delete_for_me(&g, &id).unwrap();
+    assert!(bob.history(&g, 200).unwrap().iter().all(|m| m.id != id));
+    alice.sync(0).unwrap();
+    assert!(alice.history(&g, 200).unwrap().iter().any(|m| m.id == id));
+    assert!(bob.delete_for_me(&g, &id).is_err());
+}

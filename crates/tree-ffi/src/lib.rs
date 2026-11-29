@@ -497,6 +497,10 @@ pub struct Message {
     pub buttons: Vec<Vec<BotButton>>,
     /// The text uses Tree markup (bold, italic, ...; APP_PROTOCOL.md 1.1).
     pub formatted: bool,
+    /// The quoted part of the message this answers.
+    pub quote: Option<String>,
+    /// A contact card's account id (`kind` "contact"; `text` is the name).
+    pub contact_account: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -512,7 +516,12 @@ impl From<tree_client::StoredMessage> for Message {
             .then(|| m.data.as_deref().and_then(|d| serde_json::from_slice::<FileInfo>(d).ok()))
             .flatten()
             .map(Attachment::from);
+        let contact_account = (m.kind == "contact")
+            .then(|| m.data.as_deref().and_then(|d| serde_json::from_slice::<serde_json::Value>(d).ok()))
+            .flatten()
+            .and_then(|v| v["account"].as_str().map(str::to_string));
         Message {
+            contact_account,
             buttons: bots::rows(tree_client::bots::message_buttons(&m)),
             topic: tree_client::topics::message_topic(&m),
             reply_to: tree_client::channel::message_re(&m),
@@ -521,6 +530,7 @@ impl From<tree_client::StoredMessage> for Message {
             forwarded: tree_client::forward::is_forwarded(&m),
             silent: meta.silent,
             formatted: meta.formatted,
+            quote: meta.quote,
             who: meta.name,
             file,
             group: hex::encode(&m.group_id),
@@ -1033,6 +1043,7 @@ impl TreeSession {
         all: bool,
         silent: bool,
         reply_to: Option<String>,
+        quote: Option<String>,
     ) -> R<String> {
         let o = TextOptions {
             formatted,
@@ -1040,6 +1051,7 @@ impl TreeSession {
             all,
             silent,
             reply_to,
+            quote,
             ..Default::default()
         };
         Ok(self.s().send_text_with(&unhex(&group, "group")?, &text, &o)?)
@@ -1065,6 +1077,7 @@ impl TreeSession {
             preview: preview.map(|p| tree_client::payload::LinkPreview { url: p.url, title: p.title, description: p.description }),
             topic: None,
             reply_to: None,
+            quote: None,
         };
         Ok(self.s().send_text_with(&unhex(&group, "group")?, &text, &o)?)
     }

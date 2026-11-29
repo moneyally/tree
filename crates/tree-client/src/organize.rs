@@ -159,6 +159,8 @@ pub struct MessageMeta {
     /// The text uses Tree markup (APP_PROTOCOL.md 1.1); only stored when
     /// `chat.formatting` allowed it on arrival.
     pub formatted: bool,
+    /// The quoted part of the answered message.
+    pub quote: Option<String>,
 }
 
 /// Reads [`MessageMeta`] from a stored message.
@@ -167,7 +169,7 @@ pub fn message_meta(m: &StoredMessage) -> MessageMeta {
         return MessageMeta::default();
     }
     let v: serde_json::Value = m.data.as_deref().and_then(|d| serde_json::from_slice(d).ok()).unwrap_or_default();
-    MessageMeta { silent: v["silent"] == true, name: v["name"].as_str().map(str::to_string), formatted: v["fmt"] == true }
+    MessageMeta { silent: v["silent"] == true, name: v["name"].as_str().map(str::to_string), formatted: v["fmt"] == true, quote: v["quote"].as_str().map(str::to_string) }
 }
 
 #[derive(Default, Serialize, Deserialize)]

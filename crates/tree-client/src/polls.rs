@@ -53,7 +53,15 @@ pub struct PollOptions {
     pub anonymous: bool,
     /// Closes this many seconds after arrival (1 s to 30 days).
     pub close_in: Option<i64>,
+    /// Quiz: the right answer's index; one answer each, final.
+    pub correct: Option<u32>,
+    /// Quiz: an explanation shown after answering.
+    pub explanation: Option<String>,
+    /// Results hidden until the poll closes (reference "Hide Results").
+    pub hide_results: bool,
 }
+
+pub const MAX_EXPLANATION: usize = 200;
 
 /// What the history keeps with a poll message.
 #[derive(Serialize, Deserialize)]
@@ -92,6 +100,13 @@ pub struct PollView {
     pub mine: Vec<u32>,
     /// Who chose each option (member ids); empty for anonymous polls.
     pub voters_by_option: Vec<Vec<MemberId>>,
+    /// Quiz: the right answer, once this device answered or the quiz closed.
+    pub correct: Option<u32>,
+    pub explanation: Option<String>,
+    /// A quiz (one final answer).
+    pub quiz: bool,
+    /// Results are hidden now (counts are zero here until it closes).
+    pub results_hidden: bool,
 }
 
 fn votes_key(gid: &[u8], id: &str) -> String {
@@ -106,6 +121,8 @@ fn valid_def(d: &PollDef) -> bool {
         && (MIN_OPTIONS..=MAX_OPTIONS).contains(&d.opts.len())
         && d.opts.iter().all(|o| !o.trim().is_empty() && n(o) <= MAX_OPTION)
         && d.close_in.is_none_or(|c| (1..=MAX_CLOSE_IN).contains(&c))
+        && d.correct.is_none_or(|c| (c as usize) < d.opts.len() && !d.multi)
+        && d.expl.as_ref().is_none_or(|e| d.correct.is_some() && n(e) <= MAX_EXPLANATION)
         && !d.id.is_empty()
         && d.id.len() <= 64
 }
@@ -158,6 +175,9 @@ impl Session {
             multi: o.multi,
             anon: o.anonymous,
             close_in: o.close_in,
+            correct: o.correct,
+            expl: o.explanation.clone().filter(|e| !e.trim().is_empty()),
+            hide: o.hide_results,
         };
         if !valid_def(&def) {
             return Err(Error::Usage(format!(
@@ -185,6 +205,10 @@ impl Session {
         }
         if !valid_vote(&p.def, choices) {
             return Err(Error::Usage("that vote does not fit the poll".into()));
+        }
+        // A quiz answer is final.
+        if p.def.correct.is_some() && self.votes(gid, poll)?.votes.contains_key(&self.member_id().to_hex()) {
+            return Err(Error::Usage("a quiz answer cannot be changed".into()));
         }
         let me = self.member_id().to_hex();
         let choices = choices.to_vec();
@@ -282,6 +306,12 @@ impl Session {
         if p.def.anon {
             by = vec![vec![]; n];
         }
+        let answered = v.votes.contains_key(&me);
+        let hidden = p.def.hide && !closed && creator != me;
+        if hidden {
+            counts = vec![0; n];
+            by = vec![vec![]; n];
+        }
         Ok(Some(PollView {
             id: poll.to_string(),
             creator: MemberId::from_hex(&creator).ok_or_else(|| Error::Protocol("damaged poll".into()))?,
@@ -295,6 +325,11 @@ impl Session {
             voters,
             mine: v.votes.get(&me).cloned().unwrap_or_default(),
             voters_by_option: by,
+            // Its creator set the answer and always sees it.
+            correct: p.def.correct.filter(|_| answered || closed || creator == me),
+            explanation: p.def.expl.clone().filter(|_| answered || closed || creator == me),
+            quiz: p.def.correct.is_some(),
+            results_hidden: hidden,
         }))
     }
 
@@ -336,6 +371,7 @@ impl Session {
                 None => Some("vote in an unknown poll"),
                 Some((_, p)) if self.poll_closed(gid, &id, &p)? => Some("vote after the poll closed"),
                 Some((_, p)) if !valid_vote(&p.def, &choices) => Some("vote does not fit the poll"),
+                Some((_, p)) if p.def.correct.is_some() && self.votes(gid, &id)?.votes.contains_key(&from.to_hex()) => Some("a quiz answer cannot be changed"),
                 Some(_) => None,
             }
         };
@@ -373,7 +409,7 @@ mod tests {
     use super::*;
 
     fn def(multi: bool) -> PollDef {
-        PollDef { id: "01".into(), q: "Where?".into(), opts: vec!["a".into(), "b".into(), "c".into()], multi, anon: false, close_in: None }
+        PollDef { id: "01".into(), q: "Where?".into(), opts: vec!["a".into(), "b".into(), "c".into()], multi, anon: false, close_in: None, correct: None, expl: None, hide: false }
     }
 
     #[test]

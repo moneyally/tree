@@ -53,6 +53,9 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import app.tree.shared.deleteForMe
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -168,6 +171,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     // How many were unread when the chat opened: the "unread" line stays there while it is open.
     val unreadAtOpen = remember(chat.id) { chat.unread }
     var replyTo by remember(chat.id) { mutableStateOf<Message?>(null) }
+    var quote by remember(chat.id) { mutableStateOf<String?>(null) }
     var selected by remember(chat.id) { mutableStateOf(setOf<String>()) }
     var forwarding by remember(chat.id) { mutableStateOf<List<String>?>(null) }
     var editing by remember(chat.id) { mutableStateOf<Triple<app.tree.shared.media.Raster, String, Boolean>?>(null) }
@@ -227,7 +231,8 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                     else MessageBubble(
                         model, platform, state, media, chat, m, byId, replies[m.id] ?: 0,
                         mine = m.sender == me, group = group && !isNotes, firstOfRun = firstOfRun, lastOfRun = lastOfRun,
-                        onReply = { replyTo = m },
+                        onReply = { replyTo = m; quote = null },
+                        onQuote = { q -> replyTo = m; quote = q },
                         selecting = selected.isNotEmpty(), isSelected = m.id in selected,
                         onSelect = { selected = if (m.id in selected) selected - m.id else selected + m.id },
                         onForward = { forwarding = listOf(m.id) },
@@ -315,9 +320,9 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                     .let { if (platform.isPhone) it.navigationBarsPadding().imePadding() else it }
                     .onSizeChanged { footerPx = it.height },
             ) {
-                Composer(model, platform, state, media, chat, replyTo, byId, onEdit = { once ->
+                Composer(model, platform, state, media, chat, replyTo, quote, byId, onEdit = { once ->
                     platform.pickPhotoToEdit { r, n -> editing = Triple(r, n, once) }
-                }, onGardener = { nav.push(Route.Gardener) }) { replyTo = null }
+                }, onGardener = { nav.push(Route.Gardener) }) { replyTo = null; quote = null }
             }
         }
     }
@@ -486,7 +491,7 @@ internal fun bigEmoji(text: String?): Boolean {
 private fun MessageBubble(
     model: AppModel, platform: TreePlatform, state: UiState, media: RichState, chat: Chat, m: Message,
     byId: Map<String, Message>, replyCount: Int,
-    mine: Boolean, group: Boolean, firstOfRun: Boolean, lastOfRun: Boolean, onReply: () -> Unit,
+    mine: Boolean, group: Boolean, firstOfRun: Boolean, lastOfRun: Boolean, onReply: () -> Unit, onQuote: (String) -> Unit = {},
     selecting: Boolean = false, isSelected: Boolean = false, onSelect: () -> Unit = {}, onForward: () -> Unit = {},
     look: Look = Look(), highlighted: Boolean = false, onJump: (String) -> Unit = {}, onSaveToNotes: (() -> Unit)? = null,
 ) {
@@ -498,6 +503,10 @@ private fun MessageBubble(
     var editing by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var whoReacted by remember { mutableStateOf(false) }
+    var quoting by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    var seenBy by remember { mutableStateOf(false) }
     val sticker = if (m.kind == "sticker" && !m.deleted) media.stickers[m.id] else null
     val bare = sticker != null || (look.bigEmoji && m.kind == "text" && !m.deleted && m.replyTo == null && bigEmoji(m.text))
     val bubble = if (mine) extra.bubbleMine else extra.bubbleTheirs
@@ -572,7 +581,7 @@ private fun MessageBubble(
                     }
                     if (m.forwarded) Text(t("전달된 메시지", "Forwarded"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta)
                     m.sharedBy?.let { Text(t("$it 님이 공유", "Shared by $it"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta) }
-                    m.replyTo?.let { id -> ReplyQuote(byId[id], state, mine) { if (!selecting) onJump(id) } }
+                    m.replyTo?.let { id -> ReplyQuote(byId[id], state, mine, m.quote, model.session?.memberId()) { if (!selecting) onJump(id) } }
                     when {
                         // Ghost mode: what someone else deleted, faded, with a bin mark.
                         m.deleted && state.ghosts[m.id]?.any { it.kind == "deleted" } == true -> {
@@ -590,7 +599,9 @@ private fun MessageBubble(
                         m.kind == "file" -> { FileContent(model, platform, state, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "location" -> { LocationContent(model, platform, media, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "event" -> { EventContent(model, chat, media, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
-                        m.kind == "poll" -> { state.rich.polls[m.id]?.let { PollContent(model, chat.id, it, textColor) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
+                        m.kind == "todo" -> { state.rich.todos[m.id]?.let { TodoContent(model, state, chat.id, it, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
+                        m.kind == "contact" -> { ContactContent(model, m, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
+                        m.kind == "poll" -> { state.rich.polls[m.id]?.let { PollContent(model, chat.id, it, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         else -> {
                             val formatted = m.formatted && state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
                             val ink = TextInk(
@@ -615,6 +626,7 @@ private fun MessageBubble(
                 HorizontalDivider()
                 if (!m.deleted && onSaveToNotes != null) DropdownMenuItem({ Text(t("내 메모에 저장", "Save to notes")) }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, onClick = { menu = false; onSaveToNotes() })
                 if (!m.deleted && chat.status != "request") DropdownMenuItem({ Text(t("답장", "Reply")) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Reply, null) }, onClick = { menu = false; onReply() })
+                if (!m.deleted && chat.status != "request" && m.kind == "text" && !m.text.isNullOrBlank()) DropdownMenuItem({ Text(t("인용", "Quote")) }, leadingIcon = { Icon(Icons.Rounded.FormatQuote, null) }, onClick = { menu = false; quoting = true })
                 if (!m.deleted && state.rich.forwardingAllowed) DropdownMenuItem({ Text(t("전달", "Forward")) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Forward, null) }, onClick = { menu = false; onForward() })
                 DropdownMenuItem({ Text(t("선택", "Select")) }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { menu = false; onSelect() })
                 if (!m.deleted) DropdownMenuItem({ Text(t("나중에 알림", "Remind me")) }, leadingIcon = { Icon(Icons.Rounded.Alarm, null) }, onClick = { menu = false; reminding = true })
@@ -625,18 +637,16 @@ private fun MessageBubble(
                 })
                 if (mine && m.kind == "text" && !m.deleted) DropdownMenuItem({ Text(t("수정", "Edit")) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; editing = true })
                 if (mine && m.status == "failed") DropdownMenuItem({ Text(t("다시 보내기", "Retry")) }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { menu = false; scope.launch { model.retrySend(m.id) } })
-                if (mine && !m.deleted) DropdownMenuItem({ Text(t("모두에게서 삭제", "Delete for everyone"), color = extra.danger) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = extra.danger) }, onClick = {
+                if (mine && group && !m.deleted && m.status != "failed" && m.status != "pending") DropdownMenuItem({ Text(t("읽은 사람", "Seen by")) }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) }, onClick = { menu = false; seenBy = true })
+                DropdownMenuItem({ Text(t("삭제", "Delete"), color = extra.danger) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = extra.danger) }, onClick = {
                     menu = false
-                    scope.launch { if (m.status == "failed" || m.status == "pending") model.cancelSend(m.id) else model.deleteForAll(chat.id, m.id) }
+                    if (m.status == "failed" || m.status == "pending") scope.launch { model.cancelSend(m.id) } else deleting = true
                 })
                 if (!mine && !m.deleted && state.groups.mayDelete) DropdownMenuItem({ Text(t("삭제 (관리자)", "Delete (admin)"), color = extra.danger) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = extra.danger) }, onClick = {
                     menu = false
                     scope.launch { model.deleteAsModerator(chat.id, m.id) }
                 })
-                if (!mine) DropdownMenuItem({ Text(t("신고", "Report"), color = extra.danger) }, leadingIcon = { Icon(Icons.Rounded.Flag, null, tint = extra.danger) }, onClick = {
-                    menu = false
-                    scope.launch { if (model.report(chat.id, listOf(m.id), "user report") != null) model.notice(t("신고했어요. 운영팀이 확인해요.", "Reported. The team will review it.")) }
-                })
+                if (!mine) DropdownMenuItem({ Text(t("신고", "Report"), color = extra.danger) }, leadingIcon = { Icon(Icons.Rounded.Flag, null, tint = extra.danger) }, onClick = { menu = false; reporting = true })
             }
         }
     }
@@ -649,6 +659,16 @@ private fun MessageBubble(
         dismissButton = { androidx.compose.material3.TextButton(onClick = { picking = false }) { Text(t("닫기", "Close")) } },
     )
     if (whoReacted) WhoReactedDialog(state, m, model.session?.memberId()) { whoReacted = false }
+    if (quoting) QuoteDialog(m.text ?: "", onClose = { quoting = false }) { q -> quoting = false; onQuote(q) }
+    if (deleting) DeleteMessageDialog(mine, !m.deleted, if (chat.others == 1) chat.title else null, onClose = { deleting = false }) { forAll ->
+        deleting = false
+        scope.launch { if (forAll) model.deleteForAll(chat.id, m.id) else model.deleteForMe(chat.id, m.id) }
+    }
+    if (reporting) ReportDialog(onClose = { reporting = false }) { reason ->
+        reporting = false
+        scope.launch { if (model.report(chat.id, listOf(m.id), reason) != null) model.notice(t("신고했어요. 운영팀이 확인해요.", "Reported. The team will review it.")) }
+    }
+    if (seenBy) ReadByDialog(model, state, chat.id, m.id) { seenBy = false }
     if (m.reactions.isNotEmpty()) {
         Row(
             Modifier.fillMaxWidth().padding(top = 3.dp, start = if (group && !mine) 44.dp else 0.dp),
@@ -706,7 +726,7 @@ private fun WhoReactedDialog(state: UiState, m: Message, me: String?, onClose: (
 
 /** The answered message, quoted above the reply; tap to go to it. */
 @Composable
-private fun ReplyQuote(original: Message?, state: UiState, mine: Boolean, onClick: () -> Unit) {
+private fun ReplyQuote(original: Message?, state: UiState, mine: Boolean, quote: String? = null, me: String? = null, onClick: () -> Unit) {
     // As in the reference theme: in my bubble one fixed colour (chat_outReply*), in others' the sender's colour.
     val accent = if (mine) extra.replyMineLine else if (original != null) nameColor(original.sender) else extra.bubbleMeta
     val nameInk = if (mine) extra.replyMineName else accent
@@ -716,11 +736,16 @@ private fun ReplyQuote(original: Message?, state: UiState, mine: Boolean, onClic
             .clickable(enabled = original != null, onClick = onClick),
     ) {
     QuotePattern(quoted?.replyEmoji, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
-    Row {
-        Box(Modifier.width(3.dp).height(40.dp).background(accent))
+    Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().heightIn(min = 40.dp).background(accent))
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(original?.let { state.names[it.sender] ?: it.sender.take(6) } ?: t("메시지", "Message"), color = nameInk, style = TgText.messageSmall, maxLines = 1)
-            Text(original?.let { if (it.deleted) t("삭제된 메시지", "Deleted message") else Format.preview(it) } ?: t("이전 메시지", "Earlier message"),
+            Text(original?.let { o -> state.names[o.sender]?.takeIf { it.isNotBlank() } ?: if (o.sender == me) state.name else o.sender.take(6) } ?: t("메시지", "Message"), color = nameInk, style = TgText.messageSmall, maxLines = 1)
+            // A quote shows the quoted part (up to 3 lines, reference "quote" reply); else the message.
+            if (quote != null && original?.deleted != true) Row(verticalAlignment = Alignment.Top) {
+                Text(quote, style = TgText.messageSmall.copy(fontWeight = FontWeight.Normal), maxLines = 3, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Rounded.FormatQuote, null, tint = accent, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+            }
+            else Text(original?.let { if (it.deleted) t("삭제된 메시지", "Deleted message") else Format.preview(it) } ?: t("이전 메시지", "Earlier message"),
                 style = TgText.messageSmall.copy(fontWeight = FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
         }
     }
@@ -820,7 +845,7 @@ private fun StickerImage(model: AppModel, platform: TreePlatform, pack: String, 
 /** The floating composer: emoji and stickers, the field, attach, send. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, media: RichState, chat: Chat, replyTo: Message?, byId: Map<String, Message>, onEdit: (Boolean) -> Unit, onGardener: () -> Unit, clearReply: () -> Unit) {
+private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, media: RichState, chat: Chat, replyTo: Message?, quote: String?, byId: Map<String, Message>, onEdit: (Boolean) -> Unit, onGardener: () -> Unit, clearReply: () -> Unit) {
     val scope = rememberCoroutineScope()
     var text by remember(chat.id) { mutableStateOf(chat.draft ?: "") }
     var attach by remember { mutableStateOf(false) }
@@ -841,7 +866,7 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t("${state.names[r.sender] ?: "나"}에게 답장", "Reply to ${state.names[r.sender] ?: "yourself"}"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                        Text(Format.preview(r), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(quote?.let { "“$it”" } ?: Format.preview(r), style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = clearReply) { Icon(Icons.Rounded.Close, t("답장 취소", "Cancel reply"), tint = extra.muted) }
                 }
@@ -853,6 +878,7 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                 val v = text.trim()
                 if (v.isEmpty()) return
                 val r = replyTo
+                val q = quote
                 text = ""
                 clearReply()
                 // Markup only where the chat allows it; mentions by the names shown here.
@@ -860,7 +886,7 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                 val (mentions, all) = if (chat.others > 1) mentionsIn(v, state.names) else emptyList<String>() to false
                 scope.launch {
                     if (state.groups.topic != null) model.sendInTopic(chat.id, v)
-                    else model.send(chat.id, v, silent = silent, formatted = formatted, mentions = mentions, all = all, replyTo = r?.id)
+                    else model.send(chat.id, v, silent = silent, formatted = formatted, mentions = mentions, all = all, replyTo = r?.id, quote = q)
                     model.typing(chat.id, false)
                     model.saveDraft(chat.id, "")
                 }
@@ -1100,34 +1126,54 @@ private fun FileContent(model: AppModel, platform: TreePlatform, state: UiState,
 }
 
 @Composable
-private fun PollContent(model: AppModel, group: String, p: uniffi.tree_ffi.PollInfo, textColor: Color) {
+private fun PollContent(model: AppModel, group: String, p: uniffi.tree_ffi.PollInfo, textColor: Color, accent: Color) {
     val scope = rememberCoroutineScope()
     val total = p.counts.sum().toInt().coerceAtLeast(1)
     Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(p.question, color = textColor, style = MaterialTheme.typography.titleSmall)
+        // Reference labels: Anonymous Quiz / Quiz / Anonymous Poll / Public Poll.
+        val kind = when {
+            p.quiz && p.anonymous -> t("익명 퀴즈", "Anonymous quiz")
+            p.quiz -> t("퀴즈", "Quiz")
+            p.anonymous -> t("익명 투표", "Anonymous poll")
+            else -> t("공개 투표", "Public poll")
+        }
         Text(
-            (if (p.anonymous) t("익명 투표", "Anonymous poll") else t("투표", "Poll")) + " · " + t("${p.voters}명 참여", "${p.voters} voted") + if (p.closed) t(" · 마감", " · closed") else "",
+            kind + " · " + t("${p.voters}명 참여", "${p.voters} voted") + if (p.closed) t(" · 마감", " · closed") else "",
             color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall,
         )
+        val answered = p.mine.isNotEmpty()
         p.options.forEachIndexed { i, o ->
             val n = p.counts.getOrNull(i)?.toInt() ?: 0
             val chosen = i.toUInt() in p.mine
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !p.closed) {
+            // A quiz shows right (green) and a wrong pick (red) once answered.
+            val right = p.correct == i.toUInt()
+            val quizInk = when {
+                p.quiz && p.correct != null && right -> TreeColors.TileGreen
+                p.quiz && chosen && !right && p.correct != null -> extra.danger
+                else -> null
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !p.closed && !(p.quiz && answered)) {
                 val now = if (p.multi) (if (chosen) p.mine - i.toUInt() else p.mine + i.toUInt()) else listOf(i.toUInt())
                 scope.launch { model.vote(group, p.id, now.map { it.toInt() }) }
             }.padding(vertical = 2.dp)) {
                 Row {
-                    Text((if (chosen) "✓ " else "") + o, color = textColor, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text("${n * 100 / total}%", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
+                    val mark = when { quizInk == TreeColors.TileGreen -> "✓ "; quizInk != null -> "✕ "; chosen -> "✓ "; else -> "" }
+                    Text(mark + o, color = quizInk ?: textColor, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    if (!p.resultsHidden) Text("${n * 100 / total}%", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
                 }
-                Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(textColor.copy(alpha = 0.12f))) {
-                    Box(Modifier.fillMaxWidth(n.toFloat() / total).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (chosen) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.45f)))
+                if (!p.resultsHidden) Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(textColor.copy(alpha = 0.12f))) {
+                    Box(Modifier.fillMaxWidth(n.toFloat() / total).height(6.dp).clip(RoundedCornerShape(3.dp)).background(quizInk ?: if (chosen) accent else textColor.copy(alpha = 0.45f)))
                 }
             }
         }
+        if (p.resultsHidden) Text(t("결과는 마감 후에 보여요", "Results appear when it closes"), color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
+        if (p.quiz && p.explanation != null && p.correct != null) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(textColor.copy(alpha = 0.08f)).padding(8.dp),
+        ) { Text("💡 " + p.explanation, color = textColor, style = MaterialTheme.typography.bodySmall) }
         // The one who asked can close it for everyone.
         if (!p.closed && p.creator == model.session?.memberId()) {
-            Text(t("투표 마감", "Close poll"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge,
+            Text(t("투표 마감", "Close poll"), color = accent, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { scope.launch { model.closePoll(group, p.id) } }.padding(vertical = 4.dp))
         }
     }

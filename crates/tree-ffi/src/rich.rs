@@ -48,6 +48,31 @@ pub struct PollInfo {
     pub mine: Vec<u32>,
     /// Member ids per option; empty lists for anonymous polls.
     pub voters_by_option: Vec<Vec<String>>,
+    /// Quiz: the right answer, once this device answered or it closed.
+    pub correct: Option<u32>,
+    pub explanation: Option<String>,
+    pub quiz: bool,
+    /// Counts are hidden until the poll closes.
+    pub results_hidden: bool,
+}
+
+/// A checklist with its state on this device.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TodoInfo {
+    pub id: String,
+    pub creator: String,
+    pub title: String,
+    pub tasks: Vec<TodoTask>,
+    pub others_add: bool,
+    pub others_mark: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TodoTask {
+    pub text: String,
+    /// Member id of who ticked it; null = open.
+    pub done_by: Option<String>,
+    pub done_at: Option<i64>,
 }
 
 impl From<tree_client::polls::PollView> for PollInfo {
@@ -65,6 +90,10 @@ impl From<tree_client::polls::PollView> for PollInfo {
             voters: p.voters,
             mine: p.mine,
             voters_by_option: p.voters_by_option.into_iter().map(ids).collect(),
+            correct: p.correct,
+            explanation: p.explanation,
+            quiz: p.quiz,
+            results_hidden: p.results_hidden,
         }
     }
 }
@@ -155,6 +184,7 @@ impl TreeSession {
     // --- polls (chat.polls) ---
 
     /// Starts a poll; `close_in_secs` null = open until its creator closes it.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_poll(
         &self,
         group: String,
@@ -163,8 +193,11 @@ impl TreeSession {
         multi: bool,
         anonymous: bool,
         close_in_secs: Option<i64>,
+        correct: Option<u32>,
+        explanation: Option<String>,
+        hide_results: bool,
     ) -> R<String> {
-        let o = tree_client::polls::PollOptions { multi, anonymous, close_in: close_in_secs };
+        let o = tree_client::polls::PollOptions { multi, anonymous, close_in: close_in_secs, correct, explanation, hide_results };
         Ok(self.s().create_poll(&unhex(&group, "group")?, &question, &options, &o)?)
     }
 
@@ -179,6 +212,42 @@ impl TreeSession {
 
     pub fn poll(&self, group: String, poll: String) -> R<Option<PollInfo>> {
         Ok(self.s().poll(&unhex(&group, "group")?, &poll)?.map(Into::into))
+    }
+
+    // --- checklists, contact cards, delete for me ---
+
+    pub fn create_todo(&self, group: String, title: String, tasks: Vec<String>, others_add: bool, others_mark: bool) -> R<String> {
+        let d = tree_client::checklist::TodoDef { title, tasks, add: others_add, mark: others_mark };
+        Ok(self.s().create_todo(&unhex(&group, "group")?, &d)?)
+    }
+
+    pub fn mark_todo(&self, group: String, id: String, task: u32, done: bool) -> R<()> {
+        Ok(self.s().mark_todo(&unhex(&group, "group")?, &id, task, done)?)
+    }
+
+    pub fn add_todo_tasks(&self, group: String, id: String, tasks: Vec<String>) -> R<()> {
+        Ok(self.s().add_todo_tasks(&unhex(&group, "group")?, &id, &tasks)?)
+    }
+
+    pub fn todo(&self, group: String, id: String) -> R<Option<TodoInfo>> {
+        Ok(self.s().todo(&unhex(&group, "group")?, &id)?.map(|t| TodoInfo {
+            id: t.id,
+            creator: t.creator.to_hex(),
+            title: t.title,
+            tasks: t.tasks.into_iter().map(|(text, d)| TodoTask { text, done_by: d.as_ref().map(|x| x.0.clone()), done_at: d.map(|x| x.1) }).collect(),
+            others_add: t.others_add,
+            others_mark: t.others_mark,
+        }))
+    }
+
+    /// Shares a person (account id and the name shown) in the chat.
+    pub fn send_contact(&self, group: String, account: String, name: String) -> R<String> {
+        Ok(self.s().send_contact(&unhex(&group, "group")?, &account, &name)?)
+    }
+
+    /// Removes a message from this device only.
+    pub fn delete_for_me(&self, group: String, id: String) -> R<()> {
+        Ok(self.s().delete_for_me(&unhex(&group, "group")?, &id)?)
     }
 
     // --- scheduled messages (device only) ---

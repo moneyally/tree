@@ -592,7 +592,7 @@
 |---|---|---|
 | 입력창 위 답장 줄(이름·글, 닫기) | ✅ | `Composer` replyTo |
 | 답장 줄 누르면 시트: `MessageOptionsReplyTitle` "Reply to Message", `QuoteSelectedPart`/`SelectSpecificQuote`, `ClearQuote`, `ReplyToAnotherChat` "Reply in Another Chat", `DoNotReply`/`DoNotQuote`, `ApplyChanges` | 🟡 인용 답장 ✅, 다른 대화에 답장 ✅(원문 이름·글·대화 이름을 보낸 사람이 복사해 같이 보냄 — 받는 쪽은 확인 못 함, 표시만), 답장 옵션 시트 자체 🔴 | `Composer`, `ExtReplyQuote`, `ChatPickDialog` |
-| 인용 표시(말풍선 안 `QuoteSpan`, 세로 줄 + 따옴표 아이콘) | 🟡 `> ` 인용 서식 + 답장 인용(세로 줄·따옴표 아이콘·3줄) ✅ | `ChatExtras.kt` `messageText`, `ReplyQuote` |
+| 인용 표시(말풍선 안 `QuoteSpan`, 세로 줄 + 따옴표 아이콘) | ✅ 인용 엔티티(`blockquote`): 3dp 줄·배경 10/12%·모서리 5·14sp·따옴표 표시(ChatMessageCell.java:14083-14156), 펼치는 인용(`expandable_blockquote`, 3줄로 접힘 + 화살표, QuoteSpan.COLLAPSE_LINES), 예전 `> ` 서식·답장 인용도 그대로 | `RichBubble.kt` `QuoteBox`, `ChatExtras.kt` `messageText`, `ReplyQuote` |
 | 답장 미리보기 줄 `ReplyMessageLine` (색 막대, 이름 색, 무늬 이모지) | 🟡 단색 막대 | `ReplyQuote` |
 | 전달 시트: `ShowSendersName`/`HideSendersName`, `ShowSenderNames`/`HideSenderNames`, `ShowCaption`/`HideCaption`, `ChangeRecipient`, `DoNotForward` | 🔴 | |
 | 링크 미리보기 시트: `MessageOptionsLinkTitle` "Link Preview", `LinkAbove`/`LinkBelow`, `LinkMediaLarger`/`LinkMediaSmaller`, `DoNotLinkPreview` | 🔴 (엔진 `user.link_preview` 있음, 만들기 🔴) | |
@@ -613,7 +613,7 @@
 | 보내는 사람 고르기 `AccDescrSendAs` (채널로 보내기) | | 🔴 | |
 | 선물 단추 `GiftPremium`, 제안 단추, AI 단추 `AIEditor`, 글 편집기 `ArticleEditor` | | 💰/🔴 | |
 | 수정 중 `EditMessage` 완료 단추 | | 🟡 대화상자로 수정 | `EditDialog` |
-| 서식 메뉴(글 고르면): 굵게·기울임·고정폭·취소선·밑줄·가림·인용·링크·날짜 | | 🟡 표기 문법 + 글 고르면 서식 막대(굵게·기울임·고정폭·취소선·밑줄·가리기·링크·인용·서식 없음) ✅, 링크는 주소가 숨으면 열기 전에 물어봄, 맨 주소 자동 링크 ✅, 날짜 서식 🔴 | `Formatting.kt` `FormatBar`, `ChatExtras.kt` |
+| 서식 메뉴(글 고르면): 굵게·기울임·고정폭·취소선·밑줄·가림·인용·링크·날짜 | | ✅ 입력창이 진짜 서식 편집기(기호 없이 칸 안에 바로 보임, EditTextCaption): 글 고르면 이모지 단추가 연필로 바뀌고 메뉴(기준 순서 Quote·Spoiler·Bold·Italic·Mono·Strikethrough·Underline·Create Link·Date·Regular, ChatActivity.java:28480-28527), 링크 만들기 대화상자(URL·붙여넣기), 날짜 넣기(Add Date), 인용 3줄 넘으면 접기 단추, 스포일러 입자, 보낼 때 `**`·`__`·`\|\|`·`~~`·`` ` ``·```` ``` ```` 변환(MediaDataController.getEntities), 엔티티로 보냄(엔진 `entities.rs`, 양쪽 검사), 수정·전달·앱 안 복사/붙여넣기에도 서식 유지, 사진 설명도 같은 편집기. 🟡 날짜 메뉴는 "날짜 복사"만(달력 추가·알림 설정 🔴), 코드 색은 기준 색 + 우리 간단 토큰 분석(기준은 libprisma), 임시저장(초안)엔 서식 안 남음, 주제(토픽)·예약·접속하면 보내기는 서식 없이 | `Formatting.kt`, `RichText.kt`, `RichBubble.kt`, `crates/tree-client/src/entities.rs` |
 | @멘션 고르기, /명령, 해시태그 제안, 이모지 제안 `SuggestEmojiView` | | 🟡 @멘션만 | `MentionBar` |
 | 제한 안내 `SendPlainTextRestrictionHint`, 느린 모드 남은 시간 | | 🟡 채널 "관리자만" 안내 | `Composer` |
 

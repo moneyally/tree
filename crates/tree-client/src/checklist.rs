@@ -206,7 +206,7 @@ impl Session {
                 let data = serde_json::to_vec(&serde_json::json!({ "account": account })).expect("JSON");
                 if self.store(gid, &id, &from, "contact", Some(name.clone()), Some(data), None)? {
                     self.on_new_message(gid, false)?;
-                    events.push(Event::Text { group: gid.to_vec(), id, from, name: None, text: name, request: false, formatted: false, mentions_me: false, preview: None, silent: false, bot: false, buttons: vec![] });
+                    events.push(Event::Text { group: gid.to_vec(), id, from, name: None, text: name, request: false, formatted: false, mentions_me: false, preview: None, silent: false, bot: false, buttons: vec![], entities: vec![] });
                 }
             }
             Payload::Todo { id, def } => {
@@ -221,7 +221,7 @@ impl Session {
                 let title = def.title.clone();
                 if self.store(gid, &id, &from, "todo", Some(title.clone()), Some(serde_json::to_vec(&def).expect("JSON")), None)? {
                     self.on_new_message(gid, false)?;
-                    events.push(Event::Text { group: gid.to_vec(), id, from, name: None, text: title, request: false, formatted: false, mentions_me: false, preview: None, silent: false, bot: false, buttons: vec![] });
+                    events.push(Event::Text { group: gid.to_vec(), id, from, name: None, text: title, request: false, formatted: false, mentions_me: false, preview: None, silent: false, bot: false, buttons: vec![], entities: vec![] });
                 }
             }
             Payload::TodoMark { id, task, done } => {

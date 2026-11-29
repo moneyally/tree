@@ -98,7 +98,7 @@ object Format {
 
     fun preview(m: Message): String = when {
         m.deleted -> "삭제된 메시지"
-        m.kind == "text" -> (if (m.formatted) stripMarkup(m.text ?: "") else (m.text ?: "")).replace('\n', ' ')
+        m.kind == "text" -> (if (m.formatted) stripMarkup(m.text ?: "") else RichText.preview(m.text ?: "", m.entities)).replace('\n', ' ')
         m.kind == "file" -> when {
             m.file?.voice == true -> "🎤 음성 메시지"
             m.file?.videoNote == true -> "🎥 영상 메시지"

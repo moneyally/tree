@@ -111,6 +111,8 @@ pub struct Attachment {
     /// Text under it, and whether it uses Tree markup.
     pub caption: Option<String>,
     pub caption_formatted: bool,
+    /// The caption's formatting as entities (APP_PROTOCOL.md 1.1b).
+    pub caption_entities: Vec<TextEntity>,
     /// Files sent together share it (show them as one grid).
     pub album: Option<String>,
     /// Covered until tapped.
@@ -139,6 +141,7 @@ impl From<FileInfo> for Attachment {
             thumbnail,
             caption: f.caption,
             caption_formatted: f.cfmt,
+            caption_entities: f.cents.into_iter().map(TextEntity::from).collect(),
             album: f.album,
             spoiler: f.spoiler,
         }
@@ -168,6 +171,7 @@ impl From<Attachment> for FileInfo {
             topic: None,
             caption: f.caption,
             cfmt: f.caption_formatted,
+            cents: f.caption_entities.into_iter().map(Into::into).collect(),
             album: f.album,
             spoiler: f.spoiler,
         }
@@ -190,6 +194,9 @@ pub struct MediaOptions {
     pub caption: Option<String>,
     #[uniffi(default = false)]
     pub caption_formatted: bool,
+    /// The caption's formatting as entities (the rich editor's).
+    #[uniffi(default = [])]
+    pub caption_entities: Vec<TextEntity>,
     /// Same id for files sent together (`new_album_id`).
     #[uniffi(default = None)]
     pub album: Option<String>,
@@ -211,6 +218,7 @@ impl From<MediaOptions> for SendOptions {
             meta: MediaMeta { width: o.width, height: o.height, duration_ms: o.duration_ms, thumb: o.thumbnail },
             caption: o.caption,
             caption_formatted: o.caption_formatted,
+            caption_entities: o.caption_entities.into_iter().map(Into::into).collect(),
             album: o.album,
             spoiler: o.spoiler,
             // GIFs and video notes have their own calls (`send_gif`, `send_video_note`).
@@ -274,6 +282,8 @@ pub enum TreeEvent {
         bot: bool,
         /// A bot's inline buttons (rows); `press_button` sends a press.
         buttons: Vec<Vec<BotButton>>,
+        /// Formatting as entities (checked); empty for plain or markup texts.
+        entities: Vec<TextEntity>,
     },
     Edited { group: String, id: String, from: String, text: String },
     Deleted { group: String, id: String, from: String },
@@ -358,7 +368,8 @@ impl From<Event> for TreeEvent {
     fn from(e: Event) -> Self {
         let h = hex::encode;
         match e {
-            Event::Text { group, id, from, name, text, request, formatted, mentions_me, preview, silent, bot, buttons } => TreeEvent::Text {
+            Event::Text { group, id, from, name, text, request, formatted, mentions_me, preview, silent, bot, buttons, entities } => TreeEvent::Text {
+                entities: entities.into_iter().map(TextEntity::from).collect(),
                 group: h(group),
                 id,
                 from: from.to_hex(),
@@ -538,12 +549,55 @@ pub struct Message {
     pub buttons: Vec<Vec<BotButton>>,
     /// The text uses Tree markup (bold, italic, ...; APP_PROTOCOL.md 1.1).
     pub formatted: bool,
+    /// Formatting as entities over `text` (APP_PROTOCOL.md 1.1b); when
+    /// present `formatted` is false and the text has no markup.
+    pub entities: Vec<TextEntity>,
     /// The quoted part of the message this answers.
     pub quote: Option<String>,
     /// A contact card's account id (`kind` "contact"; `text` is the name).
     pub contact_account: Option<String>,
     /// A message of another chat this answers, as the sender copied it.
     pub ext_reply: Option<ExtReplyInfo>,
+}
+
+/// One formatted range of a text (tree_client::entities::Entity): `kind` is
+/// the Bot API type name ("bold", "text_link", "pre", "blockquote",
+/// "expandable_blockquote", "date_time", ...); offsets in UTF-16 units.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TextEntity {
+    pub kind: String,
+    pub offset: u32,
+    pub length: u32,
+    /// `text_link`: the hidden address.
+    pub url: Option<String>,
+    /// `pre`: the language.
+    pub language: Option<String>,
+    /// `text_mention`: the member (hex).
+    pub user: Option<String>,
+    /// `date_time`: unix seconds and the Bot API format (`r|w?[dD]?[tT]?`).
+    pub unix_time: Option<i64>,
+    pub date_time_format: Option<String>,
+}
+
+impl From<tree_client::entities::Entity> for TextEntity {
+    fn from(e: tree_client::entities::Entity) -> Self {
+        TextEntity { kind: e.kind.as_str().into(), offset: e.offset, length: e.length, url: e.url, language: e.language, user: e.user, unix_time: e.unix_time, date_time_format: e.date_time_format }
+    }
+}
+
+impl From<TextEntity> for tree_client::entities::Entity {
+    fn from(e: TextEntity) -> Self {
+        tree_client::entities::Entity {
+            kind: tree_client::entities::Kind::parse(&e.kind),
+            offset: e.offset,
+            length: e.length,
+            url: e.url,
+            language: e.language,
+            user: e.user,
+            unix_time: e.unix_time,
+            date_time_format: e.date_time_format,
+        }
+    }
 }
 
 /// An invite link this device made.
@@ -594,6 +648,7 @@ impl From<tree_client::StoredMessage> for Message {
             forwarded: tree_client::forward::is_forwarded(&m),
             silent: meta.silent,
             formatted: meta.formatted,
+            entities: tree_client::entities::stored(&m).into_iter().map(TextEntity::from).collect(),
             quote: meta.quote,
             ext_reply: meta.ext_reply.map(|x| ExtReplyInfo { name: x.name, text: x.text, chat: x.chat }),
             who: meta.name,
@@ -1216,12 +1271,47 @@ impl TreeSession {
             reply_to: None,
             quote: None,
             ext_reply: None,
+            entities: Vec::new(),
         };
         Ok(self.s().send_text_with(&unhex(&group, "group")?, &text, &o)?)
     }
 
     pub fn edit(&self, group: String, id: String, text: String) -> R<()> {
         Ok(self.s().edit(&unhex(&group, "group")?, &id, &text)?)
+    }
+
+    /// Edits an own text keeping its formatting: the new text's entities.
+    pub fn edit_rich(&self, group: String, id: String, text: String, entities: Vec<TextEntity>) -> R<()> {
+        let ents: Vec<tree_client::entities::Entity> = entities.into_iter().map(Into::into).collect();
+        Ok(self.s().edit_with(&unhex(&group, "group")?, &id, &text, &ents)?)
+    }
+
+    /// [`send_message`](Self::send_message) with formatting as entities
+    /// (the rich editor's spans) instead of markup.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_rich(
+        &self,
+        group: String,
+        text: String,
+        entities: Vec<TextEntity>,
+        mentions: Vec<String>,
+        all: bool,
+        silent: bool,
+        reply_to: Option<String>,
+        quote: Option<String>,
+        ext_reply: Option<ExtReplyInfo>,
+    ) -> R<String> {
+        let o = TextOptions {
+            ext_reply: ext_reply.map(|x| tree_client::payload::ExtReply { name: x.name, text: x.text, chat: x.chat }),
+            entities: entities.into_iter().map(Into::into).collect(),
+            mentions: mentions.iter().map(|m| member(m)).collect::<R<_>>()?,
+            all,
+            silent,
+            reply_to,
+            quote,
+            ..Default::default()
+        };
+        Ok(self.s().send_text_with(&unhex(&group, "group")?, &text, &o)?)
     }
 
     /// Clears the chat's history here; `for_everyone`: also on the other side (1:1 only).

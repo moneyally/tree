@@ -652,7 +652,16 @@ private fun MessageBubble(
                                     link = if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary,
                                     onLink = { url, hidden -> if (hidden) openingLink = url else runCatching { uri.openUri(url) } },
                                 )
-                                Box(Modifier.padding(top = 6.dp)) { TextWithMeta(messageText(cap, capFmt, ink, revealed), textColor, m, mine, state, replyCount) }
+                                val capEnts = (album ?: listOf(m)).firstOrNull { it.file?.caption != null }?.file?.captionEntities.orEmpty()
+                                if (capEnts.isNotEmpty() && state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }) Box(Modifier.padding(top = 6.dp)) {
+                                    val actions = RichActions(
+                                        openUrl = { url, hidden -> if (hidden) openingLink = url else runCatching { uri.openUri(url) } },
+                                        copy = { v, notice -> platform.copy(v); model.notice(notice) },
+                                    )
+                                    RichMessageBody(cap, capEnts, richInk(mine, textColor, if (mine) extra.replyMineLine else nameColor(m.sender)), revealed, actions,
+                                        reserve = metaText(m, replyCount) + if (mine) "    ." else "") { mod -> MetaRow(m, mine, state, replyCount, mod) }
+                                }
+                                else Box(Modifier.padding(top = 6.dp)) { TextWithMeta(messageText(cap, capFmt, ink, revealed), textColor, m, mine, state, replyCount) }
                             } else MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End))
                         }
                         m.kind == "location" -> { LocationContent(model, platform, media, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
@@ -669,7 +678,16 @@ private fun MessageBubble(
                                 link = if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary,
                                 onLink = { url, hidden -> if (hidden) openingLink = url else runCatching { uri.openUri(url) } },
                             )
-                            MessageBody(m, formatted, ink, revealed, textColor, mine, state, replyCount)
+                            // Entities (the rich editor's, APP_PROTOCOL.md 1.1b) where the chat allows formatting; else markup or plain.
+                            if (m.entities.isNotEmpty() && state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }) {
+                                val actions = RichActions(
+                                    openUrl = { url, hidden -> if (hidden) openingLink = url else runCatching { uri.openUri(url) } },
+                                    copy = { v, notice -> platform.copy(v); model.notice(notice) },
+                                    command = if (chat.status != "request") { cmd -> scope.launch { model.send(chat.id, cmd) } } else null,
+                                )
+                                RichMessageBody(m.text ?: "", m.entities, richInk(mine, textColor, if (mine) extra.replyMineLine else nameColor(m.sender)), revealed, actions,
+                                    reserve = metaText(m, replyCount) + if (mine) "    ." else "") { mod -> MetaRow(m, mine, state, replyCount, mod) }
+                            } else MessageBody(m, formatted, ink, revealed, textColor, mine, state, replyCount)
                         }
                     }
                 }
@@ -692,7 +710,12 @@ private fun MessageBubble(
                 if (!m.deleted && state.rich.forwardingAllowed) DropdownMenuItem({ Text(t("전달", "Forward")) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Forward, null) }, onClick = { menu = false; onForward() })
                 DropdownMenuItem({ Text(t("선택", "Select")) }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { menu = false; onSelect() })
                 if (!m.deleted) DropdownMenuItem({ Text(t("나중에 알림", "Remind me")) }, leadingIcon = { Icon(Icons.Rounded.Alarm, null) }, onClick = { menu = false; reminding = true })
-                if (m.kind == "text" && state.rich.forwardingAllowed) DropdownMenuItem({ Text(t("복사", "Copy")) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { menu = false; platform.copy(m.text ?: ""); model.notice(t("복사했어요", "Copied")) })
+                if (m.kind == "text" && state.rich.forwardingAllowed) DropdownMenuItem({ Text(t("복사", "Copy")) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = {
+                    menu = false; platform.copy(m.text ?: "")
+                    // Inside the app the copy keeps its formatting (reference copies with entities).
+                    RichClipboard.last = RichText.ofMessage(m.text ?: "", m.entities)
+                    model.notice(t("복사했어요", "Copied"))
+                })
                 if (state.rich.mayPin) DropdownMenuItem({ Text(if (state.rich.pins.any { it.messageId == m.id }) t("고정 해제", "Unpin") else t("고정", "Pin")) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) }, onClick = {
                     menu = false
                     scope.launch { if (state.rich.pins.any { it.messageId == m.id }) model.unpinMessage(chat.id, m.id) else model.pinMessage(chat.id, m.id, model.pinChoices().firstOrNull()?.second) }
@@ -758,7 +781,12 @@ private fun MessageBubble(
             }
         }
     }
-    if (editing) EditDialog(m.text ?: "", onClose = { editing = false }) { text -> scope.launch { model.edit(chat.id, m.id, text) }; editing = false }
+    if (editing) RichEditDialog(RichText.ofMessage(m.text ?: "", m.entities), formatting = state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }, onClose = { editing = false }) { r ->
+        // Editing keeps the formatting: the new text's entities go with it.
+        val ents = RichText.entities(r).map { it.toEntity() }
+        scope.launch { if (ents.isNotEmpty() || m.entities.isNotEmpty()) model.editRich(chat.id, m.id, r.text, ents) else model.edit(chat.id, m.id, r.text) }
+        editing = false
+    }
 }
 
 @Composable
@@ -1215,14 +1243,3 @@ private fun PollContent(model: AppModel, state: UiState, group: String, p: uniff
     }
 }
 
-@Composable
-private fun EditDialog(initial: String, onClose: () -> Unit, onSave: (String) -> Unit) {
-    var v by remember { mutableStateOf(initial) }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(t("메시지 수정", "Edit message")) },
-        text = { androidx.compose.material3.OutlinedTextField(v, { v = it }, shape = RoundedCornerShape(14.dp)) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(v) }, enabled = v.isNotBlank()) { Text(t("저장", "Save"), fontWeight = FontWeight.Medium) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text(t("취소", "Cancel")) } },
-    )
-}

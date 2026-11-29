@@ -161,7 +161,7 @@ fn per_chat_profiles() {
     assert_eq!(name_of(&mut bob, &g, me).as_deref(), Some("alice"), "reverted by alice's device");
     assert!(alice.chat_profile(&g).unwrap().is_none());
     assert!(matches!(alice.set_chat_profile(&g, Some("x"), None), Err(Error::Feature(c)) if c == "LOCKED_BY_CHAT"));
-    alice.send_unchecked(&g, &Payload::Profile { name: "sneaky".into(), chat: true }).unwrap();
+    alice.send_unchecked(&g, &Payload::Profile { name: "sneaky".into(), chat: true, about: None }).unwrap();
     let ev = bob.sync(0).unwrap();
     assert!(ev.iter().any(|e| matches!(e, Event::Dropped { reason } if reason.contains("chat.allow_per_chat_profiles"))));
     assert_eq!(name_of(&mut bob, &g, me).as_deref(), Some("alice"));

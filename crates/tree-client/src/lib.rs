@@ -6,6 +6,7 @@
 //! Apps only draw screens; everything a client must do correctly lives here
 //! or in `tree-core`.
 
+pub mod account;
 pub mod admin_log;
 pub mod api;
 pub mod bots;
@@ -1235,7 +1236,9 @@ impl Session {
             let gid = hex::decode(&key["announce/".len()..]).map_err(|_| Error::Protocol("bad key".into()))?;
             if !self.other_devices(&gid)?.is_empty() {
                 let (name, chat) = self.profile_name_for(&gid)?;
-                self.send_payload(&gid, &Payload::Profile { name, chat })?;
+                let about = self.about_for(&gid)?;
+                self.send_payload(&gid, &Payload::Profile { name, chat, about: Some(about.clone()) })?;
+                self.note_about_shared(&gid, &about)?;
                 self.client.set_app_data(&key, None)?;
             }
         }
@@ -1550,7 +1553,7 @@ impl Session {
                 self.on_clear_history(gid, from, events)?
             }
             Some(Payload::Premium { until, sig, look }) => self.on_premium(gid, from, until, sig, look, events)?,
-            Some(Payload::Profile { name, chat }) => {
+            Some(Payload::Profile { name, chat, about }) => {
                 // A name for this chat only counts while the chat allows them.
                 if chat && !self.chat_feature(gid, "chat.allow_per_chat_profiles")?.0 {
                     events.push(Event::Dropped { reason: "per-chat names are released in this group (chat.allow_per_chat_profiles)".into() });
@@ -1559,6 +1562,9 @@ impl Session {
                 let mut known = self.names(gid)?;
                 known.insert(from.to_hex(), name.clone());
                 self.save_names(gid, &known)?;
+                if let Some(a) = about {
+                    self.on_about(gid, from, a, events)?;
+                }
                 events.push(Event::Profile { group: gid.to_vec(), member: from, name });
             }
             Some(Payload::Leave { quiet }) => {

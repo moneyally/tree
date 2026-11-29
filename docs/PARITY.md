@@ -18,7 +18,7 @@ Secretgram이 기준 앱과 다른 점(의도):
 | 항목 | 상태 | 메모 |
 |---|---|---|
 | 내 프로필 카드(사진·이름·아이디) | ✅ | |
-| 계정(아이디, 소개 `Bio`, 생일 `Birthday`) | 🟡 | 아이디만. 소개·생일 🔴 |
+| 계정(아이디, 소개 `Bio`, 생일 `Birthday`) | ✅ | 이름·성·소개(70/140자)·생일(연 숨김) — `account.rs`, `AccountScreens.kt` `EditAccountScreen`. 여러 아이디·실시간 확인 🔴 |
 | 알림과 소리 | 🟡 | 알림 내용 보이기만. 대화 종류별(1:1·그룹·채널) 소리·진동·예외 `NotificationsExceptions`, 앱 안 소리 `InAppSounds`, 배지 숫자 `BadgeNumber`, "연락처가 가입함" 🔴 |
 | 개인정보와 보안 | 🟡 | 아래 2장 |
 | 데이터와 저장공간 | 🟡 | 자동 다운로드·정리만. 저장공간 사용량 `StorageUsage`, 보관 기간 `KeepMedia`, 데이터 사용량 `DataUsage`, 프록시 `ProxySettings`, 갤러리 저장 `SaveToGallery` 🔴 |
@@ -33,19 +33,19 @@ Secretgram이 기준 앱과 다른 점(의도):
 
 | 항목 | 상태 | 메모 |
 |---|---|---|
-| 마지막 접속·온라인 `PrivacyLastSeen` | 🟡 | 켬/끔만. 기준 앱은 모두·연락처·아무도 + 예외 목록 |
-| 프로필 사진 공개 `PrivacyProfilePhoto` | ✅ | 대화 상대·연락처·아무도 |
-| 전달 시 내 이름 연결 `PrivacyForwards` | 🔴 | |
+| 마지막 접속·온라인 `PrivacyLastSeen` | ✅ | 모두·연락처·아무도 + 항상/안 함 예외 + 읽은 시간 숨기기(1:1) — `account.rs`. 대략 시간(최근·이번 주) 🔴 |
+| 프로필 사진 공개 `PrivacyProfilePhoto` | ✅ | 대화 상대·연락처·아무도 + 예외 |
+| 전달 시 내 이름 연결 `PrivacyForwards` | 🟡 | 화면 ✅, 우리 전달은 보낸 사람을 안 붙여서 "아무도" 고정 |
 | 통화 `PrivacyCalls` | 🔴 | 통화 자체가 없음(6장) |
 | 그룹·채널에 초대 `GroupsAndChannels` | ✅ | user.group_add |
 | 음성 메시지 받기 `PrivacyVoiceMessages` | 🔴 | |
 | 메시지 받기(연락처만/유료) | 🟡 | 메시지 요청함·모르는 사람 막기 ✅, 유료 💰 |
-| 생일·소개 공개 범위 `PrivacyBirthday`, `PrivacyBio` | 🔴 | |
+| 생일·소개 공개 범위 `PrivacyBirthday`, `PrivacyBio` | ✅ | 규칙이 허락한 대화에만 `profile.about`으로 (`account.rs`) |
 | 차단 목록 `BlockedUsers` | ✅ | |
 | 암호 잠금 `Passcode` | ✅ | 앱 잠금(PIN·생체) |
 | 2단계 인증 `TwoStepVerification` | ⛔ | 전화번호 로그인이 없음. 대신 복구 문구 ✅ |
 | 패스키 `Passkey` | 🔴 | 복구용으로 설계만 있음 |
-| 메시지 자동 삭제 기본값 `AutoDeleteMessages` | 🟡 | 대화별 사라지는 메시지 엔진 ✅, 기본값 설정 화면 🔴 |
+| 메시지 자동 삭제 기본값 `AutoDeleteMessages` | ✅ | 기본값 화면·직접 시간·지금 대화에 적용, 대화별 메뉴 (`AccountScreens.kt`, `account.rs` `apply_default_ttl`) |
 | 활성 세션 `SessionsTitle` | ✅ | 기기 화면 |
 | 오래 안 쓰면 계정 삭제 `DeleteAccountIfAwayFor` | 🔴 | 서버 필요 |
 | 연락처 동기화·추천 `SyncContacts`, `SuggestContacts` | ⛔ | 전화번호부를 서버에 안 올림 |

@@ -2,6 +2,7 @@ package app.tree.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -307,6 +308,8 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                 }
             }
         }
+        // A person's bio and birthday (ProfileActivity rows; AccountScreens.kt).
+        if (chat.others <= 1 && !chat.channel) PeerAboutCard(model, chat, others)
         CardGroup {
             val peer = others.mapNotNull { it.account }.distinct().singleOrNull()?.takeIf { chat.others <= 1 && !chat.channel }
             val contact = peer?.let { a -> state.contacts.firstOrNull { it.account == a } }
@@ -333,13 +336,16 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         }
         if (chat.others > 1 && state.groups.admin) JoinRequestsCard(model, state, chat)
         Spacer(Modifier.height(14.dp))
-        val tabs = InfoTab.entries.filter { it != InfoTab.MEMBERS || chat.others > 1 || chat.channel }
-        Row(
-            Modifier.clip(RoundedCornerShape(24.dp)).background(extra.card).padding(4.dp),
+        // Reference SharedMediaLayout (6836-6876): a tab only when it has something.
+        val counts = state.messages.groupingBy { app.tree.shared.AccountPrivacy.sharedKind(it, it.file ?: state.files[it.id]) }.eachCount()
+        val tabs = InfoTab.entries.filter { if (it == InfoTab.MEMBERS) chat.others > 1 || chat.channel else (counts[it.kind] ?: 0) > 0 }
+        val cur = if (tab in tabs) tab else tabs.firstOrNull() ?: tab
+        if (tabs.isNotEmpty()) Row(
+            Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(24.dp)).background(extra.card).padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             tabs.forEach { tb ->
-                val on = tb == tab
+                val on = tb == cur
                 Text(
                     t(tb.ko, tb.en), style = MaterialTheme.typography.titleSmall,
                     color = if (on) MaterialTheme.colorScheme.primary else extra.muted,
@@ -349,8 +355,8 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                 )
             }
         }
-        CardGroup {
-            when (tab) {
+        if (tabs.isNotEmpty()) CardGroup {
+            when (cur) {
                 InfoTab.MEMBERS -> {
                     if (state.groups.mayAdd) {
                         SettingsRow(t("멤버 초대", "Add members"), null, Icons.Rounded.GroupAdd, TreeColors.TileBlue, onClick = { invite = true }, trailing = null)
@@ -387,9 +393,10 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                         if (i < shown.lastIndex) RowDivider(76.dp)
                     }
                 }
-                InfoTab.MEDIA -> MediaGrid(platform, state.messages.filter { (it.file ?: state.files[it.id])?.mime?.startsWith("image/") == true && !it.deleted }, state)
+                InfoTab.MEDIA -> MediaGrid(platform, state.messages.filter { app.tree.shared.AccountPrivacy.sharedKind(it, it.file ?: state.files[it.id]) == "media" }, state)
+                InfoTab.MUSIC, InfoTab.VOICE, InfoTab.GIFS -> SharedMediaList(model, platform, state, cur.kind, state.messages)
                 InfoTab.FILES -> {
-                    val files = state.messages.filter { it.kind == "file" && !it.deleted && (it.file ?: state.files[it.id])?.mime?.startsWith("image/") != true }
+                    val files = state.messages.filter { app.tree.shared.AccountPrivacy.sharedKind(it, it.file ?: state.files[it.id]) == "files" }
                     if (files.isEmpty()) InfoEmpty(t("주고받은 파일이 없어요", "No files yet"))
                     files.asReversed().forEach { m ->
                         val f = m.file ?: state.files[m.id]
@@ -424,6 +431,8 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                 )
             }
         }
+        // A chat's own auto-delete timer (AutoDeletePopupWrapper; AccountScreens.kt).
+        if (admin) ChatAutoDeleteRow(model, nav, state, chat)
         if (chat.others > 1 && state.groups.admin) AdminCard(model, nav, state, chat, onLink = { scope.launch { link = model.inviteLink(chat.id) } })
         if (admin && state.chatFeatures.isNotEmpty()) {
             var open by remember { mutableStateOf(false) }
@@ -481,7 +490,11 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
     }
 }
 
-private enum class InfoTab(val ko: String, val en: String) { MEMBERS("멤버", "Members"), MEDIA("미디어", "Media"), FILES("파일", "Files"), LINKS("링크", "Links") }
+/** SharedMediaLayout tab order (6836-6876): Members, Media, Files, Links, Music, Voice, GIFs. */
+private enum class InfoTab(val ko: String, val en: String, val kind: String) {
+    MEMBERS("멤버", "Members", "members"), MEDIA("미디어", "Media", "media"), FILES("파일", "Files", "files"), LINKS("링크", "Links", "links"),
+    MUSIC("음악", "Music", "music"), VOICE("음성", "Voice", "voice"), GIFS("GIF", "GIFs", "gifs"),
+}
 
 @Composable
 private fun PillTag(text: String, color: androidx.compose.ui.graphics.Color) {

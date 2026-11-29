@@ -380,7 +380,7 @@ fn a_waiting_item_never_goes_to_a_removed_member() {
 
     // Offline: sealed at once (no franking needed), sending fails.
     proxy.set(UNREACHABLE);
-    alice.send_unchecked(&g, &tree_client::Payload::Profile { name: "alice (sealed with mallory in)".into(), chat: false }).unwrap();
+    alice.send_unchecked(&g, &tree_client::Payload::Profile { name: "alice (sealed with mallory in)".into(), chat: false, about: None }).unwrap();
     let waiting = alice.outbox().unwrap();
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].state, OutboxState::Retry);

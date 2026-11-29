@@ -77,6 +77,10 @@ sealed class Route {
     data object Public : Route()
     data class PublicSpace(val id: String) : Route()
     data object BotFather : Route()
+    /** Chat Background list (WallpapersListActivity); `chat`: for one chat. `colors`: the "Set a color" grid. */
+    data class Wallpapers(val chat: String? = null, val colors: Boolean = false) : Route()
+    /** Wallpaper preview (ThemePreviewActivity) of [spec]; a photo comes through [WallpaperDraft]. */
+    data class WallpaperPreview(val chat: String?, val spec: String) : Route()
     data class FolderEdit(val name: String) : Route()
 }
 
@@ -175,6 +179,8 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
         is Route.Public -> PublicScreen(model, nav, state)
         is Route.PublicSpace -> PublicSpaceScreen(model, nav, state, top.id)
         is Route.BotFather -> BotFatherScreen(model, platform, nav)
+        is Route.Wallpapers -> WallpapersScreen(model, platform, nav, state, top.chat, top.colors)
+        is Route.WallpaperPreview -> WallpaperPreviewScreen(model, platform, nav, state, top.chat, top.spec)
         is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
         is Route.NewGroup -> NewGroupScreen(model, nav, state)
         is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let {

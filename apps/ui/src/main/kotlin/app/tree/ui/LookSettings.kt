@@ -35,7 +35,7 @@ import app.tree.shared.Looks
 
 /** 화면: theme, text size and how chats look, on this device. */
 @Composable
-internal fun LookPage() {
+internal fun LookPage(nav: TreeNav? = null) {
     val look by Looks.state.collectAsState()
     CardGroup(title = t("테마", "Theme")) {
         Choices(
@@ -54,6 +54,9 @@ internal fun LookPage() {
         Preview(look)
     }
     CardGroup(title = t("대화 화면", "Chats")) {
+        // Reference: Chat Settings → "Change Chat Background" (ThemeActivity.java:2784).
+        SettingsRow(t("대화 배경 바꾸기", "Change Chat Background"), null, Icons.Rounded.Wallpaper, TreeColors.TileTeal, onClick = { nav?.push(Route.Wallpapers()) })
+        RowDivider()
         SwitchRow(t("배경 무늬", "Background pattern"), t("끄면 단색 배경이에요", "Off: a plain background"), look.wallpaper, Icons.Rounded.Wallpaper, TreeColors.TileTeal) { on -> Looks.update { it.copy(wallpaper = on) } }
         RowDivider()
         SwitchRow(t("촘촘하게 보기", "Compact"), t("한 화면에 더 많은 메시지", "More messages on screen"), look.compact, Icons.Rounded.ViewAgenda, TreeColors.TileIndigo) { on -> Looks.update { it.copy(compact = on) } }
@@ -106,15 +109,17 @@ private fun <T> Choices(
 /** Two bubbles as the chat draws them, in the chosen size, so the change shows right away. */
 @Composable
 private fun Preview(look: Look) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).clip(RoundedCornerShape(18.dp))
-            .let { if (look.wallpaper) it.treeWallpaper(extra.chatBackground, extra.wallpaperInk) else it.background(extra.chatBackground) }
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (look.compact) 3.dp else 6.dp),
-    ) {
-        Bubble(t("글자 크기는 이 정도가 어때요?", "How does this size look?"), mine = false)
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Bubble(t("읽기 편해요", "Easy to read"), mine = true) }
+    val dark = isDarkTheme
+    val w = if (look.wallpaper) look.wallpaper(dark) else app.tree.shared.Wallpaper("c", listOf(0), 0, 0, 0)
+    val box = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).clip(RoundedCornerShape(18.dp))
+    Box(box.let { if (look.wallpaper) it else it.background(extra.chatBackground) }) {
+        if (look.wallpaper) WallpaperBox(w, null, Modifier.matchParentSize())
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(if (look.compact) 3.dp else 6.dp)) {
+            Bubble(t("글자 크기는 이 정도가 어때요?", "How does this size look?"), mine = false)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Bubble(t("읽기 편해요", "Easy to read"), mine = true) }
+        }
     }
+
 }
 
 @Composable

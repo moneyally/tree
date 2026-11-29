@@ -32,7 +32,12 @@ data class Look(
     val reduceMotion: Boolean = false,
     /** Emoji used lately, newest first, for the emoji panel and reactions. */
     val recentEmoji: List<String> = emptyList(),
+    /** Chat background for the day / night theme ([Wallpaper.spec]); null: the default. A photo's picture is `<profile>.wallpaper-day|night`. */
+    val wpDay: String? = null,
+    val wpNight: String? = null,
 ) {
+    fun wallpaper(dark: Boolean): Wallpaper = Wallpaper.parse(if (dark) wpNight else wpDay) ?: if (dark) Wallpaper.DEFAULT_NIGHT else Wallpaper.DEFAULT
+
     fun usedEmoji(e: String): Look = copy(recentEmoji = (listOf(e) + recentEmoji.filter { it != e }).take(MAX_RECENT))
 
     companion object {
@@ -57,6 +62,8 @@ data class Look(
                 reduceMotion = bool("reduceMotion", d.reduceMotion),
                 swipeAction = kv["swipeAction"]?.takeIf { it in SWIPES } ?: d.swipeAction,
                 lang = kv["lang"]?.takeIf { it == "ko" || it == "en" },
+                wpDay = kv["wpDay"]?.takeIf { Wallpaper.parse(it) != null },
+                wpNight = kv["wpNight"]?.takeIf { Wallpaper.parse(it) != null },
                 recentEmoji = kv["recentEmoji"]?.split(' ')?.filter { it.isNotBlank() && it.length <= 16 }?.distinct()?.take(MAX_RECENT) ?: emptyList(),
             )
         }
@@ -73,6 +80,8 @@ data class Look(
             appendLine("swipeAction=${l.swipeAction}")
             l.lang?.let { appendLine("lang=$it") }
             appendLine("recentEmoji=${l.recentEmoji.joinToString(" ")}")
+            l.wpDay?.let { appendLine("wpDay=$it") }
+            l.wpNight?.let { appendLine("wpNight=$it") }
         }
     }
 }
@@ -99,6 +108,22 @@ object Looks {
         applyLang(next)
         file?.let { f -> runCatching { f.parentFile?.mkdirs(); f.writeText(Look.format(next)) } }
     }
+
+    private fun photoFile(dark: Boolean): File? = file?.let { File(it.path.removeSuffix(".look") + if (dark) ".wallpaper-night" else ".wallpaper-day") }
+
+    /** The picture of a photo wallpaper set in the settings. */
+    fun wallpaperPhoto(dark: Boolean): ByteArray? = photoFile(dark)?.takeIf { it.exists() }?.let { runCatching { it.readBytes() }.getOrNull() }
+
+    /** Sets the background for the day or night theme (a photo with its picture). */
+    fun setWallpaper(dark: Boolean, w: Wallpaper?, photo: ByteArray? = null) {
+        photoFile(dark)?.let { f -> runCatching { if (photo != null) f.writeBytes(photo) else if (w?.isPhoto != true) f.delete() } }
+        val spec = w?.spec()
+        update { if (dark) it.copy(wpNight = spec) else it.copy(wpDay = spec) }
+        version.value++
+    }
+
+    /** Bumped when a wallpaper picture changes (the spec may stay the same). */
+    val version = MutableStateFlow(0)
 
     private fun applyLang(l: Look) {
         when (l.lang) {

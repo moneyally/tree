@@ -73,6 +73,11 @@ UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·
 - 다음: Bot API `setMy*`/`getMy*`/`setChatMenuButton` 등 18개를 게이트웨이에 (같은 저장소), 미니앱 화면(WebView+다리, 사양 6.3), 답장 키보드 버튼.
 - 알려진 실패(이번 작업 전부터, 51a5584에서도 실패): `tree-bot-gateway` `a_bot_still_reads_commands_after_many_messages_it_was_not_sent` — 원인 미확인.
 
+**배경화면(2026-11-29, 정원 요청 "텔레그램 배경 전부, 프리미엄이면 상대에게도"):** 사양 `docs/WALLPAPER_PREMIUM_SPEC.md` A, 상태 `docs/PARITY_SCREENS.md` 4.2.
+- 화면 `apps/ui/.../Wallpapers.kt`: 대화 배경 목록·색 고르기·미리보기, 4색 움직이는 그라데이션(`image.cpp` 계산법), 우리 무늬 4개. 모델 `apps/shared/.../Wallpaper.kt`(기준 앱 색 값 전부), 전역은 `Look.wpDay/wpNight`, 대화별은 엔진 `crates/tree-client/src/wallpaper.rs`(나만 / 프리미엄이면 상대에게도, `Payload::Wallpaper`), 테스트 `tests/wallpaper.rs`.
+- 대화방 위·아래 페이드는 이제 배경색 칠하기가 아니라 메시지를 투명하게 지움(어떤 배경이든 맞음).
+- 알려진 실패(이번 전부터): PC `AppModelTest.chatListPinnedArchivedMuted` 60줄 QR 읽기 null.
+
 **고스트 모드(W0):** 기능 5개, 전부 기본 꺼짐, 설정 → 고스트 모드(체크박스).
 `user.ghost_no_read`·`ghost_no_typing`·`ghost_offline`(보내지 않고 남의 것은 봄),
 `user.ghost_keep_deleted`·`ghost_keep_edits`(남이 지우거나 고친 원문을 기기 DB `tree_ghost`(스키마 v6)에만 보관,

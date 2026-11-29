@@ -159,7 +159,7 @@ private val LightScheme: ColorScheme = lightColorScheme(
     error = Color(0xFFE53935),
 )
 
-private val DarkExtra = TreeExtra(
+internal val DarkExtra = TreeExtra(
     chatBackground = Color(0xFF0F0F10),
     bubbleMine = Color(0xFF366CAF),
     bubbleMineText = Color(0xFFFAFAFA),

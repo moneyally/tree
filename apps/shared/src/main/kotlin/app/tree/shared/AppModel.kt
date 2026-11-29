@@ -205,6 +205,7 @@ class AppModel(
 
     /** @BotFather, the in-app helper for bots and sticker packs. */
     val botFather = BotFather(this)
+    val wallpapers = ChatWallpapers(this)
 
     internal fun showError(e: TreeException) = _state.update { it.copy(error = describe(e)) }
 
@@ -413,6 +414,7 @@ class AppModel(
 
     private suspend fun onEvent(e: TreeEvent) {
         when (e) {
+            is TreeEvent.ChatWallpaper -> wallpapers.load(e.group)
             is TreeEvent.Text -> {
                 // A message ends its sender's "typing".
                 _state.update {
@@ -748,7 +750,8 @@ class AppModel(
         extReply: uniffi.tree_ffi.ExtReplyInfo? = null,
     ): Boolean {
         if (text.isBlank()) return false
-        return (call { it.sendMessage(group, text, formatted, mentions, all, silent, replyTo, quote?.takeIf { q -> q.isNotBlank() && replyTo != null }, extReply) } != null).also { refresh() }
+        return (call { it.sendMessage(group, text, formatted, mentions, all, silent, replyTo, quote?.takeIf { q -> q.isNotBlank() && replyTo != null }, extReply) } != null)
+            .also { if (it) wallpapers.sent(); refresh() }
     }
 
     /** A text answering message [replyTo] (quoted above it). */

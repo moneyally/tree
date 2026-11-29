@@ -42,6 +42,7 @@ pub(crate) fn is_rich_media(p: &Payload) -> bool {
             | Payload::EventEdit { .. }
             | Payload::Rsvp { .. }
             | Payload::ProfilePhoto { .. }
+            | Payload::Wallpaper { .. }
     )
 }
 
@@ -141,6 +142,7 @@ impl Session {
             Payload::EventEdit { event, cancelled } => self.on_event_edit(gid, from, event, cancelled, events),
             Payload::Rsvp { id, answer } => self.on_rsvp(gid, from, &id, &answer, events),
             Payload::ProfilePhoto { photo, mime, chat } => self.on_profile_photo(gid, from, photo, mime, chat, events),
+            Payload::Wallpaper { spec, photo, for_both } => self.on_wallpaper(gid, from, spec, photo, for_both, events),
             _ => {
                 events.push(Event::Dropped { reason: "not a rich-chat message".into() });
                 Ok(())

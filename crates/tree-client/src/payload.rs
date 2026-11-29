@@ -223,6 +223,15 @@ pub enum Payload {
         #[serde(default)]
         look: crate::premium::PremiumLook,
     },
+    /// A 1:1 chat's wallpaper for both sides (premium), or none: removed
+    /// (`wallpaper.rs`).
+    Wallpaper {
+        spec: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        photo: Option<BlobRef>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        for_both: bool,
+    },
     /// The sender's profile photo (an encrypted attachment), or none:
     /// removed. `chat`: for this chat only (`user.per_chat_profile`).
     ProfilePhoto {

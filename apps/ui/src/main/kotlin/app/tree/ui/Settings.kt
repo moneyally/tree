@@ -244,7 +244,7 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                     SecurityBlock(model, platform, state)
                 }
                 "chats" -> {
-                    LookPage()
+                    LookPage(nav)
                     SwipeSettingCard()
                     CardGroup(title = t("대화", "Chats")) { PAGES.getValue("chats").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
                 }

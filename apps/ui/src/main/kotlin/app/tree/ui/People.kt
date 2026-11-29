@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
@@ -320,6 +321,8 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                 scope.launch { model.setScreenshotBlock(chat.id, on) }
             }
             SettingsRow(if (chat.pinned) t("목록 위 고정 해제", "Unpin from top") else t("목록 위에 고정", "Pin to top"), null, Icons.Rounded.PushPin, TreeColors.TileAmber, onClick = { scope.launch { model.pin(chat.id, !chat.pinned) } }, trailing = null)
+            // Reference chat menu: "Set Wallpaper" (ChatActivity.java:4420).
+            SettingsRow(t("배경 설정", "Set Wallpaper"), null, Icons.Rounded.Wallpaper, TreeColors.TileTeal, onClick = { nav.push(Route.Wallpapers(chat.id)) }, trailing = null)
             if (state.rich.exportAllowed) SettingsRow(t("대화 내보내기", "Export chat"), t("이 기기에 글자 파일로 저장", "Save as a text file on this device"), Icons.Rounded.Download, TreeColors.TileSky,
                 onClick = { scope.launch { platform.exportChat(model, chat.id, chat.title)?.let { where -> model.notice(t("저장했어요: $where", "Saved: $where")) } } }, trailing = null)
             if (peer != null) {

@@ -185,6 +185,18 @@ class ScreenshotTest {
         Looks.update { Look() }
         shot("28-chat-settings", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("chats")) }, dark = true)
 
+        // Wallpapers (docs/WALLPAPER_PREMIUM_SPEC.md A): list, colours, preview, a chat with a preset and its own one.
+        shot("60-wallpapers-light", alice, pa, TreeNav().apply { push(Route.Wallpapers()) }, dark = false)
+        shot("61-wallpapers-dark", alice, pa, TreeNav().apply { push(Route.Wallpapers()) }, dark = true)
+        shot("62-wallpaper-colors", alice, pa, TreeNav().apply { push(Route.Wallpapers(colors = true)) }, dark = false)
+        shot("63-wallpaper-preview", alice, pa, TreeNav().apply { push(Route.WallpaperPreview(dm, Wallpaper.PRESETS_DAY[2].spec())) }, dark = false)
+        shot("64-chat-night-default", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = true)
+        Looks.setWallpaper(false, Wallpaper.PRESETS_DAY[9])
+        shot("65-chat-preset-light", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = false)
+        Looks.setWallpaper(false, null)
+        assertTrue(alice.wallpapers.set(dm, Wallpaper.COLORS_DAY[3], null, false))
+        shot("66-chat-own-wallpaper", alice, pa, TreeNav().apply { push(Route.Chat(dm)) }, dark = false)
+
         // Ghost mode: what Bob deletes and edits stays on Alice's device, faded.
         alice.setFeature("user.ghost_keep_deleted", true)
         alice.setFeature("user.ghost_keep_edits", true)

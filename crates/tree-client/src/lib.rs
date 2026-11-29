@@ -45,6 +45,7 @@ pub mod stickers;
 pub mod storage_clean;
 pub mod topics;
 pub mod username;
+pub mod wallpaper;
 
 pub use requests::GroupStatus;
 pub use tree_core::storage::messages::StoredMessage;
@@ -231,6 +232,8 @@ pub enum Event {
     Dissolved { group: Vec<u8>, by: MemberId },
     /// A member's premium look changed in this group ([`Session::member_premium`]).
     Premium { group: Vec<u8>, member: MemberId },
+    /// The other person of a 1:1 chat set or removed the wallpaper for both sides ([`Session::chat_wallpaper`]).
+    ChatWallpaper { group: Vec<u8>, by: MemberId, removed: bool },
     /// A member set (or `removed`) its profile photo in this group;
     /// [`Session::member_photo`] fetches it.
     ProfilePhoto { group: Vec<u8>, member: MemberId, removed: bool },
@@ -1405,7 +1408,8 @@ impl Session {
                 | Payload::ChatEvent(_)
                 | Payload::EventEdit { .. }
                 | Payload::Rsvp { .. }
-                | Payload::ProfilePhoto { .. }),
+                | Payload::ProfilePhoto { .. }
+                | Payload::Wallpaper { .. }),
             ) => {
                 if self.blocked_sender(gid, &from)? {
                     events.push(Event::Dropped { reason: "from a blocked account".into() });

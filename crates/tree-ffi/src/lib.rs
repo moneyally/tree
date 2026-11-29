@@ -326,6 +326,8 @@ pub enum TreeEvent {
     Dissolved { group: String, by: String },
     /// A member's premium look changed (`member_premium`).
     Premium { group: String, member: String },
+    /// The other person set or removed this 1:1 chat's wallpaper for both sides.
+    ChatWallpaper { group: String, by: String },
     /// Another device of this account changed these settings: reload them.
     SettingsSynced { keys: Vec<String> },
     /// This device just joined; the admins' welcome text (`chat.welcome`).
@@ -428,6 +430,7 @@ impl From<Event> for TreeEvent {
             Event::HistoryCleared { group, by } => TreeEvent::HistoryCleared { group: h(group), by: by.to_hex() },
             Event::Dissolved { group, by } => TreeEvent::Dissolved { group: h(group), by: by.to_hex() },
             Event::Premium { group, member } => TreeEvent::Premium { group: h(group), member: member.to_hex() },
+            Event::ChatWallpaper { group, by, .. } => TreeEvent::ChatWallpaper { group: h(group), by: by.to_hex() },
             Event::SettingsSynced { keys } => TreeEvent::SettingsSynced { keys },
             Event::Welcome { group, text } => TreeEvent::Welcome { group: h(group), text },
             Event::HistoryShared { group, by, count } => TreeEvent::HistoryShared { group: h(group), by: by.to_hex(), count },
@@ -1680,6 +1683,20 @@ impl TreeSession {
         Ok(self.s().release_recovery(current.as_deref())?.into())
     }
 
+    /// Sets a chat's wallpaper (`spec` empty: default). `for_both`: also for
+    /// the other person of a 1:1 chat (premium only, `PREMIUM_REQUIRED`).
+    pub fn set_chat_wallpaper(&self, group: String, spec: String, photo: Option<Vec<u8>>, for_both: bool) -> R<()> {
+        Ok(self.s().set_chat_wallpaper(&unhex(&group, "group")?, &spec, photo.as_deref(), for_both)?)
+    }
+
+    pub fn chat_wallpaper(&self, group: String) -> R<Option<ChatWallpaperInfo>> {
+        Ok(self.s().chat_wallpaper(&unhex(&group, "group")?)?.map(|w| ChatWallpaperInfo { spec: w.spec, has_photo: w.photo.is_some(), by_peer: w.by_peer.is_some(), for_both: w.for_both }))
+    }
+
+    pub fn chat_wallpaper_photo(&self, group: String) -> R<Option<Vec<u8>>> {
+        Ok(self.s().chat_wallpaper_photo(&unhex(&group, "group")?)?)
+    }
+
     /// Asks the server for this account's premium (shared with chats at the next sync).
     pub fn refresh_premium(&self) -> R<PremiumStatus> {
         let st = self.s().refresh_premium()?;
@@ -1831,4 +1848,14 @@ impl TreeLink {
             nd.abandon();
         }
     }
+}
+
+/// A chat's wallpaper (`spec` is the apps' own description).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChatWallpaperInfo {
+    pub spec: String,
+    pub has_photo: bool,
+    /// Set by the other person for both sides.
+    pub by_peer: bool,
+    pub for_both: bool,
 }

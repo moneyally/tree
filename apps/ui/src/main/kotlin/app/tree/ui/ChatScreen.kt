@@ -82,6 +82,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -218,9 +222,32 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) showDay = true else { delay(1200); showDay = false } }
     val topDay by remember(msgs) { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { msgs.asReversed().getOrNull(it)?.receivedAt } } }
     androidx.compose.runtime.CompositionLocalProvider(LocalLooks provides state.looks) {
-    Box(Modifier.fillMaxSize().let { if (look.wallpaper) it.treeWallpaper(extra.chatBackground, extra.wallpaperInk) else it.background(extra.chatBackground) }) {
+    ChatWallpaper(model, platform, chat.id, Modifier.fillMaxSize()) {
+        // The reference app's fade under its floating bars (MainTabsActivity fadeView, 60 dp):
+        // messages scrolling under the bars fade out to the wallpaper, whatever it is.
+        val insetTop = if (platform.isPhone) androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density) else 0
+        val insetBottom = if (platform.isPhone) androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density) else 0
+        val fadeTop = headerPx + insetTop + with(density) { 22.dp.toPx() }
+        val fadeBottom = footerPx + insetBottom + with(density) { 7.dp.toPx() }
         LazyColumn(
-            Modifier.fillMaxSize(), state = listState, reverseLayout = true,
+            Modifier.fillMaxSize()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val h = size.height
+                    if (h > 0f) {
+                        val t = (fadeTop / h).coerceIn(0f, 0.5f)
+                        val b = (fadeBottom / h).coerceIn(0f, 0.5f)
+                        drawRect(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to Color.Black, t * 0.7f to Color.Black.copy(alpha = 0.85f), t to Color.Transparent,
+                                1f - b to Color.Transparent, 1f - b * 0.7f to Color.Black.copy(alpha = 0.85f), 1f to Color.Black,
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
+                        )
+                    }
+                },
+            state = listState, reverseLayout = true,
             contentPadding = PaddingValues(
                 start = 8.dp, end = 8.dp,
                 top = with(density) { headerPx.toDp() } + 6.dp,
@@ -262,21 +289,6 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
             if (msgs.isEmpty()) item { EmptyChat(isNotes) }
         }
 
-        // The reference app's fade under its floating bars (MainTabsActivity fadeView, 60 dp):
-        // messages scrolling under the bars fade out instead of showing between them.
-        val bg = extra.chatBackground
-        Box(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to bg, 0.7f to bg.copy(alpha = 0.85f), 1f to Color.Transparent))
-                .let { if (platform.isPhone) it.statusBarsPadding() else it }
-                .height(with(density) { headerPx.toDp() } + 22.dp),
-        )
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.3f to bg.copy(alpha = 0.85f), 1f to bg))
-                .let { if (platform.isPhone) it.navigationBarsPadding() else it }
-                .height(with(density) { footerPx.toDp() } + 7.dp),
-        )
         // The floating bars on top of the messages.
         Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().let { if (platform.isPhone) it.statusBarsPadding() else it }

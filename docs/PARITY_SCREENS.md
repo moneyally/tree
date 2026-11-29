@@ -132,8 +132,15 @@
 ### 4.2 배경 `WallpapersListActivity` / 대화별 테마 `ChatThemeBottomSheet`
 | 항목 | 우리 상태 |
 |---|---|
-| `SelectFromGallery` "Select from gallery", `SetColor` "Set a color", 무늬 목록, `SearchByColor`, `ResetChatBackgrounds` | 🔴 (우리 무늬는 `Media.kt` `treeWallpaper` 직접 그림) |
-| 대화 안 테마 시트: `SelectTheme`, 낮/밤 전환, `ChooseBackgroundFromGallery`, `ChooseANewWallpaper`, `SetColorAsBackground`, `RestToDefaultBackground`, `ChatApplyTheme`/`ChatResetTheme`, "상대에게도 적용" `ChatThemeApplyHint` | 🔴 |
+| 대화 설정 → "대화 배경 바꾸기" `ChangeChatBackground` → `ChatBackground` 목록: `SelectFromGallery`, `SetColor`, 격자(3칸·높이 180·간격 3·바깥 모서리 16·고른 것 체크 40), `ResetChatBackgrounds`+설명+확인 창 | ✅ `Wallpapers.kt` `WallpapersScreen` (2026-11-29). 격자 = 기본 배경 + 기준 앱 테마 배경 전부(낮 "Blue" 15개, 밤 "Dark Blue" 17개, `Theme.java:3988-4024`의 색·회전·진하기). 기준 앱 서버 배경(사진·무늬 그림)은 그 회사 그림이라 🚫, 무늬는 우리 것 4개 |
+| "Set a color" 격자 (낮/밤 36개: 4색 9 + 단색 26 + 검정) | ✅ `WallpapersListActivity.java:153-228` 값 그대로 |
+| 4색 움직이는 그라데이션 (60×80 계산, 회오리, 메시지 보내면 한 칸 이동 500ms) | ✅ `image.cpp:1075-1211` 계산법 그대로 (`motionGradient`) |
+| 기본 배경: 낮 `#DBDDBB/#6BA587/#D5D88D/#88B884` 진하기 34, 밤("Night" 테마) `#6C7FA6/#2E344B/#7874A7/#333258` 진하기 −57(검정 위에 무늬로만 보이는 보라·파랑) | ✅ `Theme.java:9833, 1806-1816` |
+| 미리보기 `ThemePreviewActivity`: 칩(사진: 흐리게·움직임 / 색: 색·무늬·움직임, 32 높이), ⟳ 버튼, 무늬 고르기(100 높이)+진하기(밤 4색은 −1…1), 색 4개까지, "배경 설정" / "나에게 적용" / "나와 %s에게 적용"(프리미엄 아니면 자물쇠) | ✅ (색 고르기는 팔레트에서, 기준 앱의 자유 색 휠은 🔴) |
+| 대화별 배경 + 상대에게도 적용(프리미엄 "Wallpaper for Both Sides") | ✅ 엔진 `wallpaper.rs`: 나만=기기에, 둘 다=끝단 암호화로 상대에게, 상대 화면엔 보낸 사람 프리미엄 서명이 맞을 때만. 대화 정보 → "배경 설정" (`SetWallpapers`) |
+| 대화 안 테마 시트 `ChatThemeBottomSheet`(서버 이모지 테마 목록) | 🔴 서버 테마 목록 없음 → 대신 대화 정보 "배경 설정"이 같은 배경 목록을 엶. 서비스 메시지 "새 배경을 설정했어요" 🔴 |
+| 사진 배경 "움직임"(기울기 센서 시차), 흐리게 | 🟡 흐리게 ✅, 움직임은 설정만 저장(센서 시차 🔴) |
+| `SearchByColor` 색으로 찾기 | 🔴 (서버 배경 목록이 없어서 찾을 대상이 없음) |
 
 ### 4.3 내 색 `PeerColorActivity` (이름 색·프로필 색)
 | 항목 | 값 | 우리 상태 |

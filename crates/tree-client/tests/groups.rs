@@ -94,7 +94,7 @@ fn topics_hold_threads_with_unread_counts_and_follow_chat_topics() {
     assert!(code(bob.create_topic(&g, "mine"), "NOT_ADMIN"));
     assert!(!bob.may_create_topics(&g).unwrap() && alice.may_manage_topics(&g).unwrap());
     // ... and a modified client's topic is dropped by every honest device.
-    bob.send_unchecked(&g, &Payload::Topic { id: "f00d".into(), name: Some("spam".into()), closed: None }).unwrap();
+    bob.send_unchecked(&g, &Payload::Topic { id: "f00d".into(), name: Some("spam".into()), closed: None, x: None }).unwrap();
     let ev = carol.sync(0).unwrap();
     assert!(dropped(&ev, "create topics"), "{ev:?}");
     assert_eq!(carol.topics(&g).unwrap().len(), 1);

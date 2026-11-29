@@ -161,6 +161,10 @@ pub struct Look {
     /// "Emoji Status" next to the name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_emoji: Option<String>,
+    /// The group photo ("Set Photo or Video"): an encrypted attachment
+    /// reference `id.key.size.sha256.v`; members fetch and check it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<String>,
 }
 
 impl Look {
@@ -172,6 +176,9 @@ impl Look {
             if e.is_empty() || e.len() > 32 || e.chars().any(char::is_control) {
                 return Err("a look emoji is 1 to 32 bytes".into());
             }
+        }
+        if self.photo.as_ref().is_some_and(|p| p.is_empty() || p.len() > 256 || !p.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.=+/".contains(&b))) {
+            return Err("a group photo is an attachment reference".into());
         }
         Ok(())
     }
@@ -192,6 +199,15 @@ impl GroupSettings {
         match entry {
             Some(e) => e.rights & ALL_ADMIN,
             None => ALL_ADMIN & !bit(&right::ADMIN, right::ANONYMOUS),
+        }
+    }
+
+    /// The rights `m` may grant: its own; the owner every right.
+    pub fn grantable(&self, m: &MemberId) -> u32 {
+        if self.owner == Some(*m) && self.is_admin(m) {
+            ALL_ADMIN
+        } else {
+            self.admin_rights(m)
         }
     }
 
@@ -334,7 +350,7 @@ pub fn authorize(before: &GroupSettings, after: &GroupSettings, by: &MemberId, m
         }
         // An admin grants only what it holds itself.
         let granted = a.admin_rights(m);
-        if granted & !before.admin_rights(by) != 0 {
+        if granted & !before.grantable(by) != 0 {
             return Err("an admin grants only rights it holds".into());
         }
         // A new admin's promoter is the committer.

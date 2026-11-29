@@ -24,12 +24,6 @@ impl Session {
         Ok(self.chat_feature(gid, key)?.0)
     }
 
-    /// May `who` change shared chat state such as pins: an admin, or either
-    /// person of a 1:1 chat (two members, as `requests.rs` counts them).
-    pub(crate) fn may_moderate(&mut self, gid: &[u8], who: &MemberId) -> Result<bool, Error> {
-        let g = self.group(gid)?;
-        Ok(g.is_admin(who) || g.members().len() <= 2)
-    }
 
     /// A pin or poll payload from member `from` (blocked senders dropped).
     pub(crate) fn on_rich(

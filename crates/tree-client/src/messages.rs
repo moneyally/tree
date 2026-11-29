@@ -455,6 +455,15 @@ impl Session {
                 }
                 events.push(Event::Text { group: gid.to_vec(), id, from, name, text, request, formatted, mentions_me, preview, silent, bot, buttons });
             }
+            // A channel post of another admin: "Edit Messages of Others" (rights.rs).
+            Payload::Edit { id, text }
+                if self.client.message(gid, &id)?.is_some_and(|m| m.sender != from.to_hex() && !m.deleted && m.kind == "text")
+                    && self.may_edit_post(gid, &from, &id)? =>
+            {
+                self.client.edit_message(gid, &id, &text, now(), franking.as_deref())?;
+                self.log_admin(gid, &from, "edit", None, Some(id.clone()))?;
+                events.push(Event::Edited { group: gid.to_vec(), id, from, text });
+            }
             Payload::Edit { id, text } => match self.changeable_by(gid, &id, &from, "chat.edit")? {
                 Ok(m) if m.kind == "text" => {
                     if self.is_applied("user.ghost_keep_edits")? {

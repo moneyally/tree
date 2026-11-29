@@ -42,6 +42,15 @@ impl Session {
         Ok(())
     }
 
+    /// This device holds admin right `r` (`NOT_ADMIN` otherwise; every
+    /// device checks it again, `group_rights::authorize`).
+    fn need_right(&mut self, gid: &[u8], r: &str) -> Result<(), Error> {
+        if !self.has_admin_right(gid, r)? {
+            return Err(Error::Feature("NOT_ADMIN".into()));
+        }
+        Ok(())
+    }
+
     fn lost(o: CommitOutcome) -> Result<(), Error> {
         match o {
             CommitOutcome::Lost => Err(Error::Usage("the group changed meanwhile; sync and try again".into())),
@@ -51,7 +60,7 @@ impl Session {
 
     /// The group's description (admins; `None` or empty removes it).
     pub fn set_group_about(&mut self, gid: &[u8], about: Option<&str>) -> Result<(), Error> {
-        self.admin_only(gid)?;
+        // Admins with change_info, or members while it is allowed (authorize).
         let mut s = self.group_settings(gid)?;
         s.about = about.map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
         Self::lost(self.change_group_settings(gid, &s)?)
@@ -102,7 +111,7 @@ impl Session {
     /// Removes an account for good: its devices leave the group and it is
     /// not added again until [`Session::unban`].
     pub fn ban(&mut self, gid: &[u8], account: &str) -> Result<(), Error> {
-        self.admin_only(gid)?;
+        self.need_right(gid, tree_core::group_rights::right::BAN_USERS)?;
         let mut s = self.group_settings(gid)?;
         let devices: Vec<MemberId> = self.members(gid)?.into_iter().filter(|m| m.account.as_deref() == Some(account)).map(|m| m.id).collect();
         if devices.iter().any(|d| s.owner == Some(*d)) {
@@ -120,7 +129,7 @@ impl Session {
     }
 
     pub fn unban(&mut self, gid: &[u8], account: &str) -> Result<(), Error> {
-        self.admin_only(gid)?;
+        self.need_right(gid, tree_core::group_rights::right::BAN_USERS)?;
         let mut s = self.group_settings(gid)?;
         if !s.banned.remove(account) {
             return Ok(());
@@ -130,7 +139,7 @@ impl Session {
 
     /// Apps show the member list to admins only (a display rule).
     pub fn set_hide_members(&mut self, gid: &[u8], hide: bool) -> Result<(), Error> {
-        self.admin_only(gid)?;
+        self.need_right(gid, tree_core::group_rights::right::BAN_USERS)?;
         let mut s = self.group_settings(gid)?;
         s.hide_members = hide;
         Self::lost(self.change_group_settings(gid, &s)?)
@@ -139,7 +148,7 @@ impl Session {
     /// Only these reactions (`None`: all). An empty list is the same as
     /// releasing `chat.reactions` and is refused here; release it instead.
     pub fn set_allowed_reactions(&mut self, gid: &[u8], allowed: Option<Vec<String>>) -> Result<(), Error> {
-        self.admin_only(gid)?;
+        self.need_right(gid, tree_core::group_rights::right::CHANGE_INFO)?;
         if allowed.as_ref().is_some_and(|a| a.is_empty()) {
             return Err(Error::Usage("no reactions at all: release chat.reactions".into()));
         }
@@ -158,7 +167,7 @@ impl Session {
     /// Makes the group a broadcast group: only admins send from now on.
     /// There is no way back (reference "Convert to Broadcast Group").
     pub fn make_broadcast(&mut self, gid: &[u8]) -> Result<(), Error> {
-        self.admin_only(gid)?;
+        self.need_right(gid, tree_core::group_rights::right::CHANGE_INFO)?;
         let mut s = self.group_settings(gid)?;
         if s.channel {
             return Err(Error::Usage("a channel already lets only admins post".into()));

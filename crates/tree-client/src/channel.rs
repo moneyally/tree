@@ -128,6 +128,10 @@ impl Session {
         if !self.shows_signatures(gid)? && message_re(m).is_none() {
             return Ok(None);
         }
+        // "Remain Anonymous": the admin's messages show as the group's.
+        if MemberId::from_hex(&m.sender).is_some_and(|a| self.group_settings(gid).is_ok_and(|s| s.admin_has(&a, tree_core::group_rights::right::ANONYMOUS))) {
+            return Ok(None);
+        }
         let name = self.names(gid)?.get(&m.sender).cloned();
         Ok(Some(name.unwrap_or_else(|| m.sender.chars().take(8).collect())))
     }

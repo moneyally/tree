@@ -36,6 +36,7 @@ pub mod public;
 pub mod refresh;
 pub mod relay;
 pub mod requests;
+pub mod rights;
 pub mod rich;
 pub mod rich_media;
 pub mod schedule;
@@ -1124,9 +1125,23 @@ impl Session {
 
     pub fn make_admin(&mut self, gid: &[u8], member: MemberId, admin: bool) -> Result<CommitOutcome, Error> {
         let mut s = self.group_settings(gid)?;
-        s.admins.retain(|a| *a != member);
-        if admin {
+        let me = self.member_id();
+        if admin && !s.admins.contains(&member) {
             s.admins.push(member);
+            s.exceptions.remove(&member);
+            // A promoter without every right gives what it holds, without
+            // "Add New Admins" and "Remain Anonymous" (the reference
+            // default, ChatRightsEditActivity.java:277-293).
+            use tree_core::group_rights::{mask, right, ALL_ADMIN};
+            let mine = s.admin_rights(&me);
+            let full = ALL_ADMIN & !mask(&right::ADMIN, &[right::ANONYMOUS]);
+            if mine != full {
+                let r = mine & !mask(&right::ADMIN, &[right::ADD_ADMINS, right::ANONYMOUS]);
+                s.admin_entries.insert(member, tree_core::group_rights::AdminEntry { rights: r, title: None, by: Some(me) });
+            }
+        } else if !admin {
+            s.admins.retain(|a| *a != member);
+            s.admin_entries.remove(&member);
         }
         self.change_group_settings(gid, &s)
     }
@@ -1424,7 +1439,7 @@ impl Session {
             Some(p @ (Payload::Pin { .. } | Payload::Poll(_) | Payload::Vote { .. } | Payload::PollClose { .. } | Payload::PollOption { .. })) => {
                 self.on_rich(gid, from, p, franking, events)?
             }
-            Some(Payload::Topic { id, name, closed }) => self.on_topic(gid, from, id, name, closed, events)?,
+            Some(Payload::Topic { id, name, closed, x }) => self.on_topic(gid, from, id, name, closed, x, events)?,
             Some(Payload::Topics { list }) => self.on_topic_list(gid, from, list, events)?,
             Some(Payload::History { to, msgs }) => self.on_history(gid, from, to, msgs, events)?,
             Some(Payload::JoinChat { chat, account }) => self.on_join_chat(gid, from, chat, account, events)?,

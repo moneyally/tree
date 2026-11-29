@@ -60,6 +60,10 @@ pub struct TextOptions {
     pub quote: Option<String>,
     /// A message of another chat this answers (copied; see [`crate::payload::ExtReply`]).
     pub ext_reply: Option<crate::payload::ExtReply>,
+    /// Formatting as entities over the text (`entities.rs`): what the app's
+    /// editor applied, checked here ([`crate::entities::validate`]); dropped
+    /// (plain text sent) where the chat released `chat.formatting`.
+    pub entities: Vec<crate::entities::Entity>,
 }
 
 /// Longest quote of an answered message, in characters.
@@ -253,6 +257,7 @@ impl Session {
             }
         }
         let fmt = o.formatted && self.chat_allows(gid, "chat.formatting")?;
+        let ents = self.send_entities(gid, text, &o.entities)?;
         let preview = match &o.preview {
             Some(p) if !p.is_valid() => return Err(Error::Usage("link preview too long or not a web link".into())),
             Some(p) if self.is_applied("user.link_preview")? => Some(p.clone()),
@@ -265,7 +270,8 @@ impl Session {
             return Err(Error::Usage("a reply from another chat has a name (64) and text (1024)".into()));
         }
         let data = with_ext_reply(with_quote(crate::bots::with_kb(data, &kb), o.quote.as_deref()), o.ext_reply.as_ref());
-        let p = Payload::Text { id: id.clone(), text: text.to_string(), fmt, mentions, all: o.all, preview, silent: o.silent, fwd: false, topic: o.topic.clone(), re: o.reply_to.clone(), kb, q: o.quote.clone(), xr: o.ext_reply.clone() };
+        let data = crate::entities::with_entities(data, &ents);
+        let p = Payload::Text { id: id.clone(), text: text.to_string(), fmt: fmt && ents.is_empty(), mentions, all: o.all, preview, silent: o.silent, fwd: false, topic: o.topic.clone(), re: o.reply_to.clone(), kb, q: o.quote.clone(), xr: o.ext_reply.clone(), ents };
         // Stored in the history with the outbox item, before it goes out.
         self.queue_payload(gid, &p, Some(&id), |s| s.store(gid, &id, &me, "text", Some(text.to_string()), data, None).map(|_| ()))?;
         self.set_draft(gid, "")?;
@@ -308,14 +314,34 @@ impl Session {
 
     /// Edits one of this device's own text messages (chat.edit).
     pub fn edit(&mut self, gid: &[u8], id: &str, text: &str) -> Result<(), Error> {
+        self.edit_with(gid, id, text, &[])
+    }
+
+    /// Edits an own text with its new formatting (`entities.rs`): the
+    /// formatting is kept on edit as the reference keeps a message's
+    /// entities. Without entities a markup (`fmt`) message stays markup.
+    pub fn edit_with(&mut self, gid: &[u8], id: &str, text: &str, entities: &[crate::entities::Entity]) -> Result<(), Error> {
         let m = self.own_changeable(gid, id, "chat.edit")?;
         if m.kind != "text" {
             return Err(Error::Usage("only text can be edited".into()));
         }
-        self.queue_payload(gid, &Payload::Edit { id: id.into(), text: text.into() }, None, |s| {
-            Ok(s.client.edit_message(gid, id, text, now(), None)?)
+        let ents = self.send_entities(gid, text, entities)?;
+        let data = crate::entities::with_entities(m.data.clone(), &ents);
+        self.queue_payload(gid, &Payload::Edit { id: id.into(), text: text.into(), ents }, None, |s| {
+            s.client.edit_message(gid, id, text, now(), None)?;
+            Ok(s.client.set_message_data(gid, id, data.as_deref())?)
         })?;
         Ok(())
+    }
+
+    /// The entities to send with `text`: checked, sorted, none where the
+    /// chat released `chat.formatting`.
+    fn send_entities(&mut self, gid: &[u8], text: &str, entities: &[crate::entities::Entity]) -> Result<Vec<crate::entities::Entity>, Error> {
+        if entities.is_empty() {
+            return Ok(Vec::new());
+        }
+        let v = crate::entities::validate(text, entities).map_err(Error::Usage)?;
+        Ok(if self.chat_allows(gid, "chat.formatting")? { v } else { Vec::new() })
     }
 
     /// Deletes one of this device's own messages for everyone (chat.delete_for_all).
@@ -401,7 +427,7 @@ impl Session {
         let request = matches!(self.group_status(gid)?, GroupStatus::Request { .. });
         let name = self.names(gid)?.get(&from.to_hex()).cloned();
         match p {
-            Payload::Text { id, text, fmt, mentions, all, preview, silent, fwd, topic, re, kb, q, xr } => {
+            Payload::Text { id, text, fmt, mentions, all, preview, silent, fwd, topic, re, kb, q, xr, ents } => {
                 let topic = match self.receive_topic(gid, &from, topic)? {
                     Ok(t) => t,
                     Err(why) => {
@@ -417,6 +443,9 @@ impl Session {
                 // Formatting the group released is shown as plain text; an
                 // @all the sender may not make is ignored.
                 let formatted = fmt && self.chat_allows(gid, "chat.formatting")?;
+                // Entities likewise; the ones breaking the rules are dropped.
+                let entities = if !ents.is_empty() && self.chat_allows(gid, "chat.formatting")? { crate::entities::sanitize(&text, ents) } else { Vec::new() };
+                let formatted = formatted && entities.is_empty();
                 let me = self.member_id().to_hex();
                 let all = all && self.may_mention_all(gid, &from)?;
                 let mentions_me = all || mentions.iter().take(MAX_MENTIONS).any(|m| *m == me);
@@ -444,7 +473,7 @@ impl Session {
                     Some(i) => Some(i.username),
                     None => name,
                 };
-                let data = crate::bots::with_kb(data, &buttons);
+                let data = crate::entities::with_entities(crate::bots::with_kb(data, &buttons), &entities);
                 if !self.store(gid, &id, &from, "text", Some(text.clone()), data, franking)? {
                     refuse(events, "duplicate message id");
                     return Ok(());
@@ -453,14 +482,16 @@ impl Session {
                 if let Some(t) = &topic {
                     self.note_topic_message(gid, t)?;
                 }
-                events.push(Event::Text { group: gid.to_vec(), id, from, name, text, request, formatted, mentions_me, preview, silent, bot, buttons });
+                events.push(Event::Text { group: gid.to_vec(), id, from, name, text, request, formatted, mentions_me, preview, silent, bot, buttons, entities });
             }
-            Payload::Edit { id, text } => match self.changeable_by(gid, &id, &from, "chat.edit")? {
+            Payload::Edit { id, text, ents } => match self.changeable_by(gid, &id, &from, "chat.edit")? {
                 Ok(m) if m.kind == "text" => {
                     if self.is_applied("user.ghost_keep_edits")? {
                         self.client.ghost_keep(gid, &id, "edit", now())?;
                     }
+                    let entities = if !ents.is_empty() && self.chat_allows(gid, "chat.formatting")? { crate::entities::sanitize(&text, ents) } else { Vec::new() };
                     self.client.edit_message(gid, &id, &text, now(), franking.as_deref())?;
+                    self.client.set_message_data(gid, &id, crate::entities::with_entities(m.data.clone(), &entities).as_deref())?;
                     events.push(Event::Edited { group: gid.to_vec(), id, from, text });
                 }
                 Ok(_) => refuse(events, "only text can be edited"),
@@ -526,6 +557,13 @@ impl Session {
                 if !self.chat_allows(gid, "chat.media")? {
                     refuse(events, "attachments are released in this group (chat.media)");
                     return Ok(());
+                }
+                // Caption entities: checked over the caption; none where formatting is released.
+                let cents = std::mem::take(&mut file.cents);
+                if let Some(c) = file.caption.as_deref().filter(|_| !cents.is_empty()) {
+                    if self.chat_allows(gid, "chat.formatting")? {
+                        file.cents = crate::entities::sanitize(c, cents);
+                    }
                 }
                 if file.voice && !self.chat_allows(gid, "chat.voice")? {
                     refuse(events, "voice messages are released in this group (chat.voice)");

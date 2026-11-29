@@ -15,6 +15,7 @@ pub mod checklist;
 pub mod manage;
 pub mod chat_events;
 pub mod device;
+pub mod entities;
 pub mod community;
 pub mod forward;
 pub mod franking;
@@ -154,6 +155,9 @@ pub enum Event {
         bot: bool,
         /// A bot's inline buttons (rows); empty for people.
         buttons: Vec<Vec<Button>>,
+        /// Formatting as entities (`entities.rs`), already checked; empty
+        /// for plain or markup (`formatted`) texts.
+        entities: Vec<entities::Entity>,
     },
     /// The sender edited its message `id`.
     Edited { group: Vec<u8>, id: String, from: MemberId, text: String },

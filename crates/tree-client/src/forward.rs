@@ -91,9 +91,11 @@ impl Session {
                 let text = m.text.clone().unwrap_or_default();
                 let was_fmt = serde_json::from_slice::<serde_json::Value>(m.data.as_deref().unwrap_or(b"{}")).is_ok_and(|v| v["fmt"] == true);
                 let fmt = was_fmt && self.chat_on(to, "chat.formatting")?;
+                // Formatting goes along where the other chat allows it.
+                let ents = if self.chat_on(to, "chat.formatting")? { crate::entities::stored(&m) } else { Vec::new() };
                 let new = new_id();
-                let p = Payload::Text { id: new.clone(), text: text.clone(), fmt, mentions: vec![], all: false, preview: None, silent: false, fwd: true, topic: None, re: None, kb: vec![], q: None, xr: None };
-                let data = with_fwd(text_data(fmt, None, false), true);
+                let p = Payload::Text { id: new.clone(), text: text.clone(), fmt: fmt && ents.is_empty(), mentions: vec![], all: false, preview: None, silent: false, fwd: true, topic: None, re: None, kb: vec![], q: None, xr: None, ents: ents.clone() };
+                let data = crate::entities::with_entities(with_fwd(text_data(fmt, None, false), true), &ents);
                 self.queue_payload(to, &p, Some(&new), |s| s.store(to, &new, &me, "text", Some(text), data, None).map(|_| ()))?;
                 Ok(new)
             }

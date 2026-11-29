@@ -76,6 +76,8 @@ pub struct SendOptions {
     /// Text under it, and whether that uses Tree markup (`chat.formatting`).
     pub caption: Option<String>,
     pub caption_formatted: bool,
+    /// The caption's formatting as entities (checked; dropped where `chat.formatting` is released).
+    pub caption_entities: Vec<crate::entities::Entity>,
     /// The album it belongs to (same id for files sent together; see [`new_album`]).
     pub album: Option<String>,
     /// Covered until tapped.
@@ -392,6 +394,14 @@ impl Session {
         if o.caption.as_deref().is_some_and(|c| c.chars().count() > crate::payload::MAX_CAPTION) {
             return Err(Error::Usage(format!("a caption is at most {} characters", crate::payload::MAX_CAPTION)));
         }
+        // The caption's entities count over the caption as sent (trimmed).
+        let caption_entities = match o.caption.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+            Some(c) if !o.caption_entities.is_empty() => {
+                let v = crate::entities::validate(c, &o.caption_entities).map_err(Error::Usage)?;
+                if self.chat_allows(gid, "chat.formatting")? { v } else { Vec::new() }
+            }
+            _ => Vec::new(),
+        };
         if o.album.as_deref().is_some_and(|a| a.is_empty() || a.len() > 64) {
             return Err(Error::Usage("bad album id".into()));
         }
@@ -442,7 +452,8 @@ impl Session {
             fwd: false,
             topic: o.topic.clone(),
             caption: o.caption.clone().map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
-            cfmt: o.caption_formatted && o.caption.is_some() && self.chat_allows(gid, "chat.formatting")?,
+            cfmt: o.caption_formatted && o.caption_entities.is_empty() && o.caption.is_some() && self.chat_allows(gid, "chat.formatting")?,
+            cents: caption_entities,
             album: o.album.clone(),
             spoiler: o.spoiler,
         };

@@ -158,11 +158,14 @@ internal fun Composer(
     val g = glass()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    // The field keeps the selection: selecting text shows the format bar (reference FormatSelection).
-    var field by remember(chat.id) { mutableStateOf(TextFieldValue(chat.draft ?: "")) }
+    // The rich editor (Formatting.kt): selecting text turns the emoji button into the format button.
+    val rich = remember(chat.id) { RichFieldState(Rich(chat.draft ?: "")) }
+    val field = rich.value
     val text = field.text
-    fun setText(v: String) { field = TextFieldValue(v, TextRange(v.length)) }
+    fun setText(v: String) { rich.change(TextFieldValue(v, TextRange(v.length))) }
     var linking by remember { mutableStateOf<TextRange?>(null) }
+    var dating by remember { mutableStateOf<TextRange?>(null) }
+    var formatMenu by remember { mutableStateOf(false) }
     var attach by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(nav.panelOpen) }
     var packSheet by remember { mutableStateOf<String?>(null) }
@@ -194,20 +197,23 @@ internal fun Composer(
     }
 
     fun send(silent: Boolean) {
-        val v = text.trim()
-        if (v.isEmpty()) return
+        // Markdown shortcuts become entities, ends trimmed (RichText.prepare = MediaDataController.getEntities).
+        val formattingOn = state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
+        val out = RichText.prepare(rich.rich, markdown = formattingOn)
+        val v = out.text
+        if (v.isBlank()) return
+        val entities = if (formattingOn) RichText.entities(out).map { it.toEntity() } else emptyList()
         val r = replyTo
         val q = quote
         val x = if (r == null) nav.extReply else null
         nav.extReply = null
-        setText("")
+        rich.set(Rich(""))
         clearReply()
-        // Markup only where the chat allows it; mentions by the names shown here.
-        val formatted = hasMarkup(v) && state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
+        // Mentions by the names shown here.
         val (mentions, all) = if (chat.others > 1) mentionsIn(v, state.names) else emptyList<String>() to false
         scope.launch {
             if (state.groups.topic != null) model.sendInTopic(chat.id, v)
-            else model.send(chat.id, v, silent = silent || silentChannel, formatted = formatted, mentions = mentions, all = all, replyTo = r?.id, quote = q, extReply = x)
+            else model.send(chat.id, v, silent = silent || silentChannel, mentions = mentions, all = all, replyTo = r?.id, quote = q, extReply = x, entities = entities)
             model.typing(chat.id, false)
             model.saveDraft(chat.id, "")
         }
@@ -239,21 +245,24 @@ internal fun Composer(
                 scope.launch { model.stickerLists.send(chat.id, pack, index); model.saveDraft(chat.id, "") }
             }
             val formatting = state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
-            if (formatting && !field.selection.collapsed) FormatBar(
-                onWrap = { open, close -> field = wrapSelection(field, open, close) },
-                onQuote = { field = quoteLines(field) },
-                onLink = { linking = field.selection },
-                onPlain = { field = plainSelection(field) },
-            )
+            val formatMode = formatting && !field.selection.collapsed
             val enterSends = Looks.state.collectAsState().value.enterSends
             val voiceOk = platform.canRecord && state.chatFeatures.none { (it.key == "chat.voice" || it.key == "chat.media") && !it.applied }
             val recording = recordingSince != null
             val slow = state.groups.slowWait?.takeIf { it > 0 && !isAdmin }
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.Bottom) {
                 // Emoji (spec §2.1): 44 × 44 at 2 dp; keyboard icon while the panel is open.
+                // With text selected it is the format button (ChatActivityEnterView.java:2755-2758).
                 Box(Modifier.padding(start = 2.dp).size(44.dp).padding(horizontal = 1.dp, vertical = 3.dp).clip(RoundedCornerShape(19.dp))
-                    .clickable(enabled = !recording) { panel = !panel; attach = false }, contentAlignment = Alignment.Center) {
-                    Icon(if (panel) Icons.Rounded.Keyboard else Icons.Outlined.EmojiEmotions, t("이모지와 스티커", "Emoji and stickers"), tint = g.icon, modifier = Modifier.size(26.dp))
+                    .clickable(enabled = !recording) { if (formatMode) formatMenu = !formatMenu else { panel = !panel; attach = false } }, contentAlignment = Alignment.Center) {
+                    FormatButtonIcon(formatMode, if (panel) Icons.Rounded.Keyboard else Icons.Outlined.EmojiEmotions, g.icon)
+                    FormatMenu(formatMenu && formatMode, { formatMenu = false }) { a ->
+                        when (a) {
+                            FormatAction.Link -> linking = field.selection
+                            FormatAction.Date -> dating = field.selection
+                            else -> rich.apply(a)
+                        }
+                    }
                 }
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.weight(1f).heightIn(min = 44.dp).padding(top = 9.dp, bottom = 11.5.dp), contentAlignment = Alignment.BottomStart) {
@@ -266,19 +275,20 @@ internal fun Composer(
                                 else -> t("메시지", "Message")
                             }, color = g.hint, fontSize = 18.sp, maxLines = 1,
                         )
-                        BasicTextField(
-                            field, { v ->
+                        RichTextField(
+                            rich, { v ->
                                 val was = text.isNotEmpty()
                                 val changed = v.text != text
-                                field = v
+                                rich.change(v)
                                 if (changed) scope.launch { model.saveDraft(chat.id, v.text); if (was != v.text.isNotEmpty()) model.typing(chat.id, v.text.isNotEmpty()) }
                             },
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = g.input, fontSize = 18.sp),
                             cursorBrush = SolidColor(g.cursor), maxLines = 6,
+                            modifier = Modifier.fillMaxWidth(),
                             // Computer: Enter sends, Shift+Enter breaks the line (or Ctrl+Enter sends, per 대화 설정).
-                            modifier = Modifier.fillMaxWidth().let { mod ->
-                                if (platform.isPhone) mod else mod.onPreviewKeyEvent { e ->
-                                    if (e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                            onKey = if (platform.isPhone) null else { e ->
+                                if (e.key != Key.Enter && e.key != Key.NumPadEnter) false
+                                else {
                                     val sends = if (enterSends) !e.isShiftPressed && !e.isCtrlPressed else (e.isCtrlPressed || e.isMetaPressed)
                                     if (sends && e.type == KeyEventType.KeyDown) send(false)
                                     sends
@@ -360,7 +370,8 @@ internal fun Composer(
             AttachSheet(model, platform, state, chat, onEdit = onEdit) { attach = false }
         }
         scheduling?.let { v -> ScheduleDialog(model, chat, v) { ok -> scheduling = null; if (ok) { setText(""); scope.launch { model.saveDraft(chat.id, "") } } } }
-        linking?.let { sel -> LinkDialog(text.substring(sel.min, sel.max), onClose = { linking = null }) { url -> linking = null; field = wrapLink(field.copy(selection = sel), url) } }
+        linking?.let { sel -> LinkDialog(text.substring(sel.min, sel.max.coerceAtMost(text.length)), onClose = { linking = null }) { url -> linking = null; rich.value = rich.value.copy(selection = sel); rich.apply(FormatAction.Link, url = url) } }
+        dating?.let { sel -> DateDialog(onClose = { dating = null }) { unix -> dating = null; rich.value = rich.value.copy(selection = sel); rich.apply(FormatAction.Date, unix = unix) } }
     }
 }
 

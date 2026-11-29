@@ -764,9 +764,12 @@ class AppModel(
         group: String, text: String, silent: Boolean = false, formatted: Boolean = false,
         mentions: List<String> = emptyList(), all: Boolean = false, replyTo: String? = null, quote: String? = null,
         extReply: uniffi.tree_ffi.ExtReplyInfo? = null,
+        /** Formatting as entities (the rich editor's); replaces markup when given. */
+        entities: List<uniffi.tree_ffi.TextEntity> = emptyList(),
     ): Boolean {
         if (text.isBlank()) return false
-        return (call { it.sendMessage(group, text, formatted, mentions, all, silent, replyTo, quote?.takeIf { q -> q.isNotBlank() && replyTo != null }, extReply) } != null)
+        val q = quote?.takeIf { q -> q.isNotBlank() && replyTo != null }
+        return (call { if (entities.isNotEmpty()) it.sendRich(group, text, entities, mentions, all, silent, replyTo, q, extReply) else it.sendMessage(group, text, formatted, mentions, all, silent, replyTo, q, extReply) } != null)
             .also { if (it) wallpapers.sent(); refresh() }
     }
 
@@ -785,6 +788,10 @@ class AppModel(
     /** Edits an own text message (chat.edit, within the window). */
     suspend fun edit(group: String, id: String, text: String): Boolean =
         (call { it.edit(group, id, text) } != null).also { refresh() }
+
+    /** Edits an own text keeping its formatting (the new text's entities). */
+    suspend fun editRich(group: String, id: String, text: String, entities: List<uniffi.tree_ffi.TextEntity>): Boolean =
+        (call { it.editRich(group, id, text, entities) } != null).also { refresh() }
 
     /** Deletes an own message for everyone (chat.delete_for_all, within the window). */
     suspend fun deleteForAll(group: String, id: String): Boolean =

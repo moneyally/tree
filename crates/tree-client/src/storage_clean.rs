@@ -190,6 +190,7 @@ mod tests {
             topic: None,
             caption: None,
             cfmt: false,
+            cents: vec![],
             album: None,
             spoiler: false,
         };

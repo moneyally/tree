@@ -1059,7 +1059,7 @@ mod tests {
         assert!(!c.is_franked_kind());
         let a = Payload::CallbackAnswer { id: "0".repeat(32), to: "t".into(), text: None, alert: false };
         assert_eq!(String::from_utf8(a.encode()).unwrap(), format!(r#"{{"t":"callback_answer","id":"{}","to":"t"}}"#, "0".repeat(32)));
-        let t = Payload::Text { id: "1".into(), text: "x".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![vec![b("A", "a")]], q: None, xr: None };
+        let t = Payload::Text { id: "1".into(), text: "x".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![vec![b("A", "a")]], q: None, xr: None, ents: vec![] };
         assert_eq!(Payload::decode(&t.encode()), Some(t));
     }
 }

@@ -15,8 +15,8 @@ One JSON object per application message, UTF-8, field `t` names the type:
 
 | `t` | Fields | Meaning | Who may send |
 | --- | --- | --- | --- |
-| `text` | `id` (16 random bytes, hex), `text`; optional `fmt` (true: Tree markup, 1.1), `mentions` (member ids, at most 50), `all` (@all), `preview` (`url`, `title`, `description`: made by the sender's app, which fetched the page; receivers never fetch it; shown only while the receiver's `user.link_preview` is applied), `silent` (true: silent send, receivers' apps do not notify, 6.1), `fwd` (true: forwarded from another chat, 6.2; the original sender is not named), `topic` (a topic id, 9.1), `re` (the id of the message it answers; in a private channel the post it comments on, 10.2) | a chat message | any member not restricted (9.9), within slow mode (9.8); `fmt` only while `chat.formatting` is applied; `all` as `chat.mention_all` allows; `topic` while `chat.topics` is applied and the topic is open (or the sender manages topics); in a private channel only admins, or with `re` naming a post a comment while `channel.comments` is applied (10.2) |
-| `edit` | `id`, `text` | replaces the text of the sender's own message `id` | its sender, if `chat.edit` is applied, within the window |
+| `text` | `id` (16 random bytes, hex), `text`; optional `fmt` (true: Tree markup, 1.1), `mentions` (member ids, at most 50), `all` (@all), `preview` (`url`, `title`, `description`: made by the sender's app, which fetched the page; receivers never fetch it; shown only while the receiver's `user.link_preview` is applied), `silent` (true: silent send, receivers' apps do not notify, 6.1), `fwd` (true: forwarded from another chat, 6.2; the original sender is not named), `topic` (a topic id, 9.1), `re` (the id of the message it answers; in a private channel the post it comments on, 10.2), `ents` (formatting as entities, 1.1b) | a chat message | any member not restricted (9.9), within slow mode (9.8); `fmt` only while `chat.formatting` is applied; `all` as `chat.mention_all` allows; `topic` while `chat.topics` is applied and the topic is open (or the sender manages topics); in a private channel only admins, or with `re` naming a post a comment while `channel.comments` is applied (10.2) |
+| `edit` | `id`, `text`; optional `ents` (the new text's entities, 1.1b) | replaces the text of the sender's own message `id` (and its formatting) | its sender, if `chat.edit` is applied, within the window |
 | `delete` | `id` | deletes message `id` for everyone | its sender, if `chat.delete_for_all` is applied, within the window; or, for another member's message, an admin or a member whose role has `delete` (9.2), at any age |
 | `react` | `id`, `emoji` (1 to 8 characters), `remove` (optional), `sticker` (optional: `pack` (blob reference of the pack manifest), `index`; a custom emoji, 8.1) | adds or takes back a reaction | any member, if `chat.reactions` is applied; `sticker` counts only while `chat.stickers` is applied (otherwise the plain `emoji`) |
 | `profile` | `name`; `chat` (optional; true: a name for this chat only, 8.7) | the sender's own display name | any member, about itself; `chat` only while `chat.allow_per_chat_profiles` is applied |
@@ -90,6 +90,33 @@ a list item. Bare http(s) addresses are links in any text. Apps
 render it; the text itself is sent unchanged, so a device that shows plain
 text loses nothing. With `chat.formatting` released the sender sends no
 `fmt` and receivers ignore one (plain text).
+
+### 1.1b Formatting as entities (`ents`)
+
+Newer apps send formatting as entities, as the reference app does
+(`MessageEntity`), not as markup: the text is what the reader sees, and
+`ents` lists ranges over it, each `{"type", "offset", "length"}` plus
+`url` (`text_link`, http/https), `language` (`pre`), `user` (`text_mention`,
+a member id), `unix_time` and `date_time_format` (`date_time`; format
+`r|w?[dD]?[tT]?`, empty: the text as written). Types are the Bot API names:
+`bold`, `italic`, `underline`, `strikethrough`, `spoiler`, `code`, `pre`,
+`text_link`, `text_mention`, `blockquote`, `expandable_blockquote`,
+`date_time`, `url`, `email`, `phone_number`, `mention`, `hashtag`,
+`cashtag`, `bot_command`. Offsets count UTF-16 units. Nesting follows the
+Bot API ("Formatting options"): entities that share characters nest fully;
+the five styles nest with anything but `code`/`pre`; quotes do not nest;
+other entities do not contain each other. At most 1000 (more: none shown,
+MediaDataController.MAX_STYLE_ENTITIES_COUNT).
+
+The sender's device refuses entities that break these rules; a receiving
+device drops each one that does (and unknown types) and keeps the rest.
+With `chat.formatting` released none are sent and received ones are
+dropped. A message with `ents` has no `fmt`; older apps show it as plain
+text. Editing sends the new text's `ents`; forwarding keeps them. Markup
+messages (1.1) are still read as before. Code: `crates/tree-client/src/entities.rs`,
+apps `apps/ui/.../RichText.kt` (editor, markdown shortcuts on send as the
+reference's `MediaDataController.getEntities`: `**bold**`, `__italic__`,
+`||spoiler||`, `~~strike~~`, `` `code` ``, ```` ```lang ```` blocks).
 
 Unknown types or malformed JSON are dropped and shown as "unsupported", never
 as text. Message padding (256 bytes) is applied by MLS below this layer.

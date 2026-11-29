@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,7 +64,7 @@ import uniffi.tree_ffi.Message
 fun SendMediaSheet(model: AppModel, platform: TreePlatform, state: UiState, chat: Chat, picked: List<PickedPhoto>, onEdit: (PickedPhoto) -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val items = remember(picked) { mutableStateListOf(*picked.toTypedArray()) }
-    var caption by remember { mutableStateOf("") }
+    val caption = remember { RichFieldState(Rich("")) }
     var asFile by remember { mutableStateOf(false) }
     var grouped by remember { mutableStateOf(true) }
     var spoiler by remember { mutableStateOf(false) }
@@ -92,7 +91,8 @@ fun SendMediaSheet(model: AppModel, platform: TreePlatform, state: UiState, chat
                         }
                     }
                 }
-                OutlinedTextField(caption, { caption = it.take(1024) }, placeholder = { Text(t("설명 추가…", "Add a caption...")) }, maxLines = 4, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                // The caption is rich text too (entities, as the reference's caption field).
+                RichInputBox(caption, formatting, placeholder = t("설명 추가…", "Add a caption..."), maxLines = 4, limit = 1024)
                 // Reference "more" menu of the send button.
                 SwitchRow(if (items.size > 1) t("파일로 보내기(원본)", "Send as files") else t("압축 없이 보내기", "Send without compression"), null, asFile) { asFile = it; if (it) spoiler = false }
                 if (items.size > 1) SwitchRow(t("묶어서 보내기", "Group items"), null, grouped) { grouped = it }
@@ -104,19 +104,20 @@ fun SendMediaSheet(model: AppModel, platform: TreePlatform, state: UiState, chat
                 sending = true
                 scope.launch {
                     val album = if (grouped && items.size > 1) uniffi.tree_ffi.newAlbumId() else null
-                    val cap = caption.trim().takeIf { it.isNotEmpty() }
-                    val capFmt = cap != null && formatting && hasMarkup(cap)
+                    val prepared = RichText.prepare(caption.rich, markdown = formatting)
+                    val cap = prepared.text.takeIf { it.isNotEmpty() }
+                    val capEnts = if (formatting) RichText.entities(prepared).map { it.toEntity() } else emptyList()
                     items.toList().forEachIndexed { i, p ->
                         // The caption goes with the first item (it shows under the album).
                         val c = if (i == 0) cap else null
                         val orig = p.original
                         if (asFile && orig != null) {
                             model.sendMedia(chat.id, orig, p.originalName ?: "${p.name}.jpg", p.originalMime ?: "application/octet-stream",
-                                AppModel.plainFile().copy(caption = c, captionFormatted = c != null && capFmt, album = album))
+                                AppModel.plainFile().copy(caption = c, captionEntities = if (c != null) capEnts else emptyList(), album = album))
                         } else {
                             val out = withContext(Dispatchers.Default) { export(platform, p.raster) } ?: return@forEachIndexed
                             model.sendMedia(chat.id, out.first, "${p.name}.jpg", "image/jpeg",
-                                AppModel.picture(p.raster.width, p.raster.height, out.third).copy(caption = c, captionFormatted = c != null && capFmt, album = album, spoiler = spoiler))
+                                AppModel.picture(p.raster.width, p.raster.height, out.third).copy(caption = c, captionEntities = if (c != null) capEnts else emptyList(), album = album, spoiler = spoiler))
                         }
                     }
                     onClose()

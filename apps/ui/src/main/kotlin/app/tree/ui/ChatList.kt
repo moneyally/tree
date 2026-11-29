@@ -252,7 +252,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             DropdownMenu(fabMenu, { fabMenu = false }) {
                 DropdownMenuItem({ Text(t("새 그룹", "New group")) }, leadingIcon = { Icon(Icons.Rounded.GroupAdd, null) }, onClick = { fabMenu = false; nav.push(Route.NewGroup) })
                 DropdownMenuItem({ Text(t("QR로 친구 추가", "Add friend by QR")) }, leadingIcon = { Icon(Icons.Rounded.QrCodeScanner, null) }, onClick = { fabMenu = false; nav.push(Route.Scan(CodeKind.USERNAME)) })
-                DropdownMenuItem({ Text(t("새 채널", "New channel")) }, leadingIcon = { Icon(Icons.Rounded.Campaign, null) }, onClick = { fabMenu = false; channelDialog = true })
+                DropdownMenuItem({ Text(t("새 채널", "New channel")) }, leadingIcon = { Icon(Icons.Rounded.Campaign, null) }, onClick = { fabMenu = false; nav.push(Route.NewChannel) })
                 DropdownMenuItem({ Text(t("초대 링크로 참여", "Join with a link")) }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = { fabMenu = false; joinDialog = true })
                 DropdownMenuItem({ Text(t("나에게 메모", "Note to self")) }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, onClick = {
                     fabMenu = false

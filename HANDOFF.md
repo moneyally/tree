@@ -78,6 +78,12 @@ UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·
 - 대화방 위·아래 페이드는 이제 배경색 칠하기가 아니라 메시지를 투명하게 지움(어떤 배경이든 맞음).
 - (고침) QR 읽기가 가끔(약 1%) 실패: ZXing 위치 찾기 실패 → TRY_HARDER, PURE_BARCODE로 다시 시도 (`qr/Qr.kt`), 테스트 `QrTest.randomLinksAllReadBack`.
 
+**B6 그룹·채널 관리(2026-11-29, 브랜치 claude/w-groups):** 상태는 `docs/PARITY_SCREENS.md` 31~41·44장, 규칙은 `docs/PROTOCOL.md` 6.11.3·6.11.4.
+- 엔진: `tree-core/src/group_rights.rs`(관리자 권한 비트·직함·지정한 사람, 멤버 권한 `member_deny`, 예외 `exceptions`, 모양 `look`+그룹 사진) — **커밋마다 모든 기기가 `authorize`로 검사**(change_info / ban_users / manage_ranks / add_admins, 자기가 지정한 관리자만, 가진 권한만). 메시지는 `tree-client/src/rights.rs` `payload_right`로 보내는 쪽·받는 쪽 둘 다 막음.
+- 초대 링크: 링크별 승인·사용 수·들어온 사람·편집(한도는 줄이기만)·취소 목록·기본 링크(`invites.rs`). 주제: 색·이모지 아이콘·고정(3)·General 숨기기·삭제(`topics.rs` `TopicExt`). 200명 넘으면 "슈퍼그룹" 줄(`admin_log.rs`).
+- 화면: `GroupRights.kt`(권한·예외·관리자·멤버), `GroupPages.kt`(종류·링크·모양·주제·방송 그룹), `GroupCreate.kt`(새 그룹 2단계, 새 채널 3단계), 라우트는 `Route.GroupAdmin(chat, "rights:<id>"…)` + `Route.NewChannel`.
+- 테스트: `cargo test -p tree-core`(group_rights 단위), `tree-client --test b6_rights`(8), PC `GroupRightsTest`(스크린샷 g01~g23).
+
 **고스트 모드(W0):** 기능 5개, 전부 기본 꺼짐, 설정 → 고스트 모드(체크박스).
 `user.ghost_no_read`·`ghost_no_typing`·`ghost_offline`(보내지 않고 남의 것은 봄),
 `user.ghost_keep_deleted`·`ghost_keep_edits`(남이 지우거나 고친 원문을 기기 DB `tree_ghost`(스키마 v6)에만 보관,

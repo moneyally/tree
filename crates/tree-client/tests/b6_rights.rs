@@ -256,3 +256,24 @@ fn group_photo_and_look_reach_every_member() {
     bad.name_color = Some(99);
     assert!(alice.set_group_look(&g, bad).is_err());
 }
+
+#[test]
+fn receivers_drop_what_a_modified_app_sends_against_permissions() {
+    let env = Env::new("b6drop");
+    let (mut alice, mut bob, mut carol, g) = trio(&env);
+    alice.set_exception(&g, &bob.member_id(), &r(&[right::SEND_PLAIN]), 0).unwrap();
+    alice.set_member_permissions(&g, &r(&[right::SEND_STICKERS])).unwrap();
+    sync(&mut [&mut bob, &mut carol]);
+    // Bob's modified app skips its own checks; every receiver drops it.
+    let p = tree_client::Payload::decode(br#"{"t":"text","id":"0123456789abcdef0123456789abcdef","text":"forged"}"#).unwrap();
+    bob.send_unchecked(&g, &p).unwrap();
+    let ev = carol.sync(0).unwrap();
+    assert!(ev.iter().any(|e| matches!(e, tree_client::Event::Dropped { reason } if reason.contains("send_plain"))), "{ev:?}");
+    assert!(!carol.history(&g, 20).unwrap().iter().any(|m| m.text.as_deref() == Some("forged")));
+    // A forged settings commit by a member is refused by every device
+    // (tree-core group_rights::authorize; see its unit tests for each right).
+    let before = carol.group_settings(&g).unwrap();
+    assert!(bob.set_member_permissions(&g, &[]).is_err());
+    carol.sync(0).unwrap();
+    assert_eq!(carol.group_settings(&g).unwrap(), before);
+}

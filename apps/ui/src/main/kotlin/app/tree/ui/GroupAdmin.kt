@@ -292,15 +292,23 @@ fun GroupAdminScreen(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, 
         title = { Text(t("동작으로 거르기", "Filter by actions")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                LOG_FILTERS.forEach { (k, _) ->
-                    Row(Modifier.fillMaxWidth().clickable { if (k in logKinds) logKinds.remove(k) else logKinds.add(k) }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(k in logKinds, { on -> if (on) logKinds.add(k) else logKinds.remove(k) }); Text(logFilterLabel(k))
+                Text(t("종류로 거르기", "Filter actions by type"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                LOG_SECTIONS.forEach { (sec, kinds) ->
+                    val all = kinds.all { it in logKinds }
+                    Row(Modifier.fillMaxWidth().clickable { if (all) logKinds.removeAll(kinds) else kinds.forEach { if (it !in logKinds) logKinds.add(it) } }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(all, { on -> if (on) kinds.forEach { if (it !in logKinds) logKinds.add(it) } else logKinds.removeAll(kinds) })
+                        Text(logFilterLabel(sec) + "  ${kinds.count { it in logKinds }}/${kinds.size}", fontWeight = FontWeight.Medium)
+                    }
+                    kinds.forEach { k ->
+                        Row(Modifier.fillMaxWidth().padding(start = 28.dp).clickable { if (k in logKinds) logKinds.remove(k) else logKinds.add(k) }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(k in logKinds, { on -> if (on) logKinds.add(k) else logKinds.remove(k) }); Text(logFilterLabel(k))
+                        }
                     }
                 }
-                Text(t("관리자로 거르기", "Filter by admins"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
+                Text(t("관리자로 거르기", "Filter actions by admins"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
                 val admins = state.groups.adminLog.map { it.actor }.distinct()
                 Row(Modifier.fillMaxWidth().clickable { logAdmins = null }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(logAdmins == null, { logAdmins = if (it) null else emptySet() }); Text(t("모든 관리자", "All admins"))
+                    Checkbox(logAdmins == null, { logAdmins = if (it) null else emptySet() }); Text(t("모든 관리자의 활동 보기", "Show Actions by All Admins"))
                 }
                 admins.forEach { a ->
                     val on = logAdmins?.contains(a) != false
@@ -310,7 +318,7 @@ fun GroupAdminScreen(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { filtering = false }) { Text(t("적용", "Apply"), fontWeight = FontWeight.Medium) } },
+        confirmButton = { TextButton(onClick = { filtering = false }) { Text(t("필터 적용", "Apply Filter"), fontWeight = FontWeight.Medium) } },
     )
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         BackHeader(if (page == "roles") t("역할", "Roles") else t("최근 활동", "Recent Actions"), { nav.pop() }) {
@@ -391,7 +399,7 @@ fun GroupAdminScreen(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, 
 
 /** Topics of a group as chips under the top bar: all, each topic, and a new one. */
 @Composable
-fun TopicBar(model: AppModel, state: UiState, chat: Chat) {
+fun TopicBar(model: AppModel, state: UiState, chat: Chat, nav: TreeNav? = null) {
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
     val g = state.groups
@@ -400,9 +408,11 @@ fun TopicBar(model: AppModel, state: UiState, chat: Chat) {
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // The topic list (reference TopicsFragment).
+        nav?.let { n -> Chip("☰ " + t("주제", "Topics")) { n.push(Route.GroupAdmin(chat.id, "topics")) } }
         Chip(t("전체", "All"), g.topic == null) { scope.launch { model.openTopic(null) } }
         g.topics.filter { !it.closed || g.mayManageTopics }.forEach { tp ->
-            Chip("# " + tp.name.ifBlank { tp.id } + if (tp.unread > 0u) "  ${tp.unread}" else "", g.topic == tp.id) { scope.launch { model.openTopic(tp.id) } }
+            Chip((tp.icon ?: "#") + " " + tp.name.ifBlank { tp.id } + if (tp.unread > 0u) "  ${tp.unread}" else "", g.topic == tp.id) { scope.launch { model.openTopic(tp.id) } }
         }
         if (g.mayCreateTopics) Box(
             Modifier.clip(RoundedCornerShape(16.dp)).background(extra.card).clickable { creating = true }.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -420,25 +430,45 @@ fun TopicBar(model: AppModel, state: UiState, chat: Chat) {
     }
 }
 
-/** Reference EventLogFilter sections: our log actions in each. */
+/**
+ * Reference AdminLogFilterAlert2.java:223-261: sections Members And Admins
+ * (New Admin Rights, New exceptions, New members, Members left, Members Tag
+ * Updates), Group Settings (Group info, Invite links, Voice chats), Messages
+ * (Deleted, Edited, Pinned); our log actions in each.
+ */
+internal val LOG_SECTIONS = listOf(
+    "members" to listOf("admins", "restrict", "new", "leave", "rank"),
+    "settings" to listOf("info", "invites", "calls"),
+    "messages" to listOf("deleted", "edited", "pinned"),
+)
+
 private val LOG_FILTERS = listOf(
+    "admins" to setOf("admin_add", "admin_remove", "owner", "admin_rights", "admin_title"),
+    "restrict" to setOf("restrict", "unrestrict", "ban", "unban", "exception", "exception_lift", "permissions"),
     "new" to setOf("add", "join_approve", "join_decline"),
     "leave" to setOf("remove"),
-    "restrict" to setOf("restrict", "unrestrict", "ban", "unban"),
-    "admins" to setOf("admin_add", "admin_remove", "owner"),
     "rank" to setOf("role_create", "role_update", "role_delete", "role_assign", "role_unassign"),
-    "info" to setOf("rename", "feature", "about", "community_add", "community_remove", "topic", "topic_close", "topic_reopen"),
+    "info" to setOf("rename", "feature", "about", "look", "reactions", "hide_members", "broadcast", "community_add", "community_remove", "topic", "topic_close", "topic_reopen"),
+    "invites" to setOf("link_edit"),
+    "calls" to emptySet(),
     "deleted" to setOf("delete"),
+    "edited" to setOf("edit"),
     "pinned" to setOf("pin", "unpin"),
 )
 
 private fun logFilterLabel(k: String) = when (k) {
-    "new" -> t("새 멤버", "New Members")
-    "leave" -> t("나간 멤버", "Members left the group")
-    "restrict" -> t("새 제한", "New Restrictions")
-    "admins" -> t("관리자 변경", "Admin Rights")
-    "rank" -> t("멤버 태그", "Member Tags")
-    "info" -> t("그룹 정보", "Group Info")
-    "deleted" -> t("지운 메시지", "Deleted Messages")
-    else -> t("고정한 메시지", "Pinned Messages")
+    "members" -> t("멤버와 관리자", "Members And Admins")
+    "settings" -> t("그룹 설정", "Group Settings")
+    "messages" -> t("메시지", "Messages")
+    "admins" -> t("새 관리자 권한", "New Admin Rights")
+    "restrict" -> t("새 예외", "New exceptions")
+    "new" -> t("새 멤버", "New members")
+    "leave" -> t("그룹을 나간 멤버", "Members left the Group")
+    "rank" -> t("멤버 태그 변경", "Members Tag Updates")
+    "info" -> t("그룹 정보", "Group info")
+    "invites" -> t("초대 링크", "Invite links")
+    "calls" -> t("음성 채팅", "Voice chats")
+    "deleted" -> t("지운 메시지", "Deleted messages")
+    "edited" -> t("수정한 메시지", "Edited messages")
+    else -> t("고정한 메시지", "Pinned messages")
 }

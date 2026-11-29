@@ -832,6 +832,54 @@ The server learns nothing new: the flag and the keys are inside the group
 context. A channel is a group to the server (same mailboxes, same commit
 rules).
 
+### 6.11.3 Wave 6: description, owner, removed users, reactions, broadcast
+
+Fields `about` (255 characters), `owner`, `banned` (account ids),
+`hide_members`, `reactions` (allowed list) and `broadcast` (a broadcast
+group: only admins send; once set it stays). Only the owner hands
+ownership on; an ownerless group is claimed by an admin for itself
+(`group.rs`). `tree-client/src/manage.rs`.
+
+### 6.11.4 Wave 6b: admin rights, member permissions, exceptions, look
+
+`group_rights.rs` (tree-core) adds to the settings, all judged by every
+member's device for every commit (`group_rights::authorize`, against the
+settings before the commit; the committer is MLS-authenticated):
+
+| Field | Meaning |
+| --- | --- |
+| `admin_rights` | per admin: `r` bit mask of the reference's admin rights (`change_info`, `post_messages`, `edit_messages`, `delete_messages`, `ban_users`, `invite_users`, `pin_messages`, `manage_ranks`, `manage_welcome_messages`, `manage_call`, `add_admins`, `anonymous`, `manage_topics`, in this bit order), `t` custom title (16 characters), `b` promoter. No entry: every right but `anonymous` (groups made before). The owner holds every right. |
+| `member_deny` | bit mask of the member permissions members may not use (`send_plain`, `send_photos`, `send_videos`, `send_docs`, `send_audios`, `send_voices`, `send_roundvideos`, `send_stickers`, `send_polls`, `embed_links`, `send_reactions`, `invite_users`, `pin_messages`, `edit_rank`, `change_info`, `manage_topics`). Absent: `pin_messages`, `change_info`, `manage_topics`, `edit_rank` (what groups already had). Admins are not held back. |
+| `exceptions` | per member: `d` more bits denied, `u` until (0: forever). At most 50. |
+| `look` | name and profile colour indexes, reply/profile/status emoji, group photo (an encrypted attachment reference). |
+
+Commit rules (each device refuses the commit otherwise):
+
+7. Name, description, look: `change_info` (admins), or a member while
+   `change_info` is not denied to it. Other settings (features, reactions,
+   broadcast, community): `change_info`.
+8. Removed users, restrictions, exceptions, member permissions, hidden
+   members, `chat.slow_mode`, `chat.restrict`: `ban_users`.
+9. Roles and role holders: `manage_ranks`; a member changes its own roles
+   while `edit_rank` is not denied.
+10. Admins: added, dismissed, rights or title changed only by the owner, or
+    by an admin with `add_admins` for admins it promoted (reference
+    `can_edit`); it grants only rights it holds (the owner: all). An admin
+    may step down, and set its own `anonymous`. Exceptions count whatever
+    their time for these rules, so every device decides the same whatever
+    its clock.
+11. Removing members stays with any admin (an admin carries out a member's
+    leave); banning (the list) needs `ban_users`.
+
+Messages: every receiving device drops a member's message its permissions
+or exception forbid (`rights::payload_right`: text `send_plain`, a text
+with a link `embed_links`, files by kind, stickers and GIFs
+`send_stickers`, polls and checklists `send_polls`, reactions
+`send_reactions`); the sending device refuses first (`RESTRICTED`).
+Channel posts need `post_messages`; an admin with `edit_messages` edits
+another admin's post (every device checks). `anonymous` admins' messages
+show as the group's (a display rule; MLS still names the device).
+
 ### 6.12 Attachments
 
 Each file is encrypted on the sender's device with its own secret, padded to

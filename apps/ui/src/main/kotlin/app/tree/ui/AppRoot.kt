@@ -70,6 +70,8 @@ sealed class Route {
     data class Settings(val page: String) : Route()
     data class Scan(val kind: CodeKind) : Route()
     data object NewGroup : Route()
+    /** New channel, the reference's three steps (GroupCreate.kt). */
+    data object NewChannel : Route()
     data class ChatSearch(val id: String) : Route()
     data class Safety(val chat: String, val account: String) : Route()
     data class GroupAdmin(val chat: String, val page: String) : Route()
@@ -182,9 +184,10 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
         is Route.Wallpapers -> WallpapersScreen(model, platform, nav, state, top.chat, top.colors)
         is Route.WallpaperPreview -> WallpaperPreviewScreen(model, platform, nav, state, top.chat, top.spec)
         is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
-        is Route.NewGroup -> NewGroupScreen(model, nav, state)
+        is Route.NewGroup -> GroupCreateFlow(model, platform, nav, state)
+        is Route.NewChannel -> ChannelCreateFlow(model, platform, nav, state)
         is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let {
-            if (top.page in MANAGE_PAGES) GroupManageScreen(model, platform, nav, state, it, top.page) else GroupAdminScreen(model, nav, state, it, top.page)
+            if (isManagePage(top.page)) GroupManageScreen(model, platform, nav, state, it, top.page) else GroupAdminScreen(model, nav, state, it, top.page)
         }
             ?: LaunchedEffect(top) { nav.pop() }
         is Route.Safety -> SafetyScreen(model, platform, nav, state, top.account, state.chats.firstOrNull { it.id == top.chat }?.title ?: "")

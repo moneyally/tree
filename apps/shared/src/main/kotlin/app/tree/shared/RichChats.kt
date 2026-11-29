@@ -239,7 +239,9 @@ class RichChats(private val model: AppModel) {
             profile = call { it.chatProfile(open) }
         }
         val chatPhotos = model.state.value.chats.mapNotNull { c ->
-            val other = call { s -> s.members(c.id).filter { it.id != me } }?.singleOrNull() ?: return@mapNotNull null
+            // Groups and channels: the photo in their settings (wave 6b).
+            val other = call { s -> s.members(c.id).filter { it.id != me } }?.singleOrNull()
+                ?: return@mapNotNull call { s -> runCatching { s.groupPhoto(c.id) }.getOrNull() }?.let { b -> c.id to PhotoData(b, "image/jpeg") }
             call { it.memberPhoto(c.id, other.id) }?.let { c.id to it }
         }.toMap()
         val mine = call { it.profilePhoto() }

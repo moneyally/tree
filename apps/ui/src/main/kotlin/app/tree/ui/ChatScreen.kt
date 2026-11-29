@@ -185,6 +185,11 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     val unreadAtOpen = remember(chat.id) { chat.unread }
     var replyTo by remember(chat.id) { mutableStateOf<Message?>(null) }
     var quote by remember(chat.id) { mutableStateOf<String?>(null) }
+    // Bots (BotKeyboards.kt): the reply keyboard and ForceReply follow the messages; a game URL opens.
+    val botKit by model.botKit.state.collectAsState()
+    LaunchedEffect(chat.id, state.messages.size, state.messages.lastOrNull()?.id) { model.botKit.load(chat.id) }
+    LaunchedEffect(botKit.force?.msg) { botKit.force?.msg?.let { id -> if (replyTo == null) byId[id]?.let { replyTo = it } } }
+    GameUrlOpener(model, state)
     var selected by remember(chat.id) { mutableStateOf(setOf<String>()) }
     var forwarding by remember(chat.id) { mutableStateOf<List<String>?>(null) }
     var editing by remember(chat.id) { mutableStateOf<Triple<app.tree.shared.media.Raster, String, Boolean>?>(null) }
@@ -269,7 +274,8 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                 Column {
                     if (older == null || !Format.sameDay(older.receivedAt, m.receivedAt)) DaySeparator(m.receivedAt)
                     if (unreadAtOpen > 0 && i == unreadAtOpen - 1) UnreadLine()
-                    if (isSystem(m)) SystemLine(Format.preview(m))
+                    if (m.kind == "game_score") SystemLine(gameScoreLine(m.who?.let { state.names[it]?.ifBlank { state.name } } ?: t("누군가", "Someone"), m.text ?: "0", m.replyTo?.let { byId[it]?.text }))
+                    else if (isSystem(m)) SystemLine(Format.preview(m))
                     else MessageBubble(
                         model, platform, state, media, chat, m, byId, replies[m.id] ?: 0,
                         mine = m.sender == me, group = group && !isNotes, firstOfRun = firstOfRun, lastOfRun = lastOfRun,
@@ -282,7 +288,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                         onSaveToNotes = notes?.let { n -> { scope.launch { if (model.forward(chat.id, m.id, n) != null) model.notice(t("내 메모에 저장했어요", "Saved to your notes")) } } },
                         album = album, nav = nav,
                     )
-                    if (m.buttons.isNotEmpty() && state.members.any { it.id == m.sender && it.bot != null }) BotButtons(model, chat.id, m)
+                    if (m.buttons.isNotEmpty() && (m.via != null || state.members.any { it.id == m.sender && it.bot != null })) BotInlineButtons(model, platform, state, chat, m, nav)
                     if (state.channel.isChannel && !isSystem(m)) CommentsLink(state, nav, chat, m, m.sender == me)
                 }
             }
@@ -366,7 +372,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     }
 }
 
-private fun isSystem(m: Message) = m.kind == "left" || m.kind == "removed" || m.kind == "welcome" || m.kind == "migrated"
+private fun isSystem(m: Message) = m.kind == "left" || m.kind == "removed" || m.kind == "welcome" || m.kind == "migrated" || m.kind == "game_score"
 
 @Composable
 private fun EmptyChat(isNotes: Boolean) {
@@ -621,6 +627,7 @@ private fun MessageBubble(
                         Spacer(Modifier.height(1.dp))
                     }
                     if (m.forwarded) Text(t("전달된 메시지", "Forwarded"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta)
+                    m.via?.let { ViaLine(model, it, if (mine) extra.replyMineName else nameColor(m.sender)) }
                     m.sharedBy?.let { Text(t("$it 님이 공유", "Shared by $it"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta) }
                     m.extReply?.let { x -> ExtReplyQuote(x, mine) }
                     m.replyTo?.let { id -> ReplyQuote(byId[id], state, mine, m.quote, model.session?.memberId(), platform) { if (!selecting) onJump(id) } }
@@ -664,6 +671,8 @@ private fun MessageBubble(
                                 else Box(Modifier.padding(top = 6.dp)) { TextWithMeta(messageText(cap, capFmt, ink, revealed), textColor, m, mine, state, replyCount) }
                             } else MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End))
                         }
+                        m.kind == "dice" -> { DiceContent(model, chat, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
+                        m.kind == "game" -> { GameContent(model, platform, chat, m, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "location" -> { LocationContent(model, platform, media, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "event" -> { EventContent(model, chat, media, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "todo" -> { state.rich.todos[m.id]?.let { TodoContent(model, state, chat.id, it, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }

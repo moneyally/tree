@@ -150,7 +150,7 @@ fn link_json(link: &str, l: &tree_client::invites::InviteLink, creator: Value) -
     if l.expires_at > 0 {
         v["expire_date"] = json!(l.expires_at);
     }
-    if l.max_uses > 0 {
+    if l.max_uses > 0 && l.max_uses < 10_000 {
         v["member_limit"] = json!(l.max_uses);
     }
     v
@@ -215,6 +215,12 @@ pub(crate) fn dispatch(shared: &Shared, method: &str, p: &Value, files: &Files) 
                     s.gateway_set(&format!("acct/{id}"), Some(a.as_bytes()))?;
                 }
                 s.ban(&gid, &a)?;
+                // A member whose account this device was never told: removed by its member id.
+                if let Some(m) = str_param(p, "user_id").and_then(MemberId::from_hex) {
+                    if s.members(&gid)?.iter().any(|x| x.id == m) {
+                        s.remove(&gid, &[m])?;
+                    }
+                }
                 Ok(json!(true))
             }
             "unbanChatMember" => {
@@ -333,15 +339,17 @@ pub(crate) fn dispatch(shared: &Shared, method: &str, p: &Value, files: &Files) 
                 if approve && limit > 0 {
                     return Err(bad("member_limit can't be specified with creates_join_request"));
                 }
+                // The server keeps a link at most 30 days and 10,000 uses: "no limit" is that.
+                let uses = if limit > 0 { limit as u32 } else { 10_000 };
                 let link = if method == "createChatInviteLink" {
-                    let life = if expire > 0 { (expire - crate::now()).max(1) } else { 0 };
-                    s.create_named_invite_link(&gid, life, limit as u32, name)?
+                    let life = if expire > 0 { (expire - crate::now()).clamp(60, 30 * 86_400) } else { 30 * 86_400 };
+                    s.create_named_invite_link(&gid, life, uses, name)?
                 } else {
                     str_param(p, "invite_link").ok_or_else(|| bad("invite_link is required"))?.to_string()
                 };
                 let (id, l) = s.invite_links(&gid)?.into_iter().find(|(_, l)| l.link.as_deref() == Some(link.as_str())).ok_or_else(|| bad("Bad Request: INVITE_HASH_EXPIRED"))?;
                 if method == "editChatInviteLink" || approve {
-                    s.edit_invite_link(&gid, &id, name, if expire > 0 { expire } else { l.expires_at }, limit as u32, approve)?;
+                    s.edit_invite_link(&gid, &id, name, if expire > 0 { expire } else { l.expires_at }, if limit > 0 { limit as u32 } else { l.max_uses }, approve)?;
                 }
                 let l = s.invite_links(&gid)?.into_iter().find(|(i, _)| *i == id).map(|x| x.1).ok_or_else(|| bad("link not found"))?;
                 Ok(link_json(&link, &l, crate::rich::bot_user(&s)))

@@ -1171,7 +1171,7 @@ impl Session {
                 t.insert(user.clone(), score);
                 self.app_put(&scores_key(gid, &id), Some(&t))?;
                 let line = new_id();
-                let data = json!({ "game": id, "user": user, "score": score });
+                let data = json!({ "game": id, "user": user, "score": score, "re": id });
                 self.store(gid, &line, &from, "game_score", Some(score.to_string()), Some(serde_json::to_vec(&data).expect("JSON")), None)?;
                 events.push(Event::GameScore { group: gid.to_vec(), game: id, user: MemberId::from_hex(&user).expect("checked"), score });
             }

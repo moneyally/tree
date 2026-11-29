@@ -238,7 +238,12 @@ internal fun Composer(
                     quote ?: Format.preview(replyTo), clearReply)
                 ext != null -> TopPanel(g, Icons.AutoMirrored.Rounded.Forward, t("${ext.name}에게 답장", "Reply to ${ext.name}") + (ext.chat?.let { " · $it" } ?: ""), ext.text) { nav.extReply = null }
             }
-            if (chat.others > 1) mentionQuery(text)?.let { q -> MentionBar(state, q) { name -> setText(text.substring(0, text.lastIndexOf('@')) + "@" + name + " ") } }
+            // Inline mode (BotKeyboards.kt): "@bot query" asks the bot; its results sit above the input.
+            val botKit by model.botKit.state.collectAsState()
+            LaunchedEffect(chat.id, text) { model.botKit.onInput(chat.id, text) }
+            LaunchedEffect(botKit.input) { model.botKit.takeInput()?.let { setText(it) } }
+            InlineResultsPanel(model, platform, replyTo?.id) { setText(""); clearReply(); scope.launch { model.saveDraft(chat.id, "") } }
+            if (chat.others > 1 && botKit.inline == null) mentionQuery(text)?.let { q -> MentionBar(state, q) { name -> setText(text.substring(0, text.lastIndexOf('@')) + "@" + name + " ") } }
             // Suggest stickers by emoji (StickersActivity SuggestStickers): the text is one emoji.
             StickerSuggestions(model, platform, media, text) { pack, index ->
                 setText("")
@@ -269,8 +274,13 @@ internal fun Composer(
                     if (recording) RecordStrip(g, recordingSince!!, locked, slideX) { finishRecording(cancel = true) }
                     else {
                         // Hint (spec §3.1): channel admin "Broadcast"/"Silent Broadcast", else "Message".
-                        if (text.isEmpty()) Text(
+                        // A bot's placeholder: ForceReply / the reply keyboard (ChatActivityEnterView.java:6957-6967), inline after "@bot " (/setinline).
+                        val inlinePh = botKit.inline?.takeIf { it.query.isEmpty() }?.bot?.inlinePlaceholder?.takeIf { it.isNotEmpty() }
+                        if (inlinePh != null) Text(text + inlinePh, color = g.hint, fontSize = 18.sp, maxLines = 1)
+                        else if (text.isEmpty()) Text(
                             when {
+                                botKit.force != null && replyTo?.id == botKit.force?.msg && botKit.force?.placeholder != null -> botKit.force!!.placeholder!!
+                                botKit.keyboardOpen && botKit.keyboard?.placeholder != null -> botKit.keyboard!!.placeholder!!
                                 state.channel.isChannel -> if (silentChannel) t("조용히 방송", "Silent Broadcast") else t("방송", "Broadcast")
                                 else -> t("메시지", "Message")
                             }, color = g.hint, fontSize = 18.sp, maxLines = 1,
@@ -302,6 +312,10 @@ internal fun Composer(
                     Cell({ silentChannel = !silentChannel; model.notice(if (silentChannel) t("구독자가 소리 없이 받아요", "Subscribers will receive a silent notification") else t("구독자가 알림을 받아요", "Subscribers will be notified")) }) {
                         Icon(if (silentChannel) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications, null, tint = g.icon, modifier = Modifier.size(24.dp))
                     }
+                }
+                // The bot keyboard button, left of attach (ChatActivityEnterView.java:3956: attachLayout index 0).
+                AnimatedVisibility(text.isEmpty() && !recording, enter = fadeIn(tween(100)) + scaleIn(tween(100), 0.5f), exit = fadeOut(tween(100)) + scaleOut(tween(100), 0.5f)) {
+                    BotKeyboardToggle(model, g.icon)
                 }
                 // Attach (spec §2.2): hidden while typing, recording or in slow mode.
                 AnimatedVisibility(text.isEmpty() && !recording && slow == null, enter = fadeIn(tween(100)) + scaleIn(tween(100), 0.5f), exit = fadeOut(tween(100)) + scaleOut(tween(100), 0.5f)) {
@@ -366,6 +380,7 @@ internal fun Composer(
             )
         }
         packSheet?.let { id -> StickerPackSheet(model, platform, id) { packSheet = null } }
+        if (!panel && !attach) BotKeyboardPanel(model, platform, state, chat)
         if (attach) Box(Modifier.fillMaxWidth().padding(top = 6.dp).glassIsland(g)) {
             AttachSheet(model, platform, state, chat, onEdit = onEdit) { attach = false }
         }

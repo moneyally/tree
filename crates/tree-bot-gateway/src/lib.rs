@@ -49,6 +49,7 @@ mod messages;
 mod myself;
 mod parse;
 mod rich;
+mod stickersets;
 
 /// Longest `getUpdates` wait (seconds).
 pub const MAX_TIMEOUT: u64 = 50;
@@ -663,6 +664,7 @@ fn dispatch(shared: &Shared, method: &str, p: &Value, files: &form::Files) -> Re
         .or_else(|| messages::dispatch(shared, method, p))
         .or_else(|| rich::dispatch(shared, method, p, files))
         .or_else(|| chats::dispatch(shared, method, p, files))
+        .or_else(|| stickersets::dispatch(shared, method, p, files))
     {
         return r;
     }

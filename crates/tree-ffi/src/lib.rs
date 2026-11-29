@@ -699,7 +699,8 @@ impl From<tree_client::StoredMessage> for Message {
             entities: tree_client::entities::stored(&m).into_iter().map(TextEntity::from).collect(),
             quote: meta.quote,
             ext_reply: meta.ext_reply.map(|x| ExtReplyInfo { name: x.name, text: x.text, chat: x.chat }),
-            who: meta.name,
+            // A game score line: the player (member hex).
+            who: if m.kind == "game_score" { m.data.as_deref().and_then(|d| serde_json::from_slice::<serde_json::Value>(d).ok()).and_then(|v| v["user"].as_str().map(str::to_string)) } else { meta.name },
             file,
             group: hex::encode(&m.group_id),
             id: m.id,

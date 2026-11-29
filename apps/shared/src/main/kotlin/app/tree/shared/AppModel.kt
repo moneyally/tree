@@ -203,6 +203,7 @@ class AppModel(
 
     /** Stickers, GIFs, locations, events, video notes, photos, per-chat profiles. */
     val rich = RichChats(this)
+    val botKit = BotKit(this)
 
     /** App lock (PIN, biometric), search, push wake-ups, notifications (DeviceSafety.kt). */
     val device = DeviceSafety(this)
@@ -488,7 +489,7 @@ class AppModel(
             is TreeEvent.JoinRequest -> _state.update { it.copy(notice = Strings.t("join_request_notice")) }
             is TreeEvent.SlowModeHidden -> _state.update { it.copy(notice = Strings.t("slow_mode_hidden")) }
             // Wave 5: a bot answered a button press (Bots.kt).
-            is TreeEvent.CallbackAnswer -> onBotAnswer(e.text)
+            is TreeEvent.CallbackAnswer -> onBotAnswer(e.text, e.url)
             else -> {}
         }
     }

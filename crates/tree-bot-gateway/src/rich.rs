@@ -696,8 +696,36 @@ pub(crate) fn game_score(shared: &Shared, method: &str, p: &Value) -> Result<Val
     Ok(Value::Array(out))
 }
 
+/// getUserProfilePhotos: the photo the member shows in a chat the bot shares with them.
+pub(crate) fn profile_photos(shared: &Shared, p: &Value) -> Result<Value, ApiError> {
+    let user = str_param(p, "user_id").and_then(tree_client::MemberId::from_hex).ok_or_else(|| bad("Bad Request: user not found"))?;
+    let mut s = shared.s();
+    for gid in s.group_ids()? {
+        if !s.members(&gid)?.iter().any(|m| m.id == user) {
+            continue;
+        }
+        let Some(photo) = s.member_photo(&gid, &user)? else { continue };
+        let key = format!("pp/{}", hex::encode(Sha256::digest(&photo.bytes)));
+        let r: BlobRef = match s.gateway_get(&key)?.and_then(|v| serde_json::from_slice(&v).ok()) {
+            Some(r) => r,
+            None => {
+                let r = s.upload_public_blob(&photo.bytes)?;
+                s.gateway_set(&key, Some(&serde_json::to_vec(&r).expect("JSON")))?;
+                r
+            }
+        };
+        let fid = file_id_of(&r.key);
+        remember(&s, &fid, &Known::Blob { r: r.clone(), mime: photo.mime.clone(), name: "photo.jpg".into() })?;
+        let (w, h) = image_size(&photo.bytes).unwrap_or((640, 640));
+        let size = json!({ "file_id": fid, "file_unique_id": unique_of(&r.pt_sha256), "width": w, "height": h, "file_size": r.size });
+        return Ok(json!({ "total_count": 1, "photos": [[size]] }));
+    }
+    Ok(json!({ "total_count": 0, "photos": [] }))
+}
+
 pub(crate) fn dispatch(shared: &Shared, method: &str, p: &Value, files: &Files) -> Option<Result<Value, ApiError>> {
     Some(match method {
+        "getUserProfilePhotos" => profile_photos(shared, p),
         "sendPhoto" | "sendDocument" | "sendVideo" | "sendAnimation" | "sendVoice" | "sendAudio" | "sendVideoNote" => send_media(shared, method, p, files),
         "sendMediaGroup" => send_media_group(shared, p, files),
         "sendSticker" => send_sticker(shared, p, files),

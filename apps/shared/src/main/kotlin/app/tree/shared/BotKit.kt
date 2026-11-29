@@ -190,7 +190,7 @@ class BotKit(private val model: AppModel) {
             model.syncNow()
             val a = model.call { it.inlineAnswer(qid) }
             if (a != null) {
-                _state.update { s -> if (s.inline?.query == query) s.copy(inline = s.inline.copy(answer = a, loading = false)) else s }
+                _state.update { s -> if (s.inline?.query == query) s.copy(inline = s.inline!!.copy(answer = a, loading = false)) else s }
                 return
             }
             delay(250)
@@ -202,7 +202,8 @@ class BotKit(private val model: AppModel) {
     suspend fun choose(r: InlineResultInfo, replyTo: String?): Boolean {
         val qid = _state.value.inline?.queryId ?: return false
         val ok = model.call { it.sendInlineResult(qid, r.id, replyTo) } != null
-        if (ok) _state.update { it.copy(inline = null) }
+        // Sending answers a ForceReply too (the engine cleared it).
+        if (ok) _state.update { it.copy(inline = null, force = null) }
         model.refresh()
         return ok
     }
@@ -227,6 +228,9 @@ class BotKit(private val model: AppModel) {
         _state.update { it.copy(games = it.games + (id to g)) }
         return g
     }
+
+    /** A public picture (a game's photo, an inline thumbnail) by its reference. */
+    suspend fun picture(ref: String): ByteArray? = model.call { it.botPicture(ref) }
 
     suspend fun sendDice(chat: String, emoji: String): Boolean = (model.call { it.sendDice(chat, emoji) } != null).also { model.refresh() }
 }

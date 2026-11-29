@@ -204,8 +204,10 @@ Secretgram이 기준 앱과 다른 점(의도):
 | 항목 | 상태 | 메모 |
 |---|---|---|
 | 봇 만들기·관리 | ✅ | 정원사(@gardenerbot), 기준 앱의 봇 관리 봇 역할 |
-| 봇 버튼 | ✅ | |
-| 인라인 봇 `InlineBots` | 🟡 | 기능 키만 |
+| 봇 버튼 | ✅ | 인라인 버튼 종류 전부(콜백·링크·로그인 링크·인라인 전환 3종·복사·게임·미니앱) + 모서리 아이콘(`BotButton.java:217-238`), `BotKeyboards.kt` `BotInlineButtons` |
+| 답장 키보드 `BotKeyboardView`·키보드 단추·ForceReply | ✅ | 크기 맞춤/한 번만/계속/자리표시 글/선택 대상, 요청 단추(사용자·대화·연락처 카드·위치·투표·미니앱), 값은 `BotKeyboardView.java`·`ChatActivityEnterView.java`; `BotKeyboardPanel`, `BotKeyboardToggle` |
+| 인라인 봇 `InlineBots` | ✅ | "@봇 질의" → 봇에게만 끝단 암호화(`bot_kit.rs`), 결과 목록/격자(`ContextLinkCell` 치수, `BotSwitchCell`), "via @봇", 자리표시 글·위치·고른 결과 알림(`/setinline*`) |
+| 게임 `TL_messageMediaGame`·주사위 `TL_messageMediaDice` | ✅ | 게임 메시지·Play 단추(URL은 미니앱 화면 전까지 시스템 브라우저)·점수 줄, 주사위 6종(값은 서버 서명) |
 | 미니앱 `WebApp` | 🔴 | |
 | 봇 결제 | 💰 | |
 

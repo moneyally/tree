@@ -180,7 +180,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
         else -> state.messages
     }
     val byId = remember(msgs) { msgs.associateBy { it.id } }
-    val replies = remember(msgs) { msgs.mapNotNull { it.replyTo }.groupingBy { it }.eachCount() }
+    val replies = remember(msgs) { msgs.filter { it.kind != "game_score" }.mapNotNull { it.replyTo }.groupingBy { it }.eachCount() }
     // How many were unread when the chat opened: the "unread" line stays there while it is open.
     val unreadAtOpen = remember(chat.id) { chat.unread }
     var replyTo by remember(chat.id) { mutableStateOf<Message?>(null) }
@@ -188,7 +188,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     // Bots (BotKeyboards.kt): the reply keyboard and ForceReply follow the messages; a game URL opens.
     val botKit by model.botKit.state.collectAsState()
     LaunchedEffect(chat.id, state.messages.size, state.messages.lastOrNull()?.id) { model.botKit.load(chat.id) }
-    LaunchedEffect(botKit.force?.msg) { botKit.force?.msg?.let { id -> if (replyTo == null) byId[id]?.let { replyTo = it } } }
+    LaunchedEffect(botKit.chat, botKit.force?.msg) { botKit.force?.msg?.takeIf { botKit.chat == chat.id }?.let { id -> if (replyTo == null) byId[id]?.let { replyTo = it } } }
     GameUrlOpener(model, state)
     var selected by remember(chat.id) { mutableStateOf(setOf<String>()) }
     var forwarding by remember(chat.id) { mutableStateOf<List<String>?>(null) }

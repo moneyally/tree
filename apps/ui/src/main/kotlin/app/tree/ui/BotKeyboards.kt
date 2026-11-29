@@ -114,12 +114,17 @@ fun BotInlineButtons(model: AppModel, platform: TreePlatform, state: UiState, ch
         scope.launch { model.saveDraft(target.id, sw.text); nav.push(Route.Chat(target.id)) }
     } }
     val rows = m.buttons
-    Column(Modifier.padding(start = 44.dp).width(300.dp).padding(top = 2.5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // The service background: day as the date chip, night chat_serviceBackground (night.attheme:218).
+    val service = if (extra.dark) Color(0x96373737) else Color(0x66000000)
+    // Under the bubble: past the avatar column in groups, at the bubble's edge in a 1:1 chat.
+    val mine = m.sender == model.session?.memberId()
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.TopEnd else Alignment.TopStart) {
+    Column(Modifier.padding(start = if (chat.others > 1 && !mine) 44.dp else 6.dp, end = if (mine) 6.dp else 0.dp).width(300.dp).padding(top = 2.5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEach { b ->
                     Box(
-                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(6.75.dp)).background(Color(0x66000000))
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(6.75.dp)).background(service)
                             .clickable {
                                 scope.launch {
                                     when (val r = model.botKit.press(state, chat.id, m, b)) {
@@ -138,6 +143,7 @@ fun BotInlineButtons(model: AppModel, platform: TreePlatform, state: UiState, ch
                 }
             }
         }
+    }
     }
 }
 
@@ -335,7 +341,7 @@ internal fun GameContent(model: AppModel, platform: TreePlatform, chat: Chat, m:
     LaunchedEffect(m.id) { model.botKit.game(chat.id, m.id) }
     val g = bk.games[m.id]
     var photo by remember(g?.photo) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(g?.photo) { photo = g?.photo?.let { ref -> model.call { it.botPicture(ref) } }?.let { platform.decodeImage(it, 640) } }
+    LaunchedEffect(g?.photo) { photo = g?.photo?.let { ref -> model.botKit.picture(ref) }?.let { platform.decodeImage(it, 640) } }
     Row(Modifier.padding(top = 2.dp)) {
         Box(Modifier.width(2.dp).height(if (photo != null) 220.dp else 44.dp).clip(RoundedCornerShape(1.dp)).background(accent))
         Spacer(Modifier.width(8.dp))
@@ -400,7 +406,7 @@ private fun placeholder(): Color = if (extra.dark) Color(0xFF2C2C2E) else Color(
 @Composable
 private fun rememberThumb(model: AppModel, platform: TreePlatform, ref: String?): ImageBitmap? {
     var img by remember(ref) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(ref) { img = ref?.let { r -> model.call { it.botPicture(r) } }?.let { platform.decodeImage(it, 200) } }
+    LaunchedEffect(ref) { img = ref?.let { r -> model.botKit.picture(r) }?.let { platform.decodeImage(it, 200) } }
     return img
 }
 

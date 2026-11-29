@@ -358,8 +358,8 @@ internal fun Composer(
             EmojiPanel(
                 model, platform, media, chat,
                 gifAllowed = model.rich.gifAvailable(state), stickersAllowed = model.rich.allowed(state, "chat.stickers"),
-                onEmoji = { e -> field = insertAtCursor(field, e) },
-                onBackspace = { field = backspace(field) },
+                onEmoji = { e -> rich.change(insertAtCursor(rich.value, e)) },
+                onBackspace = { rich.change(backspace(rich.value)) },
                 onSettings = { nav.push(Route.Stickers()) },
                 onPack = { packSheet = it },
                 onBotFather = onBotFather,

@@ -186,9 +186,10 @@ fun ContactsScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
     var query by remember { mutableStateOf("") }
     var byName by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { model.loadContacts() }
-    val list = state.contacts.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.account.startsWith(query) }
+    val look by app.tree.shared.Looks.state.collectAsState()
+    val list = sortContacts(state.contacts.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.account.startsWith(query) }, look.contactsByName)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
-        item { BigHeader(t("연락처", "Contacts")) }
+        item { BigHeader(t("연락처", "Contacts")) { ContactSortButton(look.contactsByName) } }
         item { SearchField(query, { query = it }, t("연락처 검색", "Search contacts")) }
         item {
             CardGroup {
@@ -212,8 +213,15 @@ fun ContactsScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                 ) {
                     Avatar(c.name, c.account, 46.dp)
                     Spacer(Modifier.width(11.dp))
-                    Text(c.name, style = TgText.dialogName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (c.verified) { Spacer(Modifier.width(6.dp)); Icon(Icons.Rounded.VerifiedUser, t("안전 번호 확인됨", "Verified"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp)) }
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(c.name, style = TgText.dialogName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            if (c.verified) { Spacer(Modifier.width(6.dp)); Icon(Icons.Rounded.VerifiedUser, t("안전 번호 확인됨", "Verified"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp)) }
+                        }
+                        // UserCell status line: online in blue, else last seen.
+                        val seen = c.seen?.let { app.tree.shared.Seen(it, exact = true) }
+                        Text(Format.seenLabel(seen), style = TgText.settingsValue, color = if (Format.online(seen)) MaterialTheme.colorScheme.primary else extra.muted, maxLines = 1)
+                    }
                 }
             }
         }
@@ -415,6 +423,8 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                 }
             }
         }
+        // Reference profile → Notifications → Customize (ProfileNotificationsActivity): NotificationSettings.kt.
+        ChatNotifyRow(nav, chat)
         if (chat.others > 1 && state.chatFeatures.none { it.key == "chat.allow_per_chat_profiles" && !it.applied }) {
             val mine = model.rich.state.collectAsState().value.chatProfile?.name
             var naming by remember { mutableStateOf(false) }

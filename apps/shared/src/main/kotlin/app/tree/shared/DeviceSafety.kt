@@ -138,12 +138,15 @@ class DeviceSafety internal constructor(private val model: AppModel) {
      * that blocks screenshots).
      */
     internal suspend fun notify(group: String, silent: Boolean, text: String?) {
-        if (group == model.state.value.open) return
+        val open = group == model.state.value.open
         val plan = model.call { it.notificationPlan(group, silent) } ?: return
         if (!plan.notify) return
-        model.countNotification()
-        val title = model.state.value.chats.firstOrNull { it.id == group }?.title ?: group.take(8)
-        model.notifier?.invoke(title, if (plan.showText) text else null)
+        val chat = model.state.value.chats.firstOrNull { it.id == group } ?: Chat(group, group.take(8), "", null, 0)
+        // The device's Notifications and Sounds settings (NotifySettings.kt).
+        val out = Notify.decide(Notifies.state.value, chat, chat.title, text, plan.showText, model.foreground, open, System.currentTimeMillis() / 1000) ?: return
+        if (out.banner) model.countNotification()
+        val ex = model.notifyOut
+        if (ex != null) ex(out) else if (out.banner) model.notifier?.invoke(out.title, out.text)
     }
 
     /** The endpoint a push distributor gave this app (null: none any more); the server sends only "wake" there. */

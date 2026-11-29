@@ -151,15 +151,15 @@ private val PAGES = mapOf(
 private fun title(p: String) = when (p) {
     "privacy" -> t("개인정보 및 보안", "Privacy & Security")
     "security" -> t("보안", "Security")
-    "notifications" -> t("알림", "Notifications")
+    "notifications" -> t("알림과 소리", "Notifications and Sounds")
     "chats" -> t("대화 설정", "Chat Settings")
-    "data" -> t("데이터 및 저장공간", "Data and storage")
+    "data" -> t("데이터 및 저장공간", "Data and Storage")
     "folders" -> t("대화 폴더", "Chat folders")
     "devices" -> t("기기", "Devices")
     "account" -> t("계정", "Account")
     "language" -> t("언어", "Language")
     "look" -> t("화면", "Appearance")
-    "power" -> t("절전", "Power Saving")
+    "power" -> t("전력 사용", "Power Usage")
     "archive" -> t("보관함 설정", "Archive Settings")
     "faq" -> t("자주 묻는 질문", "FAQ")
     "features" -> t("Secretgram 기능", "Secretgram Features")
@@ -167,7 +167,7 @@ private fun title(p: String) = when (p) {
     "ghost" -> t("고스트 모드", "Ghost mode")
     "premium" -> "Secretgram Premium"
     "advanced" -> t("고급: 모든 설정", "Advanced: all settings")
-    else -> p
+    else -> b5Title(p) ?: p
 }
 
 @Composable
@@ -230,7 +230,7 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         BackHeader(title(page), { nav.pop() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
-            when (page) {
+            if (B5Pages.handles(page)) B5Pages.Show(model, nav, state, page) else when (page) {
                 "account" -> AccountPage(model, nav, state)
                 "devices" -> DevicesPage(model, nav, state)
                 "language" -> LanguagePage(model)
@@ -258,13 +258,7 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
             }
             if (page == "chats") ChatHandlingCard(platform)
             if (page == "folders") FoldersCard(model, state)
-            if (page == "data") {
-                CardGroup {
-                    SettingsRow(t("지금 정리하기", "Clean up now"), t("오래된 받은 파일을 지워요", "Delete old downloads"), Icons.Rounded.CleaningServices, TreeColors.TileOrange, onClick = {
-                        scope.launch { model.cleanStorage()?.let { model.notice(t("정리했어요", "Cleaned up")) } }
-                    })
-                }
-            }
+            // "지금 정리하기" (user.storage_clean) moved to Data → Storage Usage (DataStorageSettings.kt StoragePage).
         }
     }
 }
@@ -491,6 +485,7 @@ private fun SecurityBlock(model: AppModel, platform: TreePlatform, state: UiStat
     val scope = rememberCoroutineScope()
     CardGroup(title = t("보안", "Security")) { PAGES.getValue("security").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
     platform.AppLockSettings()
+    AutoLockCard(state)
     var refresh by remember { mutableStateOf(false) }
     CardGroup {
         SettingsRow(t("모든 대화 키 새로 고침", "Refresh keys in all chats"), t("기기를 잃었거나 누가 봤다고 의심될 때", "If a device was lost or you suspect someone saw it"),

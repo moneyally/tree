@@ -52,6 +52,12 @@ data class Look(
     val suggestStickers: Int = 0,
     /** Dynamic Pack Order (SharedConfig.updateStickersOrderOnSend, default true). */
     val dynamicPackOrder: Boolean = true,
+    /** Power Saving: animation flags ([LiteMode]), "Low power mode" level (%) and "Enable Smooth Transitions". */
+    val lite: Int = LiteMode.PRESET_HIGH,
+    val powerSaver: Int = LiteMode.BATTERY_DEFAULT,
+    val smoothTransitions: Boolean = true,
+    /** Contacts tab: sorted by name (true) or by last seen (reference SharedConfig.sortContactsByName, default false). */
+    val contactsByName: Boolean = false,
 ) {
     fun wallpaper(dark: Boolean): Wallpaper = Wallpaper.parse(if (dark) wpNight else wpDay) ?: if (dark) Wallpaper.DEFAULT_NIGHT else Wallpaper.DEFAULT
 
@@ -125,6 +131,10 @@ data class Look(
                 lang = kv["lang"]?.takeIf { it == "ko" || it == "en" },
                 wpDay = kv["wpDay"]?.takeIf { Wallpaper.parse(it) != null },
                 wpNight = kv["wpNight"]?.takeIf { Wallpaper.parse(it) != null },
+                lite = kv["lite"]?.toIntOrNull() ?: d.lite,
+                powerSaver = kv["powerSaver"]?.toIntOrNull()?.coerceIn(0, 100) ?: d.powerSaver,
+                smoothTransitions = bool("smoothTransitions", d.smoothTransitions),
+                contactsByName = bool("contactsByName", d.contactsByName),
                 recentEmoji = kv["recentEmoji"]?.split(' ')?.filter { it.isNotBlank() && it.length <= 16 }?.distinct()?.take(MAX_RECENT) ?: emptyList(),
                 emojiUse = pairs(kv["emojiUse"]).mapNotNull { (k, v) -> v.toIntOrNull()?.takeIf { it > 0 }?.let { k to it } }.toMap(),
                 emojiRecent = kv["emojiRecent"]?.split(' ')?.filter { it.isNotBlank() && it.length <= 32 }?.distinct()?.take(MAX_RECENT_PANEL) ?: emptyList(),
@@ -150,6 +160,10 @@ data class Look(
             appendLine("enterSends=${l.enterSends}")
             appendLine("reduceMotion=${l.reduceMotion}")
             appendLine("swipeAction=${l.swipeAction}")
+            appendLine("lite=${l.lite}")
+            appendLine("powerSaver=${l.powerSaver}")
+            appendLine("smoothTransitions=${l.smoothTransitions}")
+            appendLine("contactsByName=${l.contactsByName}")
             l.lang?.let { appendLine("lang=$it") }
             appendLine("recentEmoji=${l.recentEmoji.joinToString(" ")}")
             l.wpDay?.let { appendLine("wpDay=$it") }

@@ -18,6 +18,7 @@ mod public;
 mod rich;
 mod rich_media;
 mod sticker_lists;
+mod settings_b5;
 pub use bots::*;
 pub use groups::*;
 pub use public::*;

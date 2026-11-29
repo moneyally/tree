@@ -38,6 +38,7 @@ fun profilePath(): String {
 suspend fun desktopMedia(model: AppModel) {
     model.downloadDir = File(System.getProperty("user.home"), ".tree/downloads")
     model.setNetwork(uniffi.tree_ffi.NetworkKind.WIFI)
+    desktopB5(model)
 }
 
 /** The computer's side of the shared screens: file dialogs, paste instead of camera, PIN lock. */

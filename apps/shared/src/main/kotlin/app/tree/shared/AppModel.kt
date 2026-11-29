@@ -69,6 +69,8 @@ data class ContactRow(
     val blocked: Boolean,
     /** A 1:1 chat with them, if any. */
     val chat: String? = null,
+    /** When they were last online as their 1:1 chat heard it (user.last_seen both sides); null: unknown. */
+    val seen: Long? = null,
 )
 
 /**
@@ -190,6 +192,8 @@ class AppModel(
 
     /** The platform shows a notification: chat title and text (null: a file). */
     var notifier: ((String, String?) -> Unit)? = null
+    /** If set, used instead of [notifier]: also sound, vibration and importance (NotifySettings.kt). */
+    var notifyOut: ((NotifyOut) -> Unit)? = null
     /** Where files that download by themselves (`user.auto_download`) go; set by the platform. */
     var downloadDir: java.io.File? = null
 
@@ -206,6 +210,8 @@ class AppModel(
     /** @BotFather, the in-app helper for bots and sticker packs. */
     val botFather = BotFather(this)
     val wallpapers = ChatWallpapers(this)
+    /** Devices screen and auto-lock (Sessions.kt). */
+    val sessions = SessionsModel(this)
 
     internal fun showError(e: TreeException) = _state.update { it.copy(error = describe(e)) }
 
@@ -350,15 +356,18 @@ class AppModel(
         val events = call { it.sync(0u) } ?: return
         for (e in events) onEvent(e)
         // A contact's file on the right network: fetched now (user.auto_download).
-        for (e in events) if (e is TreeEvent.File && e.autoDownload) autoDownload(e.file)
+        // The device's presets narrow it (Data and Storage, DataSettings.kt).
+        for (e in events) if (e is TreeEvent.File && e.autoDownload && autoDownloadWanted(e.group, e.file)) autoDownload(e.file)
         pumpUploads()
         syncPublic()
         refresh()
         checkReminders()
+        housekeepingB5()
     }
 
     /** The app reports the network the device is on (decides auto-download). */
     suspend fun setNetwork(kind: NetworkKind) {
+        DataStore.network = when (kind) { NetworkKind.WIFI -> DataRules.NET_WIFI; NetworkKind.MOBILE -> DataRules.NET_MOBILE; else -> null }
         call { it.setNetwork(kind) }
     }
 
@@ -455,6 +464,8 @@ class AppModel(
             is TreeEvent.Sticker -> maybeNotify(e.group, false, e.emoji)
             is TreeEvent.Location -> maybeNotify(e.group, false, Strings.t("location"))
             is TreeEvent.ChatEvent -> maybeNotify(e.group, false, e.title)
+            // Events → Pinned Messages (reference NotificationsSettingsActivity.java:697).
+            is TreeEvent.Pinned -> if (e.pinned && Notifies.state.value.pinned) maybeNotify(e.group, false, pinnedNotice())
             // Another device of this account changed settings (self group).
             is TreeEvent.SettingsSynced -> loadFeatures()
             // Wave 3 (Groups.kt).
@@ -545,6 +556,7 @@ class AppModel(
             val me = s.memberId()
             val nameOf = mutableMapOf<String, String>()
             val oneToOne = mutableMapOf<String, String>()
+            val seenOf = mutableMapOf<String, Long>()
             for (g in s.groups()) {
                 val ms = s.members(g).filter { it.id != me }
                 for (m in ms) {
@@ -552,10 +564,14 @@ class AppModel(
                     m.name?.let { nameOf.putIfAbsent(a, it) }
                 }
                 val accounts = ms.mapNotNull { it.account }.distinct()
-                if (accounts.size == 1 && s.group(g).name == null) oneToOne.putIfAbsent(accounts[0], g)
+                if (accounts.size == 1 && s.group(g).name == null) {
+                    oneToOne.putIfAbsent(accounts[0], g)
+                    // Contacts sorted by last seen (reference ContactsAdapter.sortOnlineContacts).
+                    ms.mapNotNull { m -> runCatching { s.lastSeen(g, m.id) }.getOrNull() }.maxOrNull()?.let { t -> if (t > (seenOf[accounts[0]] ?: 0)) seenOf[accounts[0]] = t }
+                }
             }
             s.contacts().filter { it.accepted || it.verified }.map { c ->
-                ContactRow(c.account, nameOf[c.account] ?: c.account.take(8), c.verified, c.blocked, oneToOne[c.account])
+                ContactRow(c.account, nameOf[c.account] ?: c.account.take(8), c.verified, c.blocked, oneToOne[c.account], seenOf[c.account])
             }.sortedBy { it.name.lowercase() }
         } ?: return
         _state.update { it.copy(contacts = rows) }

@@ -98,7 +98,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     IconButton(onClick = { searching = false; query = ""; model.device.clearSearch() }) { Icon(Icons.Rounded.Close, t("닫기", "Close")) }
                 }
             } else {
-                BigHeader("Tree") {
+                BigHeader("Secretgram") {
                     IconButton(onClick = { nav.push(Route.Scan(CodeKind.USERNAME)) }) { Icon(Icons.Rounded.QrCodeScanner, t("QR로 친구 추가", "Add friend by QR")) }
                     IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, t("검색", "Search")) }
                 }

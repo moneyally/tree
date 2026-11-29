@@ -44,8 +44,8 @@ use crate::{error::TreeError, provider::TreeProvider};
 /// Version of Tree's own tables (`PRAGMA user_version`).
 /// 1: `tree_meta`, `tree_groups`. 2: + `tree_group_state`.
 /// 3: + `tree_app`, `tree_messages`. 4: + `tree_messages.franking`, `seq`.
-/// 5: + `tree_outbox`.
-const TREE_SCHEMA_VERSION: i64 = 5;
+/// 5: + `tree_outbox`. 6: + `tree_ghost` (ghost mode copies, device only).
+const TREE_SCHEMA_VERSION: i64 = 6;
 
 /// Tree tables added after version 1 (all idempotent, so any older
 /// database is brought up to date by running them).
@@ -86,7 +86,17 @@ const TREE_TABLES_V2: &str =
          last_error TEXT
      );
      CREATE INDEX IF NOT EXISTS tree_outbox_group ON tree_outbox(group_id, seq);
-     CREATE INDEX IF NOT EXISTS tree_outbox_state ON tree_outbox(state, next_at);";
+     CREATE INDEX IF NOT EXISTS tree_outbox_state ON tree_outbox(state, next_at);
+     CREATE TABLE IF NOT EXISTS tree_ghost (
+         group_id BLOB NOT NULL,
+         id       TEXT NOT NULL,
+         kind     TEXT NOT NULL CHECK (kind IN ('deleted', 'edit')),
+         at       INTEGER NOT NULL,
+         text     TEXT,
+         data     BLOB,
+         seq      INTEGER PRIMARY KEY AUTOINCREMENT
+     );
+     CREATE INDEX IF NOT EXISTS tree_ghost_msg ON tree_ghost(group_id, id);";
 
 /// Serialises OpenMLS objects as JSON before they are stored (and encrypted
 /// by SQLCipher). JSON is the format the OpenMLS storage crates are tested with.

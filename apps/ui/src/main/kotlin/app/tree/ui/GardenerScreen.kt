@@ -74,7 +74,7 @@ fun GardenerName(style: androidx.compose.ui.text.TextStyle = MaterialTheme.typog
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(Strings.t("gardener_name"), style = style)
         Spacer(Modifier.width(4.dp))
-        Icon(Icons.Rounded.Verified, t("Tree 기본 봇", "Tree's own bot"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.Verified, t("Secretgram 기본 봇", "Secretgram's own bot"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
     }
 }
 

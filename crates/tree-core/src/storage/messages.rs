@@ -39,6 +39,17 @@ pub struct StoredMessage {
     pub franking: Option<Vec<u8>>,
 }
 
+/// What a message said before it was deleted or edited by someone else (ghost mode).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GhostCopy {
+    pub id: String,
+    /// "deleted" or "edit".
+    pub kind: String,
+    pub at: i64,
+    pub text: Option<String>,
+    pub data: Option<Vec<u8>>,
+}
+
 const COLS: &str = "group_id, id, sender, received_at, kind, text, data, edited_at, deleted, expires_at, reactions, franking";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<StoredMessage> {
@@ -102,6 +113,48 @@ impl Client<StoredProvider> {
                 )
                 .map(|_| ())
                 .map_err(storage_err)
+        })
+    }
+
+    /// Ghost mode: keeps what a message said before someone else deleted
+    /// (`kind` "deleted") or edited it ("edit"), on this device only, in
+    /// `tree_ghost`. Nothing is kept for a message that was already empty.
+    pub fn ghost_keep(&self, group_id: &[u8], id: &str, kind: &str, at: i64) -> Result<(), TreeError> {
+        self.provider.atomically(|| {
+            self.conn()
+                .execute(
+                    "INSERT INTO tree_ghost (group_id, id, kind, at, text, data)
+                     SELECT group_id, id, ?3, ?4, text, data FROM tree_messages
+                     WHERE group_id = ?1 AND id = ?2 AND deleted = 0 AND (text IS NOT NULL OR data IS NOT NULL)",
+                    params![group_id, id, kind, at],
+                )
+                .map(|_| ())
+                .map_err(storage_err)
+        })
+    }
+
+    /// Ghost copies of one chat, oldest first: (message id, kind, when, text, data).
+    pub fn ghost_copies(&self, group_id: &[u8]) -> Result<Vec<GhostCopy>, TreeError> {
+        let conn = self.conn();
+        let mut st = conn
+            .prepare("SELECT id, kind, at, text, data FROM tree_ghost WHERE group_id = ?1 ORDER BY seq")
+            .map_err(storage_err)?;
+        let rows = st
+            .query_map(params![group_id], |r| {
+                Ok(GhostCopy { id: r.get(0)?, kind: r.get(1)?, at: r.get(2)?, text: r.get(3)?, data: r.get(4)? })
+            })
+            .map_err(storage_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(storage_err)
+    }
+
+    /// Forgets ghost copies: of one chat, or all of them (`None`).
+    pub fn ghost_clear(&self, group_id: Option<&[u8]>) -> Result<usize, TreeError> {
+        self.provider.atomically(|| {
+            match group_id {
+                Some(g) => self.conn().execute("DELETE FROM tree_ghost WHERE group_id = ?1", params![g]),
+                None => self.conn().execute("DELETE FROM tree_ghost", []),
+            }
+            .map_err(storage_err)
         })
     }
 

@@ -307,7 +307,7 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
     }
 
     override fun copy(text: String) {
-        activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Tree", text))
+        activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Secretgram", text))
     }
 }
 

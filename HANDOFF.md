@@ -1,5 +1,45 @@
 # HANDOFF — continue here in a new session
 
+## 0. 지금 상태 (2026-11-29, 최신 — 아래 1장부터는 예전 기록)
+
+> 한국어 요약: 제품 이름은 **Secretgram**. 오픈소스 메신저(기준 앱)의 기능과 앱 안 디자인을
+> 그대로 따라 만들고, 이름·로고만 우리 것. 서버·끝단 암호화(MLS)는 우리 것(1:1·그룹·채널 전부).
+> 정원 결정(2026-11-29): 클린룸 규칙 폐지, 기준 앱 소스(GPL) 읽기 허용, 허락 없이 끝까지 진행.
+> 모르는 건 추측 말고 기준 앱 소스(git clone)·검색으로 대조. 진행하면서 이 파일과 CLAUDE.md를 계속 고친다.
+
+**작업 브랜치:** `claude/ui` (앱 화면 전체가 여기). `main`은 오래된 0단계. 웨이브마다 커밋+푸시.
+
+**기준 앱 소스 받는 법(대조용, 저장소에 넣지 않음):**
+```
+git clone --depth 1 --filter=blob:none --sparse https://github.com/DrKLO/Telegram tg
+cd tg && git sparse-checkout set TMessagesProj/src/main/res/values TMessagesProj/src/main/assets TMessagesProj/src/main/java/org/telegram/ui/ActionBar
+```
+- 문구 전체(기능 목록): `TMessagesProj/src/main/res/values/strings.xml` (약 11,700줄)
+- 색: `ui/ActionBar/ThemeColors.java`(낮 기본값), `assets/night.attheme`(밤). 우리 `apps/ui/.../Theme.kt`가 이 값을 씀.
+- 고스트 모드 같은 추가 기능의 참고: AyuGram(기준 앱의 GPL 포크).
+
+**빌드·테스트 (컨테이너가 새로 시작되면 작업 폴더·안드로이드 SDK·gradle 캐시가 사라짐):**
+- 엔진: `cargo test -p tree-core`, `cargo test -p tree-client --test <name>` (진짜 서버를 테스트가 띄움)
+- PC 앱 전체: `sh scripts/desktop_test.sh` (서버 띄우고 모델 테스트 + 스크린샷). 스크린샷 위치는 `TREE_SHOTS`.
+  특정 테스트만: 스크립트 마지막 gradle 줄에 `--tests app.tree.desktop.ScreenshotTest` 붙인 사본을 씀.
+- 안드로이드: SDK 필요(`scripts/android_lib.sh`, FFI 바뀌면 .so 다시 빌드). 이 컨테이너엔 지금 SDK 없음.
+
+**웨이브 진행표:**
+| 웨이브 | 내용 | 상태 |
+|---|---|---|
+| W0 | 규칙 변경, Secretgram 이름·로고(말풍선+열쇠구멍, 파랑→보라 타일), 기준 앱 색 테마, 고스트 모드 | 진행 중 |
+| W1 | 기준 앱 기능 대조표 `docs/PARITY.md` | 다음 |
+| W2+ | 대조표 빈칸을 엔진·DB·서버·앱 순으로 채우기 | 이후 |
+
+**고스트 모드(W0):** 기능 5개, 전부 기본 꺼짐, 설정 → 고스트 모드(체크박스).
+`user.ghost_no_read`·`ghost_no_typing`·`ghost_offline`(보내지 않고 남의 것은 봄),
+`user.ghost_keep_deleted`·`ghost_keep_edits`(남이 지우거나 고친 원문을 기기 DB `tree_ghost`(스키마 v6)에만 보관,
+지운 건 흐리게+"상대가 삭제함", 수정은 "수정됨" 누르면 기록). 엔진 테스트 `crates/tree-client/tests/ghost.rs`.
+
+**돈 관련 기능(스타·선물·지갑·결제·프리미엄·광고 수익):** 규칙 5(포인트는 사람 사이로 안 옮김)와 충돌,
+변호사 확인 필요. 대조표에 "정원 결정 필요"로 따로 둔다.
+
+
 > 한국어 요약: 0단계(핵심·서버·저장소 암호화·검증·명세·형식 검증·실측)와 ① 핵심 버그 수정(3.1)은 main에 들어가 있어.
 > 다음은 ② 서버 커밋 순서 + 크기 제한 ③ 명령줄 앱으로 서버 경유 대화 ④ 전체 재검증 ⑤ 헤츠너 배포 순서야.
 > 보고는 한국어 반말, 결론 먼저. 직접 돌려본 것만 "됐다".

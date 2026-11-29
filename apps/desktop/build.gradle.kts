@@ -70,7 +70,7 @@ compose.desktop {
         jvmArgs("-Djna.library.path=${cargoTarget.path}")
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
-            packageName = "Tree"
+            packageName = "Secretgram"
             packageVersion = "1.0.0"
         }
     }

@@ -90,7 +90,7 @@ private fun Welcome(onCreate: () -> Unit, onLink: () -> Unit) {
         Spacer(Modifier.height(72.dp))
         Logo(112.dp)
         Spacer(Modifier.height(28.dp))
-        Text("Tree", style = MaterialTheme.typography.headlineLarge, fontSize = 40.sp)
+        Text("Secretgram", style = MaterialTheme.typography.headlineLarge, fontSize = 40.sp)
         Spacer(Modifier.height(10.dp))
         Text(
             t("서버도 내 대화를 볼 수 없는 메신저", "The messenger even its server can't read"),
@@ -133,19 +133,28 @@ private fun Point(icon: ImageVector, title: String, text: String) {
 /** The Tree mark: a rounded green tile with three leaves. */
 @Composable
 fun Logo(size: Dp) {
+    // Secretgram: a speech bubble with a keyhole, on a blue-violet tile.
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(MaterialTheme.colorScheme.primary),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF3D6BF0), Color(0xFF6A3FD3)))),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(size * 0.6f)) {
-            val w = this.size.width
-            val leaf = Color.White
-            drawCircle(leaf, radius = w * 0.2f, center = Offset(w * 0.5f, w * 0.28f))
-            drawCircle(leaf, radius = w * 0.17f, center = Offset(w * 0.3f, w * 0.5f))
-            drawCircle(leaf, radius = w * 0.17f, center = Offset(w * 0.7f, w * 0.5f))
-            drawRect(leaf, topLeft = Offset(w * 0.455f, w * 0.45f), size = Size(w * 0.09f, w * 0.48f))
-        }
+        Canvas(Modifier.size(size * 0.62f)) { drawLogoMark(this.size.width, Color.White, Color(0xFF5458E0)) }
     }
+}
+
+/** The mark alone, in a w×w square: bubble in [ink], keyhole cut in [hole]. Shared with the app icons. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLogoMark(w: Float, ink: Color, hole: Color) {
+    val bubble = androidx.compose.ui.graphics.Path().apply {
+        addRoundRect(androidx.compose.ui.geometry.RoundRect(w * 0.04f, w * 0.06f, w * 0.96f, w * 0.78f, androidx.compose.ui.geometry.CornerRadius(w * 0.26f)))
+        // The tail, bottom left.
+        moveTo(w * 0.20f, w * 0.70f); lineTo(w * 0.12f, w * 0.96f); lineTo(w * 0.42f, w * 0.76f); close()
+    }
+    drawPath(bubble, ink)
+    drawCircle(hole, radius = w * 0.10f, center = Offset(w * 0.5f, w * 0.36f))
+    drawPath(androidx.compose.ui.graphics.Path().apply {
+        moveTo(w * 0.455f, w * 0.40f); lineTo(w * 0.545f, w * 0.40f); lineTo(w * 0.58f, w * 0.62f); lineTo(w * 0.42f, w * 0.62f); close()
+    }, hole)
 }
 
 @Composable

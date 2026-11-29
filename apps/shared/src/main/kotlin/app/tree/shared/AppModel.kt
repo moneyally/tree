@@ -124,6 +124,8 @@ data class UiState(
     val typingIn: Map<String, Map<String, Typer>> = emptyMap(),
     /** My messages in the open chat that someone has read. */
     val readMine: Set<String> = emptySet(),
+    /** Ghost mode, open chat: message id -> what it said before others deleted or edited it (oldest first). */
+    val ghosts: Map<String, List<uniffi.tree_ffi.GhostCopy>> = emptyMap(),
     /** Folders (user and built-in) and the one selected (null = all chats). */
     val folders: List<uniffi.tree_ffi.ChatFolder> = emptyList(),
     val folder: String? = null,
@@ -508,13 +510,14 @@ class AppModel(
             val wrote = messages.lastOrNull { it.sender == m.id }?.receivedAt
             m.id to Seen(maxOf(announced ?: 0, wrote ?: 0).takeIf { t -> t > 0 }, exact = announced != null && announced >= (wrote ?: 0))
         } else emptyMap()
+        val ghosts = if (open != null) (call { it.ghostCopies(open) } ?: emptyList()).groupBy { it.id } else emptyMap()
         val blocked = open != null && (call { it.screenshotBlocked(open) } ?: false)
         val sending = call { s -> s.outbox().any { it.state != "failed" } } ?: false
         _state.update {
             it.copy(
                 chats = chats.map { c -> if (c.id == open) c.copy(unread = 0, markedUnread = false) else c },
                 messages = messages, names = names, members = members, chatFeatures = chatFeatures, seen = seen,
-                screenshotBlocked = blocked, folders = folders, readMine = readMine, sending = sending,
+                screenshotBlocked = blocked, folders = folders, readMine = readMine, sending = sending, ghosts = ghosts,
                 notes = notesId ?: it.notes,
             )
         }
@@ -742,6 +745,9 @@ class AppModel(
     /** Deletes an own message for everyone (chat.delete_for_all, within the window). */
     suspend fun deleteForAll(group: String, id: String): Boolean =
         (call { it.deleteForAll(group, id) } != null).also { refresh() }
+
+    /** Ghost mode: forget the kept copies of one chat, or all (null). */
+    suspend fun clearGhosts(group: String?): Int = (call { it.ghostClear(group) }?.toInt() ?: 0).also { refresh() }
 
     suspend fun retrySend(messageId: String): Boolean = (call { it.retrySend(messageId) } == true).also { refresh() }
 

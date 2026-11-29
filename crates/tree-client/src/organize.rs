@@ -166,7 +166,7 @@ impl Session {
     pub fn mark_read(&mut self, gid: &[u8], ids: &[String]) -> Result<(), Error> {
         self.client.set_app_data(&unread_key(gid), None)?;
         self.client.set_app_data(&marked_key(gid), None)?;
-        if ids.is_empty() || !self.is_applied("user.read_receipts")? {
+        if ids.is_empty() || !self.is_applied("user.read_receipts")? || self.is_applied("user.ghost_no_read")? {
             return Ok(());
         }
         for chunk in ids.chunks(MAX_READ_IDS) {
@@ -216,7 +216,7 @@ impl Session {
     /// The app came to the foreground: tells the group "seen now" if
     /// `user.last_seen` is applied (released by default).
     pub fn announce_seen(&mut self, gid: &[u8]) -> Result<(), Error> {
-        if self.is_applied("user.last_seen")? {
+        if self.is_applied("user.last_seen")? && !self.is_applied("user.ghost_offline")? {
             self.send_payload(gid, &Payload::Seen)?;
         }
         Ok(())
@@ -242,7 +242,7 @@ impl Session {
 
     /// Tells the others the user is (or stopped) typing, if `user.typing`.
     pub fn set_typing(&mut self, gid: &[u8], on: bool) -> Result<(), Error> {
-        if self.is_applied("user.typing")? {
+        if self.is_applied("user.typing")? && !self.is_applied("user.ghost_no_typing")? {
             self.send_payload(gid, &Payload::Typing { on })?;
         }
         Ok(())

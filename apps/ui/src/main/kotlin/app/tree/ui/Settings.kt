@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
@@ -122,6 +123,11 @@ private val META = mapOf(
     "user.profile_photo_visibility" to Meta("프로필 사진 공개 범위", "Profile photo visibility", "대화 상대 / 연락처 / 아무도", "Chats / contacts / nobody", Icons.Rounded.Photo, TreeColors.TilePink),
     "user.username_link" to Meta("아이디 링크·QR", "Username link & QR", "링크나 QR로 친구를 추가할 수 있어요", "Let people add you by link or QR", Icons.Rounded.QrCode2, TreeColors.TileIndigo),
     "user.peek" to Meta("안 읽고 보기", "Peek", "읽음 표시 없이 미리 볼 수 있어요", "Preview without a read receipt", Icons.Rounded.Visibility, TreeColors.TileViolet),
+    "user.ghost_no_read" to Meta("읽음 안 보내기", "Don't send read receipts", "읽어도 상대에게 읽음 표시가 가지 않아요", "Others don't see that you read", Icons.Rounded.DoneAll, TreeColors.TileBlue),
+    "user.ghost_no_typing" to Meta("입력 중 안 보내기", "Don't send typing", "글을 써도 입력 중 표시가 가지 않아요", "Others don't see you typing", Icons.Rounded.Keyboard, TreeColors.TileSky),
+    "user.ghost_offline" to Meta("오프라인으로 보이기", "Appear offline", "앱을 켜도 접속 중으로 보이지 않아요", "You never show as online", Icons.Rounded.VisibilityOff, TreeColors.TileIndigo),
+    "user.ghost_keep_deleted" to Meta("지운 메시지 보기", "Keep deleted messages", "상대가 지운 메시지를 흐리게 남겨요 (이 기기에만)", "What others delete stays, faded (this device only)", Icons.Rounded.Delete, TreeColors.TileRed),
+    "user.ghost_keep_edits" to Meta("수정 기록 보기", "Keep edit history", "수정 전 글을 남겨요. ‘수정됨’을 누르면 보여요", "Earlier versions; tap \u2018edited\u2019", Icons.Rounded.Edit, TreeColors.TileAmber),
     "user.note_to_self" to Meta("나에게 메모", "Note to self", "나만 보는 대화방", "A chat only you see", Icons.Rounded.Edit, TreeColors.TileGreen),
 )
 
@@ -131,6 +137,7 @@ private val PAGES = mapOf(
     "notifications" to listOf("user.notification_content"),
     "chats" to listOf("user.link_preview", "user.drafts", "user.peek", "user.note_to_self", "user.search_index"),
     "data" to listOf("user.auto_download", "user.storage_clean"),
+    "ghost" to listOf("user.ghost_no_read", "user.ghost_no_typing", "user.ghost_offline", "user.ghost_keep_deleted", "user.ghost_keep_edits"),
     "folders" to listOf("user.folders", "user.default_folders", "user.quiet_folder"),
 )
 
@@ -145,6 +152,7 @@ private fun title(p: String) = when (p) {
     "account" -> t("내 계정", "My account")
     "language" -> t("언어", "Language")
     "look" -> t("화면", "Appearance")
+    "ghost" -> t("고스트 모드", "Ghost mode")
     "advanced" -> t("고급: 모든 설정", "Advanced: all settings")
     else -> p
 }
@@ -170,6 +178,7 @@ fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
             SettingsRow(t("화면", "Appearance"), t("테마, 글자 크기, 대화 배경", "Theme, text size, chat background"), Icons.Rounded.Palette, TreeColors.TilePink, onClick = { nav.push(Route.Settings("look")) })
             SettingsRow(t("대화 설정", "Chat settings"), t("링크 미리보기, 밀어서 답장, 임시 저장", "Link previews, swipe to reply, drafts"), Icons.Rounded.ChatBubble, TreeColors.TileAmber, onClick = { nav.push(Route.Settings("chats")) })
             SettingsRow(t("개인정보", "Privacy"), t("읽음 표시, 마지막 접속, 아이디 찾기", "Read receipts, last seen, finding you"), Icons.Rounded.Key, TreeColors.TileGreen, onClick = { nav.push(Route.Settings("privacy")) })
+            SettingsRow(t("고스트 모드", "Ghost mode"), t("읽음·입력 중·접속 숨기기, 지운 메시지 보기", "Hide reads, typing, online; keep deleted"), Icons.Rounded.VisibilityOff, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("ghost")) })
             SettingsRow(t("보안", "Security"), t("앱 잠금, 화면 보호, 키보드", "App lock, screen protection, keyboard"), Icons.Rounded.Shield, TreeColors.TileTeal, onClick = { nav.push(Route.Settings("security")) })
             SettingsRow(t("알림", "Notifications"), t("알림에 보일 내용", "What notifications show"), Icons.Rounded.Notifications, TreeColors.TileRed, onClick = { nav.push(Route.Settings("notifications")) })
             SettingsRow(t("데이터 및 저장공간", "Data and storage"), t("미디어 자동 다운로드, 정리", "Auto-download, clean-up"), Icons.Rounded.Storage, TreeColors.TileIndigo, onClick = { nav.push(Route.Settings("data")) })
@@ -182,7 +191,7 @@ fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
             SettingsRow(t("정원사", "Gardener"), t("봇·스티커 팩 만들기", "Make bots and sticker packs"), Icons.Rounded.Park, TreeColors.TileGreen, onClick = { nav.push(Route.Gardener) })
             SettingsRow(t("고급: 모든 설정", "Advanced: all settings"), t("모든 기능의 적용/해제", "Apply/release every feature"), Icons.Rounded.Tune, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("advanced")) })
         }
-        Caption(t("Tree는 대화 내용을 서버에 남기지 않아요. 모든 비공개 대화는 끝단 암호화돼요.", "Tree keeps no chat content on its server. Every private chat is end-to-end encrypted."))
+        Caption(t("Secretgram은 대화 내용을 서버에 남기지 않아요. 모든 비공개 대화는 끝단 암호화돼요.", "Secretgram keeps no chat content on its server. Every private chat is end-to-end encrypted."))
     }
 }
 
@@ -198,6 +207,7 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                 "devices" -> DevicesPage(model, nav, state)
                 "language" -> LanguagePage(model)
                 "look" -> LookPage()
+                "ghost" -> GhostPage(model, state)
                 "advanced" -> CardGroup {
                     state.features.filter { it.key.startsWith("user.") }.forEach { f -> FeatureRow(model, f) }
                 }
@@ -377,7 +387,7 @@ private fun DevicesPage(model: AppModel, nav: TreeNav, state: UiState) {
             Icon(Icons.Rounded.Devices, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
         }
         Text(
-            t("새 기기(PC·다른 폰)에서 Tree를 열고 ‘이미 쓰는 기기가 있어요’를 누르면 QR이 나와요. 그 QR을 찍으세요.", "Open Tree on the new computer or phone and choose \"I already use Tree\". Scan the QR code it shows."),
+            t("새 기기(PC·다른 폰)에서 Secretgram을 열고 ‘이미 쓰는 기기가 있어요’를 누르면 QR이 나와요. 그 QR을 찍으세요.", "Open Secretgram on the new computer or phone and choose \"I already use Secretgram\". Scan the QR code it shows."),
             textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
         )
         PillButton(t("기기 연결 (QR 찍기)", "Link a device (scan QR)"), { nav.push(Route.Scan(CodeKind.DEVICE_LINK)) }, icon = Icons.Rounded.QrCodeScanner)
@@ -406,5 +416,43 @@ private fun LanguagePage(model: AppModel) {
                 scope.launch { model.refresh() }
             })
         }
+    }
+}
+
+/** 고스트 모드: each part its own check, and forgetting what was kept. */
+@Composable
+private fun GhostPage(model: AppModel, state: UiState) {
+    val scope = rememberCoroutineScope()
+    CardGroup {
+        PAGES.getValue("ghost").forEachIndexed { i, k ->
+            val f = state.features.firstOrNull { it.key == k } ?: return@forEachIndexed
+            val m = META.getValue(k)
+            if (i > 0) RowDivider()
+            Row(
+                Modifier.fillMaxWidth().clickable(enabled = f.lockedBy == null) { scope.launch { model.setFeature(k, !f.applied) } }
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconTile(m.icon, m.tile)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t(m.ko, m.en), style = MaterialTheme.typography.bodyLarge)
+                    Text(f.lockedBy?.let { lockText(it) } ?: t(m.koDesc, m.enDesc), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
+                androidx.compose.material3.Checkbox(
+                    f.applied, { on -> scope.launch { model.setFeature(k, on) } }, enabled = f.lockedBy == null,
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
+    }
+    Caption(t(
+        "읽음·입력 중·접속을 숨겨도 상대의 표시는 그대로 보여요. 지운 메시지와 수정 기록은 이 기기에만 남고 어디에도 보내지 않아요.",
+        "Hiding reads, typing and online still shows the others'. Kept messages stay on this device and are never sent.",
+    ))
+    CardGroup {
+        SettingsRow(t("보관한 기록 모두 지우기", "Clear everything kept"), null, Icons.Rounded.CleaningServices, TreeColors.TileOrange, titleColor = extra.danger, onClick = {
+            scope.launch { val n = model.clearGhosts(null); model.notice(t("${n}개를 지웠어요", "Cleared $n")) }
+        })
     }
 }

@@ -166,6 +166,25 @@ class ScreenshotTest {
         Looks.update { Look() }
         shot("28-chat-settings", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("chats")) }, dark = true)
 
+        // Ghost mode: what Bob deletes and edits stays on Alice's device, faded.
+        alice.setFeature("user.ghost_keep_deleted", true)
+        alice.setFeature("user.ghost_keep_edits", true)
+        alice.setFeature("user.ghost_offline", true)
+        bob.syncNow(); bob.openChat(g)
+        bob.send(g, "아 방금 건 잘못 보냈어요")
+        val oops = bob.state.value.messages.last { it.text == "아 방금 건 잘못 보냈어요" }
+        bob.send(g, "토요일 8시로 바꿔요")
+        val changed = bob.state.value.messages.last { it.text == "토요일 8시로 바꿔요" }
+        alice.syncNow()
+        bob.deleteForAll(g, oops.id)
+        bob.edit(g, changed.id, "토요일 9시로 바꿔요")
+        alice.syncNow(); alice.openChat(g)
+        assertTrue(alice.state.value.ghosts[oops.id]?.any { it.kind == "deleted" } == true)
+        shot("29-ghost-group", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = true)
+        shot("30-ghost-settings", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("ghost")) }, dark = true)
+        shot("31-ghost-light", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = false)
+        alice.openChat(null)
+
         alice.openChat(g)
         shot("12-desktop-light", alice, DesktopPlatform(alice, scope), TreeNav().apply { push(Route.Chat(g)) }, dark = false, phone = false)
         shot("13-desktop-dark", alice, DesktopPlatform(alice, scope), TreeNav().apply { push(Route.Chat(g)) }, dark = true, phone = false)

@@ -1,15 +1,25 @@
-# Tree — handoff for coding sessions
+# Secretgram (repo: tree) — handoff for coding sessions
 
 Owner: 정원. Not a developer, does not read English. Report in Korean 반말, short,
 conclusion first. Say "됐다" only for things actually run and checked.
 
+Product: Secretgram, a messenger with the reference open-source messenger's
+features and in-app design (same layout, colours, flows), but its own name,
+logo, server, and end-to-end encryption (MLS) for 1:1 chats, groups and
+channels. Owner decision 2026-11-29: "앱 안 디자인은 똑같이, 이름·로고만 바꾸기".
+
 ## Hard rules
 1. No home-made cryptography. Only standards (MLS RFC 9420, FIPS 203/204/205,
    HPKE, etc.) and independent audited libraries.
-2. Clean room: never use or read the source of other messengers' apps,
-   servers or protocol libraries.
-3. README and any public text never name other companies or messengers.
-   The internal design document stays out of this repository.
+2. The reference messenger's open source (GPL) may be read for features,
+   behaviour, layout and theme values (owner decision 2026-11-29; this
+   replaces the old clean-room rule). Its protocol (MTProto) and servers are
+   not used: Secretgram runs on its own server and MLS. Copying its source
+   code into this repository makes the app GPL: switch LICENSE to GPLv3
+   first, and keep its notices. Its name and logo are never used
+   (trademark; 변호사 확인 필요 for anything near its trade dress or name).
+3. README and store text describe Secretgram on its own; the GPL credit for
+   anything ported goes in THIRD_PARTY_LICENSES.md.
 4. Every feature has apply and release (`crates/tree-core/src/features.rs`).
    Permanent exceptions are `Lock::AlwaysOn` / `Lock::AlwaysOff` with a reason.
 5. Points never move between people; bots never pay out points.

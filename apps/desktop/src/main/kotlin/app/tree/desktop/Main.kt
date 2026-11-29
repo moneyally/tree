@@ -1,5 +1,9 @@
 package app.tree.desktop
 
+import androidx.compose.ui.graphics.toAwtImage
+import app.tree.ui.drawLogoMark
+import androidx.compose.ui.graphics.drawscope.translate
+
 import app.tree.shared.*
 
 import androidx.compose.runtime.LaunchedEffect
@@ -15,7 +19,7 @@ import androidx.compose.ui.window.application
 
 fun main() = application {
     Window(
-        onCloseRequest = ::exitApplication, title = Strings.t("app"),
+        onCloseRequest = ::exitApplication, title = Strings.t("app"), icon = AppIcon,
         state = androidx.compose.ui.window.rememberWindowState(width = 1180.dp, height = 800.dp),
     ) {
         val scope = rememberCoroutineScope()
@@ -46,7 +50,7 @@ fun main() = application {
 /** A system notification through the tray, where the desktop has one. */
 private val tray: java.awt.TrayIcon? by lazy {
     if (!java.awt.SystemTray.isSupported()) return@lazy null
-    val img = java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+    val img = appIconImage(16)
     runCatching { java.awt.TrayIcon(img, Strings.t("app")).also { java.awt.SystemTray.getSystemTray().add(it) } }.getOrNull()
 }
 
@@ -56,4 +60,26 @@ private val tray: java.awt.TrayIcon? by lazy {
  */
 private fun notify(title: String, text: String?) {
     tray?.displayMessage(title, text ?: "", java.awt.TrayIcon.MessageType.NONE)
+}
+
+/** The app icon: the logo's mark on its tile, drawn once (window and tray). */
+private object AppIcon : androidx.compose.ui.graphics.painter.Painter() {
+    override val intrinsicSize = androidx.compose.ui.geometry.Size(256f, 256f)
+    override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() {
+        val w = size.minDimension
+        drawRoundRect(
+            androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF3D6BF0), androidx.compose.ui.graphics.Color(0xFF6A3FD3))),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.3f),
+        )
+        translate(w * 0.19f, w * 0.19f) { drawLogoMark(w * 0.62f, androidx.compose.ui.graphics.Color.White, androidx.compose.ui.graphics.Color(0xFF5458E0)) }
+    }
+}
+
+private fun appIconImage(px: Int): java.awt.image.BufferedImage {
+    val bmp = androidx.compose.ui.graphics.ImageBitmap(px, px)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+        androidx.compose.ui.graphics.Canvas(bmp), androidx.compose.ui.geometry.Size(px.toFloat(), px.toFloat()),
+    ) { with(AppIcon) { draw(size) } }
+    return bmp.toAwtImage()
 }

@@ -720,6 +720,17 @@ pub fn standard_features() -> Vec<Feature> {
         feat("user.search_index", User, Applied, 1),
         feat("user.auto_download", User, Applied, 1),
         feat("user.peek", User, Applied, 1),
+        // Ghost mode (device only, each its own switch, all released by
+        // default): send no read receipts / typing / "seen" while still
+        // showing the others' (the reciprocal rules of user.read_receipts,
+        // user.typing and user.last_seen then hold only for what this device
+        // receives); keep what others deleted or edited, on this device
+        // only (`tree_ghost`), shown faded.
+        feat("user.ghost_no_read", User, Released, 3),
+        feat("user.ghost_no_typing", User, Released, 3),
+        feat("user.ghost_offline", User, Released, 3),
+        feat("user.ghost_keep_deleted", User, Released, 3),
+        feat("user.ghost_keep_edits", User, Released, 3),
         feat("user.quiet_folder", User, Released, 1),
         feat("user.stranger_labels", User, Applied, 1),
         feat("user.group_safety_notice", User, Applied, 1),

@@ -20,32 +20,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Tree's look: one calm green accent on near-black (dark) or soft grey
- * (light) backgrounds, grouped content on rounded cards, and a few signal
- * colours for icon tiles. Every text colour on its background keeps a
- * contrast of at least 4.5:1.
+ * The look: the reference messenger's default day and night themes (colour
+ * values from its open source theme files), so the app inside looks the
+ * same; only the name and logo are Secretgram's own.
  */
 object TreeColors {
-    val Green = Color(0xFF3FCB8E)
-    val GreenDeep = Color(0xFF1E8A5D)
+    /** The accent ("TELEGRAM_COLOR" in the reference theme). */
+    val Blue = Color(0xFF229AF0)
+    val BlueNight = Color(0xFF5EA0DB)
 
     // Icon tiles in settings (white symbol on these).
-    val TileBlue = Color(0xFF3B82F6)
-    val TileAmber = Color(0xFFF59E0B)
-    val TileGreen = Color(0xFF22B573)
-    val TileRed = Color(0xFFEF4444)
-    val TileIndigo = Color(0xFF6366F1)
-    val TileSky = Color(0xFF0EA5E9)
-    val TileTeal = Color(0xFF14B8A6)
-    val TileOrange = Color(0xFFF97316)
-    val TileViolet = Color(0xFF8B5CF6)
-    val TilePink = Color(0xFFEC4899)
-    val TileGrey = Color(0xFF6B7280)
+    val TileBlue = Color(0xFF3E9BEA)
+    val TileAmber = Color(0xFFF5A623)
+    val TileGreen = Color(0xFF4CC35A)
+    val TileRed = Color(0xFFEB5545)
+    val TileIndigo = Color(0xFF5D6FE6)
+    val TileSky = Color(0xFF36A9E0)
+    val TileTeal = Color(0xFF2EB8A6)
+    val TileOrange = Color(0xFFF08A31)
+    val TileViolet = Color(0xFFA071E6)
+    val TilePink = Color(0xFFE85D8F)
+    val TileGrey = Color(0xFF8E8E93)
 
-    /** Avatars without a photo: initials on one of these, chosen by id. */
+    /** Avatars without a photo: the reference theme's seven avatar colours. */
     val Avatars = listOf(
-        Color(0xFFE57373), Color(0xFFF0A04B), Color(0xFF4DB6AC), Color(0xFF64B5F6),
-        Color(0xFF9575CD), Color(0xFF4FC38A), Color(0xFFF06292), Color(0xFF7986CB),
+        Color(0xFFFF845E), Color(0xFFFEBB5B), Color(0xFFB694F9), Color(0xFF9AD164),
+        Color(0xFF5BCBE3), Color(0xFF5CAFFA), Color(0xFFFF8AAC),
     )
 }
 
@@ -68,85 +68,107 @@ data class TreeExtra(
     val botBadge: Color,
     val warning: Color,
     /** The faint drawings on the chat wallpaper. */
-    val wallpaperInk: Color = Color(0x1A9FD8BF),
+    val wallpaperInk: Color = Color(0x1A9FC4E6),
     /** Floating bars over the chat (top bar, composer). */
-    val floating: Color = Color(0xFA1C1D21),
+    val floating: Color = Color(0xFA232326),
+    /** Time and ticks in my bubbles (they have their own colour in the reference theme). */
+    val bubbleMineMeta: Color = Color(0xFF94D3F6),
+    /** Read ticks in my bubbles. */
+    val readTick: Color = Color(0xFFC9F0FF),
+    /** The online dot on avatars. */
+    val online: Color = Color(0xFF37A4F9),
+    /** Reply quote inside my bubble: line, name, text (reference theme chat_outReply*). */
+    val replyMineLine: Color = Color(0xFF7ECEFF),
+    val replyMineName: Color = Color(0xFF9FD9FF),
+    val replyMineText: Color = Color(0xFFFFFFFF),
+    /** Reply quote text inside others' bubbles. */
+    val replyTheirsText: Color = Color(0xFFFFFFFF),
 )
 
 private val DarkScheme: ColorScheme = darkColorScheme(
-    primary = TreeColors.Green,
-    onPrimary = Color(0xFF04140D),
-    primaryContainer = Color(0xFF173B2B),
-    onPrimaryContainer = Color(0xFFBDF2D8),
-    secondary = Color(0xFF9FD8BF),
-    background = Color(0xFF0B0C0E),
-    onBackground = Color(0xFFECEDEF),
-    surface = Color(0xFF0B0C0E),
-    onSurface = Color(0xFFECEDEF),
-    surfaceVariant = Color(0xFF1C1D21),
-    onSurfaceVariant = Color(0xFF9A9CA3),
-    surfaceContainer = Color(0xFF1C1D21),
-    surfaceContainerHigh = Color(0xFF26272C),
-    outline = Color(0xFF3A3B41),
-    outlineVariant = Color(0xFF2A2B30),
-    error = Color(0xFFFF6B6B),
+    primary = TreeColors.BlueNight,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF1F3A55),
+    onPrimaryContainer = Color(0xFFCFE6FA),
+    secondary = Color(0xFF64B5EF),
+    background = Color(0xFF181819),
+    onBackground = Color(0xFFF1F1F1),
+    surface = Color(0xFF181819),
+    onSurface = Color(0xFFF1F1F1),
+    surfaceVariant = Color(0xFF232326),
+    onSurfaceVariant = Color(0xFF828282),
+    surfaceContainer = Color(0xFF232326),
+    surfaceContainerHigh = Color(0xFF2C2C2F),
+    outline = Color(0xFF3A3A3D),
+    outlineVariant = Color(0xFF2A2A2D),
+    error = Color(0xFFEF5B5B),
 )
 
 private val LightScheme: ColorScheme = lightColorScheme(
-    primary = TreeColors.GreenDeep,
+    primary = TreeColors.Blue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD5F3E4),
-    onPrimaryContainer = Color(0xFF0B3A25),
-    secondary = Color(0xFF2E6B52),
-    background = Color(0xFFF2F3F5),
-    onBackground = Color(0xFF15161A),
-    surface = Color(0xFFF2F3F5),
-    onSurface = Color(0xFF15161A),
+    primaryContainer = Color(0xFFD6ECFC),
+    onPrimaryContainer = Color(0xFF0B3A5C),
+    secondary = Color(0xFF4092CD),
+    background = Color(0xFFF1F1F3),
+    onBackground = Color(0xFF1A1D21),
+    surface = Color(0xFFF1F1F3),
+    onSurface = Color(0xFF1A1D21),
     surfaceVariant = Color(0xFFFFFFFF),
-    onSurfaceVariant = Color(0xFF5F626B),
+    onSurfaceVariant = Color(0xFF75787A),
     surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFE9EAEE),
-    outline = Color(0xFFCDD0D6),
-    outlineVariant = Color(0xFFE3E5E9),
-    error = Color(0xFFD93636),
+    surfaceContainerHigh = Color(0xFFE9E9EC),
+    outline = Color(0xFFD9D9D9),
+    outlineVariant = Color(0xFFE6E6E8),
+    error = Color(0xFFE53935),
 )
 
 private val DarkExtra = TreeExtra(
-    chatBackground = Color(0xFF0A0D0C),
-    bubbleMine = Color(0xFF1F5A41),
-    bubbleMineText = Color(0xFFF1FBF6),
-    bubbleTheirs = Color(0xFF1F2025),
-    bubbleTheirsText = Color(0xFFECEDEF),
-    bubbleMeta = Color(0xFFA6B2AD),
-    muted = Color(0xFF9A9CA3),
-    divider = Color(0xFF24252A),
-    card = Color(0xFF1C1D21),
-    navBar = Color(0xF21C1D21),
-    badgeMuted = Color(0xFF55575E),
-    danger = Color(0xFFFF6B6B),
+    chatBackground = Color(0xFF0F0F10),
+    bubbleMine = Color(0xFF366CAF),
+    bubbleMineText = Color(0xFFFAFAFA),
+    bubbleTheirs = Color(0xFF1F2123),
+    bubbleTheirsText = Color(0xFFFAFAFA),
+    bubbleMeta = Color(0xFF7D7F81),
+    bubbleMineMeta = Color(0xFF94D3F6),
+    readTick = Color(0xFFC9F0FF),
+    muted = Color(0xFF828282),
+    divider = Color(0xFF2A2A2D),
+    card = Color(0xFF232326),
+    navBar = Color(0xF2232326),
+    badgeMuted = Color(0xFF454545),
+    danger = Color(0xFFEF5B5B),
     publicBadge = Color(0xFFF0A04B),
-    botBadge = Color(0xFF64B5F6),
+    botBadge = Color(0xFF64B5EF),
     warning = Color(0xFFF5B942),
+    online = Color(0xFF37A4F9),
 )
 
 private val LightExtra = TreeExtra(
-    chatBackground = Color(0xFFE8EEEA),
-    wallpaperInk = Color(0x241E8A5D),
+    chatBackground = Color(0xFFD5E3C7),
+    wallpaperInk = Color(0x2E6E9A55),
     floating = Color(0xFCFFFFFF),
-    bubbleMine = Color(0xFFD3F2E2),
-    bubbleMineText = Color(0xFF0E241A),
+    bubbleMine = Color(0xFFEFFFDE),
+    bubbleMineText = Color(0xFF000000),
     bubbleTheirs = Color(0xFFFFFFFF),
-    bubbleTheirsText = Color(0xFF15161A),
-    bubbleMeta = Color(0xFF5F6B66),
-    muted = Color(0xFF5F626B),
-    divider = Color(0xFFE6E7EB),
+    bubbleTheirsText = Color(0xFF000000),
+    bubbleMeta = Color(0xFFA1AAB3),
+    bubbleMineMeta = Color(0xFF70B15C),
+    readTick = Color(0xFF5DB050),
+    muted = Color(0xFF75787A),
+    divider = Color(0xFFD9D9D9),
     card = Color(0xFFFFFFFF),
     navBar = Color(0xF2FFFFFF),
-    badgeMuted = Color(0xFFA3A6AE),
-    danger = Color(0xFFD93636),
+    badgeMuted = Color(0xFFBEC3C7),
+    danger = Color(0xFFE53935),
     publicBadge = Color(0xFFC46E12),
-    botBadge = Color(0xFF1E6FC0),
+    botBadge = Color(0xFF3886C7),
     warning = Color(0xFF9A6A00),
+    online = Color(0xFF4BCB1C),
+    replyMineLine = Color(0xFF6EB969),
+    replyMineName = Color(0xFF55AB4F),
+    replyMineText = Color(0xFF000000),
+    replyTheirsText = Color(0xFF000000),
 )
 
 val LocalTreeExtra = staticCompositionLocalOf { DarkExtra }

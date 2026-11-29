@@ -1,0 +1,297 @@
+# 기준 앱 대조표 (Secretgram)
+
+기준 앱(오픈소스 GPL 메신저, Android 판 `TMessagesProj`)의 기능을 빠짐없이 적고
+Secretgram 현황을 맞춰 본 표. 근거는 기준 앱 `res/values/strings.xml`(약 11,700줄)의
+문구 키와 화면 구조. 키는 대조할 때 `grep 'name="<키>'`로 찾는다.
+
+표시: ✅ 됨 · 🟡 엔진에 있음/일부 · 🔴 없음 · 💰 돈 관련(정원 결정 필요, 변호사 확인 필요)
+· ⛔ 우리 구조상 다르게(이유 적음)
+
+Secretgram이 기준 앱과 다른 점(의도):
+- 모든 대화가 끝단 암호화(MLS): 1:1, 그룹, 채널(비공개). 기준 앱의 "비밀 대화"가 기본값인 셈.
+- 전화번호 없음: 아이디(@username)·QR·링크로 찾음.
+- 서버에 대화 내용 없음: 클라우드 검색·서버 번역·서버 음성→글자 같은 기능은 기기 안에서 하거나 뺌.
+- 추가 기능: 고스트 모드(읽음·입력 중·접속 숨기기, 지운 메시지·수정 기록 보기).
+
+## 1. 설정 첫 화면 (키: `NotificationsAndSounds`, `PrivacySettings`, `DataSettings`, `ChatSettings`, `Filters`, `Devices`, `Language`)
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 내 프로필 카드(사진·이름·아이디) | ✅ | |
+| 계정(아이디, 소개 `Bio`, 생일 `Birthday`) | 🟡 | 아이디만. 소개·생일 🔴 |
+| 알림과 소리 | 🟡 | 알림 내용 보이기만. 대화 종류별(1:1·그룹·채널) 소리·진동·예외 `NotificationsExceptions`, 앱 안 소리 `InAppSounds`, 배지 숫자 `BadgeNumber`, "연락처가 가입함" 🔴 |
+| 개인정보와 보안 | 🟡 | 아래 2장 |
+| 데이터와 저장공간 | 🟡 | 자동 다운로드·정리만. 저장공간 사용량 `StorageUsage`, 보관 기간 `KeepMedia`, 데이터 사용량 `DataUsage`, 프록시 `ProxySettings`, 갤러리 저장 `SaveToGallery` 🔴 |
+| 대화 설정 | 🟡 | 글자 크기·테마 ✅(설정 → 화면). 대화 배경 고르기 `ChatBackground`, 색 테마 `ColorTheme`, 밤 모드 자동 전환, 빠른 반응 고르기, 거리 단위 `DistanceUnits`, 스티커·이모지 세트 관리 🔴 |
+| 폴더 | ✅ | 공유 폴더(링크로 폴더 공유) 🔴 |
+| 기기(세션) | ✅ | 기기 이름·마지막 활동 표시 🔴 |
+| 언어 | ✅ | 한국어·영어 |
+| 기능 소개·질문하기·개인정보처리방침 | 🔴 | 개인정보처리방침은 변호사 확인 필요 |
+| 프리미엄·스타·선물·비즈니스 | 💰 | 아래 9장 |
+
+## 2. 개인정보와 보안 (키: `Privacy*`)
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 마지막 접속·온라인 `PrivacyLastSeen` | 🟡 | 켬/끔만. 기준 앱은 모두·연락처·아무도 + 예외 목록 |
+| 프로필 사진 공개 `PrivacyProfilePhoto` | ✅ | 대화 상대·연락처·아무도 |
+| 전달 시 내 이름 연결 `PrivacyForwards` | 🔴 | |
+| 통화 `PrivacyCalls` | 🔴 | 통화 자체가 없음(6장) |
+| 그룹·채널에 초대 `GroupsAndChannels` | ✅ | user.group_add |
+| 음성 메시지 받기 `PrivacyVoiceMessages` | 🔴 | |
+| 메시지 받기(연락처만/유료) | 🟡 | 메시지 요청함·모르는 사람 막기 ✅, 유료 💰 |
+| 생일·소개 공개 범위 `PrivacyBirthday`, `PrivacyBio` | 🔴 | |
+| 차단 목록 `BlockedUsers` | ✅ | |
+| 암호 잠금 `Passcode` | ✅ | 앱 잠금(PIN·생체) |
+| 2단계 인증 `TwoStepVerification` | ⛔ | 전화번호 로그인이 없음. 대신 복구 문구 ✅ |
+| 패스키 `Passkey` | 🔴 | 복구용으로 설계만 있음 |
+| 메시지 자동 삭제 기본값 `AutoDeleteMessages` | 🟡 | 대화별 사라지는 메시지 엔진 ✅, 기본값 설정 화면 🔴 |
+| 활성 세션 `SessionsTitle` | ✅ | 기기 화면 |
+| 오래 안 쓰면 계정 삭제 `DeleteAccountIfAwayFor` | 🔴 | 서버 필요 |
+| 연락처 동기화·추천 `SyncContacts`, `SuggestContacts` | ⛔ | 전화번호부를 서버에 안 올림 |
+| 지도 미리보기·링크 미리보기 | 🟡 | 링크 미리보기 엔진 ✅, 앱 생성 🔴 |
+| 고스트 모드(추가) | ✅ | 설정 → 고스트 모드 |
+
+## 3. 대화 목록
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 목록(사진·이름·마지막 글·시간·안 읽음 수·입력 중) | ✅ | |
+| 폴더 탭 | ✅ | |
+| 고정·보관·안 읽음 표시·알림 끄기 | ✅ | |
+| 보관함 `ArchivedChats` | ✅ | 보관함 설정 `ArchiveSettings` 🔴 |
+| 검색(대화·메시지·사람) | ✅ | 해시태그 검색 `Hashtags` 🔴, 날짜로 찾기 🔴 |
+| 스토리 줄(목록 위) | 🔴 | 7장 |
+| 새 대화·그룹·채널 | ✅ | |
+| 여러 대화 한 번에 선택 | 🔴 | |
+| 밀어서 보관·고정·읽음 | 🔴 | |
+
+## 4. 대화방
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 보내기·받기·수정·삭제·답장·전달·반응·고정 | ✅ | |
+| 인용 답장(일부만 골라 답장) `Quote` | 🔴 | |
+| 여러 개 선택 | ✅ | |
+| 예약 메시지 `ScheduledMessages` | ✅ | |
+| 조용히 보내기 | ✅ | |
+| 서식(굵게·기울임·가림·코드·인용) | ✅ | 밑줄·링크 걸기 🔴 |
+| 멘션·@모두 | ✅ | |
+| 링크 미리보기 `LinkPreview` | 🔴 | 보내는 기기가 만들기 |
+| 음성 메시지 | ✅ | |
+| 영상 메시지(동그란) `RoundVideo` | 🔴 | 엔진 sendVideoNote 있음 |
+| 음성→글자 `TranscribeVoice` | 🔴 | 기기 안에서만 가능하면 |
+| 번역 `TranslateMessage` | 🔴 | 서버로 보내면 암호화 의미 없음 → 기기 안 번역만 |
+| 사진·영상·파일·앨범 | 🟡 | 앨범(여러 장 묶음)·영상 미리보기 🔴 |
+| 사진 편집 | ✅ | |
+| 스티커·GIF·이모지 | ✅ | 커스텀 이모지 🔴, 스티커 반응 🟡 |
+| 투표·퀴즈 `Quiz` | 🟡 | 투표 ✅, 퀴즈 모드 🔴 |
+| 할 일 목록 `Todo` | 🔴 | |
+| 위치·실시간 위치 | ✅ | |
+| 연락처 보내기 | 🔴 | |
+| 한 번 보기 | ✅ | |
+| 가림(스포일러) | ✅ | |
+| 메시지 효과 | 🔴 | |
+| 대화방 안 검색 | ✅ | |
+| 밀어서 답장 | ✅ | |
+| 답장 누르면 원래 메시지로 | ✅ | |
+| 날짜 떠 있는 표시 | ✅ | |
+| 저장한 메시지 `SavedMessages` | ✅ | 내 메모. 태그 🔴 |
+| 고스트: 지운 메시지·수정 기록 | ✅ | 추가 기능 |
+
+## 5. 그룹·채널 (세부까지)
+
+엔진 키는 `crates/tree-core/src/features.rs`의 `chat.*` / `channel.*`, 권한 비트는 `group_settings.rs`의 `perm`.
+
+### 5.1 정보·편집 (`ChannelEdit`, `ManageGroup`)
+| 항목 | 상태 | 엔진 | 메모 |
+|---|---|---|---|
+| 사진·이름 바꾸기 | ✅ | | |
+| 설명 `DescriptionPlaceholder` | 🔴 | | 그룹 설정 확장에 넣어야 함 |
+| 그룹/채널 종류: 공개·비공개 `MegaPublic`, `ChannelPublic` | 🟡 | chat.public_listing | 공개는 서버 평문 공간으로 따로 만듦. 비공개→공개 전환 🔴 |
+| 새 멤버에게 이전 기록 `ChatHistory` | 🟡 | chat.history_share | 화면 🔴 |
+| 연결된 토론 그룹 `DiscussionInfo`, `LinkedChannel` | ⛔ | channel.comments | 댓글은 채널 안에서(따로 그룹 연결 없음) |
+| 주제 켜기 `Topics` | ✅ | chat.topics | |
+| 반응: 전체·일부·없음 `AllReactions`, `SomeReactions`, `NoReactions` | 🟡 | chat.reactions | 켬/끔만. 허용 이모지 고르기 🔴 |
+| 모양(색·이모지) `GroupAppearance` | 🔴 | | |
+| 그룹·채널 삭제 `DeleteMega`, `DeleteChannelForAll` | 🔴 | | 모두에게서 없애기 |
+| 소유권 넘기기 `EditAdminGroupTransfer` | 🟡 | chat.owner_succession | 넘기기 화면 🔴 |
+
+### 5.2 멤버 권한 (`ChannelPermissions`, `UserRestrictions*`, `SendMedia*`)
+| 권한 | 상태 | 엔진 | 메모 |
+|---|---|---|---|
+| 글 보내기 `UserRestrictionsSendText` | 🟡 | chat.restrict(발언 제한) | 모두에게 끄기 🔴 |
+| 미디어 전체 `UserRestrictionsSendMedia` | ✅ | chat.media | |
+| 사진·영상·파일·음악 따로 | 🔴 | | chat.media 하나뿐 |
+| 음성 메시지 | ✅ | chat.voice | |
+| 영상 메시지 | ✅ | chat.video_notes | 화면 🔴 |
+| 스티커·GIF | ✅ | chat.stickers, chat.gifs | |
+| 투표 | ✅ | chat.polls | |
+| 링크 미리보기 넣기 `EmbedLinks` | 🔴 | | |
+| 반응 보내기 | ✅ | chat.reactions | |
+| 멤버 추가 `UserRestrictionsInviteUsers` | ✅ | chat.member_adds | |
+| 고정 `UserRestrictionsPinMessages` | ✅ | chat.pins | |
+| 정보 바꾸기 `UserRestrictionsChangeInfo` | 🔴 | | 지금은 관리자만 |
+| 주제 만들기 | ✅ | perm topics | |
+| 느린 모드 `Slowmode*` (끔·10초~1시간) | 🟡 | chat.slow_mode | 화면 🔴 |
+| 예외(멤버별 권한) `UserRestrictionsCanDo` | 🟡 | 발언 제한 기간 ✅ | 멤버별 세부 권한 🔴 |
+| 내보낸 사람 목록 `ChannelBlacklist` | 🔴 | | |
+| 기간(1일·1주·영원 `UserRestrictionsUntilForever`) | 🟡 | | 1시간·하루·1주 ✅, 영원·직접 🔴 |
+
+### 5.3 관리자 (`EditAdmin*`)
+| 권한 | 상태 | 엔진 | 메모 |
+|---|---|---|---|
+| 관리자 지정·해제 | ✅ | | |
+| 정보 바꾸기 `EditAdminChangeGroupInfo` | 🔴 | | 역할 권한에 추가 필요 |
+| 다른 사람 메시지 삭제 | ✅ | perm delete | |
+| 멤버 내보내기 `EditAdminBanUsers` | 🟡 | | 관리자면 가능, 권한 따로 🔴 |
+| 초대·링크 `EditAdminAddUsersViaLink` | ✅ | perm add | |
+| 고정 | ✅ | perm pin | |
+| 주제 관리 | ✅ | perm topics | |
+| 익명으로 보내기 `EditAdminSendAnonymously` | 🔴 | | |
+| 관리자 추가 `EditAdminAddAdmins` | 🔴 | | 지금은 소유자만 |
+| 통화 관리·스토리 | 🔴 | | 통화·스토리 생기면 |
+| 채널: 글 올리기·다른 사람 글 수정 `EditAdminPostMessages`, `EditAdminEditMessages` | 🟡 | | 글 올리기 ✅, 남의 글 수정 🔴 |
+| 직함 `EditAdminRank` | 🟡 | 역할 이름 | 역할로 대신. 사람별 직함 🔴 |
+| 누가 지정했는지 `EditAdminPromotedBy` | 🔴 | | |
+
+### 5.4 초대 링크 (`InviteLinks`)
+| 항목 | 상태 | 엔진 | 메모 |
+|---|---|---|---|
+| 기본 링크·취소 | ✅ | chat.invite_link | |
+| 링크 여러 개·이름 `LinkNameHint` | 🔴 | | |
+| 만료 시간·사용 횟수 `LinkExpiresIn` | 🔴 | | |
+| 링크별 가입 승인 | 🟡 | chat.join_approval | 그룹 전체만 |
+| 링크로 들어온 사람 보기 | 🔴 | | |
+
+### 5.5 설정 (`ChannelSettings`)
+| 항목 | 상태 | 엔진 | 메모 |
+|---|---|---|---|
+| 가입 승인 `ApproveNewMembers` | ✅ | chat.join_approval | |
+| 멤버만 글쓰기 `ChannelSettingsJoinToSend` | ⛔ | | 비공개 그룹은 멤버만 있음 |
+| 멤버 목록 숨기기 `ChannelHideMembers` | 🔴 | | MLS에선 멤버가 서로 알아서 화면만 숨김 |
+| 강한 스팸 차단 `ChannelAntiSpam` | ⛔ | | 서버가 내용을 못 봄 |
+| 저장·전달 막기 `RestrictSaving` | ✅ | chat.forwarding, chat.screenshot_block | |
+| 채널 서명 `ChannelSignMessages`, 작성자 프로필 표시 | 🟡 | channel.signatures | 프로필 표시 🔴 |
+| 자동 번역 `AutoTranslate` | 🔴 | | 기기 안 번역 생기면 |
+| 환영 메시지 | ✅ | chat.welcome | 추가 기능 |
+
+### 5.6 멤버·관리 기록
+| 항목 | 상태 | 엔진 | 메모 |
+|---|---|---|---|
+| 멤버 목록·검색 `GroupMembers` | 🟡 | | 목록 ✅, 검색 🔴 |
+| 구독자 목록(채널, 관리자만) `ChannelMembersInfo` | 🟡 | | |
+| 관리 기록 `EventLog` | ✅ | chat.admin_log | 필터(사람·종류) `EventLogAllAdmins` 🔴, 지운 메시지 보기 🔴 |
+| 통계 | 🔴 | | 기기 안 집계 |
+| 부스트·수익 | 💰 | | |
+
+## 6. 통화
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 1:1 음성·영상 통화 `VideoCall` | 🔴 | 엔진에 없음. MLS에서 뽑은 키로 SRTP(표준) |
+| 그룹 통화·라이브 `GroupCall`, `LiveStream` | 🔴 | |
+| 화면 공유 | 🔴 | |
+
+## 7. 스토리 `Story*`
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 올리기·보기·공개 범위·하이라이트·반응 | 🔴 | 끝단 암호화로 연락처에만 |
+
+## 8. 봇·미니앱
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 봇 만들기·관리 | ✅ | 정원사(@gardenerbot), 기준 앱의 봇 관리 봇 역할 |
+| 봇 버튼 | ✅ | |
+| 인라인 봇 `InlineBots` | 🟡 | 기능 키만 |
+| 미니앱 `WebApp` | 🔴 | |
+| 봇 결제 | 💰 | |
+
+## 9. 돈 관련 (정원 결정 필요, 변호사 확인 필요)
+
+프리미엄, 스타, 선물·선물 되팔기, 지갑, 결제, 부스트·경품, 채널 수익·광고, 유료 메시지,
+제휴(어필리에이트), 아이디 경매(수집품). 규칙 5(포인트는 사람 사이로 안 옮김)와 충돌하는
+것(선물·스타 주고받기·되팔기)은 정원이 규칙을 바꾸기 전엔 만들지 않는다.
+
+## 10. 계정·기타
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 여러 계정 | 🔴 | |
+| QR 로그인(기기 연결) | ✅ | |
+| 대화 가져오기·내보내기 | 🟡 | 내보내기 ✅ |
+| 패스포트 `TelegramPassport` | ⛔ | 신분증 보관은 범위 밖 |
+| 근처 사람 | ⛔ | 기준 앱에서도 없어짐 |
+| 이름 색·프로필 색·이모지 상태 | 🔴 | 기준 앱에선 프리미엄 일부 |
+| 테마 만들기·공유 | 🔴 | |
+
+## 11. 규모: 일반 그룹 → 슈퍼그룹 → 방송 그룹, 채널 구독자
+
+기준 앱(`ActionMigrateFromGroup`, `Gigagroup*`, `BroadcastGroup*`):
+일반 그룹 최대 200명 → "슈퍼그룹으로 올리기"(관리 기록·느린 모드·주제 등 생김) → 슈퍼그룹 최대 20만 명
+→ 한도에 닿으면 "방송 그룹"으로 바꾸기 제안(관리자만 글쓰기, 되돌릴 수 없음). 채널 구독자는 무제한, 구독자 수 표시.
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 일반 그룹(작은 그룹) | ✅ | MLS 그룹, 모두 같은 키 |
+| 슈퍼그룹으로 올리기 + "올렸어요" 줄 `ActionMigrateFromGroup` | 🔴 | 우리는 같은 MLS 그룹에서 "큰 그룹" 설정을 켜는 방식(그룹 ID 유지). 기능 묶음(관리 기록·느린 모드·주제·멤버 숨기기)이 이때 열림 |
+| 큰 그룹 인원 한도 | 🟡 | 실측 2,000명까지(`docs/BENCHMARKS.md`). 1만·5만·20만 실측 후 한도 정함 |
+| 방송 그룹으로 바꾸기 `BroadcastGroupConvert` | 🔴 | 관리자만 글쓰기 + 되돌릴 수 없음 확인 대화상자 |
+| 비공개 채널 구독자 한도 | 🟡 | 지금 1,000명(`MAX_CHANNEL_MEMBERS`). 구독자 가입은 MLS 외부 가입(RFC 9420 external commit)으로 관리자가 온라인 아니어도 되게 → 한도 올림 |
+| 공개 채널 구독자 | ✅ | 서버 평문 공간이라 무제한 |
+| 구독자 수·멤버 수 표시 `ChannelSubscribers` | ✅ | |
+| 한도 도달 안내 `LimitReached*` | 🔴 | 폴더 수·폴더 안 대화 수·고정 수 한도와 안내 |
+
+## 12. 미디어 올리기
+
+| 항목 | 상태 | 메모 |
+|---|---|---|
+| 파일 한 개 최대 | ✅ | 2 GiB(`attachment.rs` MAX_FILE), 서버 설정 `MAX_ATTACHMENT_BYTES`. 기준 앱은 2 GB(유료 4 GB) |
+| 끊겨도 이어 올리기·멈춤 | ✅ | |
+| 사진 압축 보내기 / 원본 파일로 보내기 | 🟡 | 다시 인코딩(위치정보 제거) ✅, "파일로 보내기" 고르기 🔴 |
+| 앨범(최대 10개 묶음) `sendMediaGroup` | 🔴 | |
+| 영상 보내기·미리보기·스트리밍 재생 | 🔴 | 파일로만 감 |
+| 음악(제목·가수·앨범 그림) | 🔴 | |
+| 사진·영상 품질 고르기 | 🔴 | |
+| 캡션 | 🔴 | |
+| 가림 처리한 미디어(스포일러) | 🔴 | |
+| 올리는 중 미리보기 줄 | ✅ | 진행 막대 |
+
+## 13. 봇 API (기준 앱 Bot API 대조)
+
+기준: 공개 문서 core.telegram.org/bots/api 메서드 194개(2026-11-29 받음). 우리 게이트웨이는 `docs/BOT_GATEWAY.md`.
+같은 이름·같은 인자로 맞추면 기존 봇 라이브러리를 주소만 바꿔 쓸 수 있다(목표). ✅ = 지금 있음.
+
+**메시지·미디어** (56): ✅getUpdates, ✅setWebhook, ✅deleteWebhook, ✅getWebhookInfo, ✅getMe, ✅sendMessage, forwardMessage, forwardMessages, copyMessage, copyMessages, sendPhoto, sendLivePhoto, sendAudio, sendDocument, sendVideo, sendAnimation, sendVoice, sendVideoNote, sendMediaGroup, sendLocation, sendVenue, sendContact, sendPoll, sendChecklist, sendDice, sendMessageDraft, sendChatAction, setMessageReaction, getUserProfilePhotos, getUserProfileAudios, setUserEmojiStatus, getFile, pinChatMessage, unpinChatMessage, unpinAllChatMessages, getUserPersonalChatMessages, ✅answerCallbackQuery, editMessageText, editMessageCaption, editMessageMedia, editMessageLiveLocation, stopMessageLiveLocation, editMessageChecklist, editMessageReplyMarkup, stopPoll, editEphemeralMessageText, editEphemeralMessageMedia, editEphemeralMessageCaption, editEphemeralMessageReplyMarkup, deleteMessage, deleteMessages, deleteEphemeralMessage, deleteMessageReaction, deleteAllMessageReactions, sendRichMessage, sendRichMessageDraft
+
+**연결** (2): logOut, close
+
+**인라인·미니앱** (11): sendWidget, sendSharedWidget, sendChatJoinRequestWebApp, answerWidgetQuery, answerGuestQuery, answerWebAppQuery, savePreparedInlineMessage, savePreparedKeyboardButton, editMessageWidgetData, editSharedWidgetData, answerInlineQuery
+
+**💰/범위 밖** (44): sendPaidMedia, createChatSubscriptionInviteLink, editChatSubscriptionInviteLink, getUserChatBoosts, getBusinessConnection, getAvailableGifts, sendGift, giftPremiumSubscription, verifyUser, verifyChat, removeUserVerification, removeChatVerification, readBusinessMessage, deleteBusinessMessages, setBusinessAccountName, setBusinessAccountUsername, setBusinessAccountBio, setBusinessAccountProfilePhoto, removeBusinessAccountProfilePhoto, setBusinessAccountGiftSettings, getBusinessAccountStarBalance, transferBusinessAccountStars, getBusinessAccountGifts, getUserGifts, getChatGifts, getUniqueGift, convertGiftToStars, upgradeGift, transferGift, deleteBusinessAccountGift, approveSuggestedPost, declineSuggestedPost, sendInvoice, createInvoiceLink, answerShippingQuery, answerPreCheckoutQuery, getMyStarBalance, getStarTransactions, refundStarPayment, editUserStarSubscription, setPassportDataErrors, sendGame, setGameScore, getGameHighScores
+
+**채팅 관리** (28): banChatMember, unbanChatMember, restrictChatMember, promoteChatMember, setChatAdministratorCustomTitle, setChatMemberTag, banChatSenderChat, unbanChatSenderChat, setChatPermissions, exportChatInviteLink, createChatInviteLink, editChatInviteLink, revokeChatInviteLink, approveChatJoinRequest, declineChatJoinRequest, answerChatJoinRequestQuery, setChatPhoto, deleteChatPhoto, setChatTitle, setChatDescription, ✅leaveChat, getChat, getChatAdministrators, getChatMemberCount, getChatMember, getChatShareThemeBackdrops, setChatMenuButton, getChatMenuButton
+
+**스티커** (19): setChatStickerSet, deleteChatStickerSet, getForumTopicIconStickers, sendSticker, getStickerSet, getCustomEmojiStickers, uploadStickerFile, createNewStickerSet, addStickerToSet, setStickerPositionInSet, deleteStickerFromSet, replaceStickerInSet, setStickerEmojiList, setStickerKeywords, setStickerMaskPosition, setStickerSetTitle, setStickerSetThumbnail, setCustomEmojiStickerSetThumbnail, deleteStickerSet
+
+**주제** (12): createForumTopic, editForumTopic, closeForumTopic, reopenForumTopic, deleteForumTopic, unpinAllForumTopicMessages, editGeneralForumTopic, closeGeneralForumTopic, reopenGeneralForumTopic, hideGeneralForumTopic, unhideGeneralForumTopic, unpinAllGeneralForumTopicMessages
+
+**봇 자신** (18): getManagedBotToken, replaceManagedBotToken, getManagedBotAccessSettings, setManagedBotAccessSettings, setMySettings, setMyCommands, deleteMyCommands, getMyCommands, setMyName, getMyName, setMyDescription, getMyDescription, setMyShortDescription, getMyShortDescription, setMyProfilePhoto, removeMyProfilePhoto, setMyDefaultAdministratorRights, getMyDefaultAdministratorRights
+
+**스토리** (4): postStory, repostStory, editStory, deleteStory
+
+## 넣는 순서 (W2부터)
+
+1. W2 화면 점검: 모든 화면의 폰트·간격·겹침을 기준 앱과 대조해 고침(스크린샷 전부).
+2. W3 대화방 빈칸: 인용 답장, 링크 미리보기, 앨범, 퀴즈·할 일, 연락처 보내기, 밑줄·링크 서식, 느린 모드, 메시지 자동 삭제 기본값.
+3. W4 설정 빈칸: 알림과 소리 전체, 데이터와 저장공간 전체, 대화 배경·색 테마, 개인정보 세부(모두/연락처/아무도 + 예외), 소개·생일.
+4. W5 목록: 여러 대화 선택, 밀어서 동작, 보관함 설정, 해시태그·날짜 검색, 공유 폴더.
+5. W6 영상 메시지, 음성→글자(기기 안), 기기 안 번역.
+6. W7 스토리(끝단 암호화).
+7. W8 통화(1:1 → 그룹).
+8. W9 미니앱·인라인 봇, 여러 계정, 패스키.
+9. W10 규모: 큰 그룹 설정·방송 그룹·외부 가입 채널, 1만~20만 실측.
+10. W11 미디어: 앨범·영상·음악·캡션·품질.
+11. W12 봇 API: 13장의 💰 아닌 메서드 전부(메시지·미디어 → 채팅 관리 → 주제 → 스티커 → 봇 자신 → 인라인·미니앱).

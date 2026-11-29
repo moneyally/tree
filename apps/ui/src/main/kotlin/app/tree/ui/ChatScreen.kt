@@ -550,6 +550,16 @@ private fun MessageBubble(
                     m.sharedBy?.let { Text(t("$it 님이 공유", "Shared by $it"), style = MaterialTheme.typography.labelMedium, color = extra.bubbleMeta) }
                     m.replyTo?.let { id -> ReplyQuote(byId[id], state, mine) { if (!selecting) onJump(id) } }
                     when {
+                        // Ghost mode: what someone else deleted, faded, with a bin mark.
+                        m.deleted && state.ghosts[m.id]?.any { it.kind == "deleted" } == true -> {
+                            val was = state.ghosts[m.id]!!.last { it.kind == "deleted" }.text ?: Format.preview(m)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Delete, null, tint = extra.danger.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(t("상대가 삭제함", "Deleted by sender"), style = MaterialTheme.typography.labelMedium, color = extra.danger.copy(alpha = 0.8f))
+                            }
+                            TextWithMeta(AnnotatedString(was), textColor.copy(alpha = 0.5f), m, mine, state, replyCount)
+                        }
                         m.deleted -> TextWithMeta(AnnotatedString(t("삭제된 메시지입니다", "This message was deleted")), extra.bubbleMeta, m, mine, state, replyCount)
                         m.kind == "file" && (m.file?.viewOnce == true || (m.file == null && state.files[m.id] == null && m.text == null)) -> { ViewOnceContent(model, platform, m, mine, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "file" && m.file?.voice == true -> { VoiceContent(model, platform, m, mine, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
@@ -673,16 +683,18 @@ private fun WhoReactedDialog(state: UiState, m: Message, me: String?, onClose: (
 /** The answered message, quoted above the reply; tap to go to it. */
 @Composable
 private fun ReplyQuote(original: Message?, state: UiState, mine: Boolean, onClick: () -> Unit) {
-    val accent = if (original != null) nameColor(original.sender) else extra.bubbleMeta
+    // As in the reference theme: in my bubble one fixed colour (chat_outReply*), in others' the sender's colour.
+    val accent = if (mine) extra.replyMineLine else if (original != null) nameColor(original.sender) else extra.bubbleMeta
+    val nameInk = if (mine) extra.replyMineName else accent
     Row(
-        Modifier.padding(top = 2.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = if (mine) 0.20f else 0.14f))
+        Modifier.padding(top = 2.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.14f))
             .clickable(enabled = original != null, onClick = onClick),
     ) {
         Box(Modifier.width(3.dp).height(40.dp).background(accent))
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(original?.let { state.names[it.sender] ?: it.sender.take(6) } ?: t("메시지", "Message"), color = accent, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Text(original?.let { state.names[it.sender] ?: it.sender.take(6) } ?: t("메시지", "Message"), color = nameInk, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             Text(original?.let { if (it.deleted) t("삭제된 메시지", "Deleted message") else Format.preview(it) } ?: t("이전 메시지", "Earlier message"),
-                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = extra.bubbleMeta)
+                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
         }
     }
 }
@@ -711,13 +723,39 @@ private fun metaText(m: Message, replyCount: Int): String =
     (if (replyCount > 0) "↩ $replyCount  " else "") + (if (m.edited) t("수정됨 ", "edited ") else "") + Format.clock(m.receivedAt)
 
 @Composable
-private fun MetaRow(m: Message, mine: Boolean, state: UiState, replyCount: Int, modifier: Modifier = Modifier, color: Color = extra.bubbleMeta) {
+private fun MetaRow(m: Message, mine: Boolean, state: UiState, replyCount: Int, modifier: Modifier = Modifier, color: Color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta) {
     Row(modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (replyCount > 0) {
             Icon(Icons.AutoMirrored.Rounded.Reply, t("답장", "Replies"), tint = color, modifier = Modifier.size(13.dp))
             Text(" $replyCount  ", style = MaterialTheme.typography.labelSmall, color = color)
         }
-        if (m.edited) Text(t("수정됨 ", "edited "), style = MaterialTheme.typography.labelSmall, color = color)
+        if (m.edited) {
+            // Ghost mode: earlier versions kept; tap to see them.
+            val earlier = state.ghosts[m.id]?.filter { it.kind == "edit" }.orEmpty()
+            var history by remember { mutableStateOf(false) }
+            Text(t("수정됨 ", "edited "), style = MaterialTheme.typography.labelSmall, color = color,
+                textDecoration = if (earlier.isNotEmpty()) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                modifier = if (earlier.isNotEmpty()) Modifier.clickable { history = true } else Modifier)
+            if (history) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { history = false },
+                title = { Text(t("수정 기록", "Edit history")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        earlier.forEach { e ->
+                            Column {
+                                Text(Format.stamp(e.at), style = MaterialTheme.typography.labelMedium, color = extra.muted)
+                                Text(e.text ?: "", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Column {
+                            Text(t("지금", "Now"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(m.text ?: "", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { history = false }) { Text(t("닫기", "Close")) } },
+            )
+        }
         Text(Format.clock(m.receivedAt), style = MaterialTheme.typography.labelSmall, color = color)
         if (mine) {
             Spacer(Modifier.width(3.dp))
@@ -725,7 +763,7 @@ private fun MetaRow(m: Message, mine: Boolean, state: UiState, replyCount: Int, 
                 "pending" -> Icon(Icons.Rounded.Schedule, t("보내는 중", "Sending"), tint = color, modifier = Modifier.size(14.dp))
                 "failed" -> Icon(Icons.Rounded.ErrorOutline, t("보내지 못함", "Not sent"), tint = extra.danger, modifier = Modifier.size(14.dp))
                 else -> Icon(if (m.id in state.readMine) Icons.Rounded.DoneAll else Icons.Rounded.Done, if (m.id in state.readMine) t("읽음", "Read") else t("보냄", "Sent"),
-                    tint = if (m.id in state.readMine) MaterialTheme.colorScheme.primary else color, modifier = Modifier.size(15.dp))
+                    tint = if (m.id in state.readMine && color != Color.White) extra.readTick else color, modifier = Modifier.size(15.dp))
             }
         }
     }

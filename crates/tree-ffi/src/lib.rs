@@ -397,6 +397,16 @@ impl From<Event> for TreeEvent {
     }
 }
 
+/// Ghost mode: what a message said before someone else deleted ("deleted")
+/// or edited ("edit") it; kept on this device only.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GhostCopy {
+    pub id: String,
+    pub kind: String,
+    pub at: i64,
+    pub text: Option<String>,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Message {
     pub id: String,
@@ -1021,6 +1031,19 @@ impl TreeSession {
 
     pub fn delete_for_all(&self, group: String, id: String) -> R<()> {
         Ok(self.s().delete_for_all(&unhex(&group, "group")?, &id)?)
+    }
+
+    /// Ghost copies of a chat, oldest first (`user.ghost_keep_deleted`, `user.ghost_keep_edits`).
+    pub fn ghost_copies(&self, group: String) -> R<Vec<GhostCopy>> {
+        Ok(self.s().ghost_copies(&unhex(&group, "group")?)?.into_iter()
+            .map(|c| GhostCopy { id: c.id, kind: c.kind, at: c.at, text: c.text })
+            .collect())
+    }
+
+    /// Forgets ghost copies of one chat, or of all chats (`group` None). Returns how many.
+    pub fn ghost_clear(&self, group: Option<String>) -> R<u32> {
+        let g = group.map(|g| unhex(&g, "group")).transpose()?;
+        Ok(self.s().ghost_clear(g.as_deref())? as u32)
     }
 
     pub fn react(&self, group: String, id: String, emoji: String, remove: bool) -> R<()> {

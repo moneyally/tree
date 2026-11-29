@@ -81,7 +81,21 @@ CREATE TABLE tree_outbox (                     -- messages being sent (v5, PROTO
     created_at INTEGER NOT NULL,
     last_error TEXT                   -- error text of the last attempt, no content
 );
+CREATE TABLE tree_ghost (                      -- ghost mode copies, this device only (v6)
+    group_id BLOB NOT NULL,
+    id       TEXT NOT NULL,               -- the tree_messages row it was taken from
+    kind     TEXT NOT NULL CHECK (kind IN ('deleted', 'edit')),
+    at       INTEGER NOT NULL,            -- when it was deleted or edited (this device's clock)
+    text     TEXT,                        -- what it said before
+    data     BLOB,
+    seq      INTEGER PRIMARY KEY AUTOINCREMENT
+);
+CREATE INDEX tree_ghost_msg ON tree_ghost(group_id, id);
 ```
+
+`tree_ghost`: filled only while `user.ghost_keep_deleted` /
+`user.ghost_keep_edits` are applied, and only for what someone else deleted
+or edited. Never synced or sent; the user clears it per chat or all.
 
 `tree_outbox`: a `sent` row keeps only ids, key and state (for the
 history's "sent" mark and idempotent enqueue) and is deleted 30 days after

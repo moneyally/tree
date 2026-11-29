@@ -4,7 +4,7 @@ package app.tree.shared
 internal object GardenerStrings {
     val ko = mapOf(
         "gardener_name" to "정원사",
-        "gardener_about" to "봇과 스티커 팩을 만들어 주는 Tree 기본 봇",
+        "gardener_about" to "봇과 스티커 팩을 만들어 주는 Secretgram 기본 봇",
         "gardener_hello" to "안녕하세요, 정원사예요.\n봇이나 스티커 팩을 만들고 관리해 드려요. 이 대화는 이 기기 안에서만 처리돼요.\n\n아래에서 고르거나 / 를 눌러 명령을 보세요.",
         "g_cmd_newbot" to "새 봇 만들기",
         "g_cmd_mybots" to "내 봇 목록",

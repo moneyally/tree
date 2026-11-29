@@ -8,7 +8,7 @@ object Strings {
     var lang: Lang = if (java.util.Locale.getDefault().language == "ko") Lang.KO else Lang.EN
 
     private val ko = mapOf(
-        "app" to "트리",
+        "app" to "Secretgram",
         "someone" to "누군가",
         "create" to "새 계정 만들기",
         "open" to "열기",
@@ -166,7 +166,7 @@ object Strings {
     ) + RichStrings.ko + DeviceStrings.ko + GroupStrings.ko + PublicStrings.ko + BotStrings.ko + QrStrings.ko + GardenerStrings.ko
 
     private val en = mapOf(
-        "app" to "Tree",
+        "app" to "Secretgram",
         "someone" to "Someone",
         "create" to "Create account",
         "open" to "Open",

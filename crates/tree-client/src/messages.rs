@@ -398,6 +398,9 @@ impl Session {
             }
             Payload::Edit { id, text } => match self.changeable_by(gid, &id, &from, "chat.edit")? {
                 Ok(m) if m.kind == "text" => {
+                    if self.is_applied("user.ghost_keep_edits")? {
+                        self.client.ghost_keep(gid, &id, "edit", now())?;
+                    }
                     self.client.edit_message(gid, &id, &text, now(), franking.as_deref())?;
                     events.push(Event::Edited { group: gid.to_vec(), id, from, text });
                 }
@@ -411,12 +414,16 @@ impl Session {
                     && self.member_may(gid, &from, tree_core::group_settings::perm::DELETE)? =>
             {
                 let author = self.client.message(gid, &id)?.map(|m| m.sender);
+                self.ghost_before_delete(gid, &id)?;
                 self.client.delete_message(gid, &id)?;
                 self.log_admin(gid, &from, "delete", author, Some(id.clone()))?;
                 events.push(Event::Deleted { group: gid.to_vec(), id, from });
             }
             Payload::Delete { id } => match self.changeable_by(gid, &id, &from, "chat.delete_for_all")? {
                 Ok(_) => {
+                    if from != self.member_id() {
+                        self.ghost_before_delete(gid, &id)?;
+                    }
                     self.client.delete_message(gid, &id)?;
                     events.push(Event::Deleted { group: gid.to_vec(), id, from });
                 }
@@ -521,5 +528,27 @@ mod tests {
     #[test]
     fn default_window_is_a_day() {
         assert_eq!(super::DEFAULT_WINDOW, 86_400);
+    }
+}
+
+impl Session {
+    /// Ghost mode (`user.ghost_keep_deleted`): what someone else deleted
+    /// stays readable on this device, kept in `tree_ghost`.
+    fn ghost_before_delete(&self, gid: &[u8], id: &str) -> Result<(), Error> {
+        if self.is_applied("user.ghost_keep_deleted")? {
+            self.client.ghost_keep(gid, id, "deleted", now())?;
+        }
+        Ok(())
+    }
+
+    /// Ghost copies of one chat, oldest first: what messages said before
+    /// someone else deleted or edited them.
+    pub fn ghost_copies(&self, gid: &[u8]) -> Result<Vec<tree_core::storage::messages::GhostCopy>, Error> {
+        Ok(self.client.ghost_copies(gid)?)
+    }
+
+    /// Forgets the ghost copies of one chat, or all (`None`).
+    pub fn ghost_clear(&self, gid: Option<&[u8]>) -> Result<usize, Error> {
+        Ok(self.client.ghost_clear(gid)?)
     }
 }

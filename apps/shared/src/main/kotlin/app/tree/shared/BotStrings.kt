@@ -6,7 +6,7 @@ internal object BotStrings {
         "bots" to "봇",
         "bot_badge" to "봇",
         "bot_factory" to "봇 만들기",
-        "bot_factory_note" to "Tree는 봇을 실행하지 않습니다. 봇은 만든 사람이 자기 서버에서 봇 게이트웨이로 실행합니다. 게이트웨이를 운영하는 사람은 봇이 받는 모든 메시지를 읽습니다.",
+        "bot_factory_note" to "Secretgram은 봇을 실행하지 않습니다. 봇은 만든 사람이 자기 서버에서 봇 게이트웨이로 실행합니다. 게이트웨이를 운영하는 사람은 봇이 받는 모든 메시지를 읽습니다.",
         "bot_username" to "봇 사용자 이름 (bot으로 끝남)",
         "bot_create" to "만들기",
         "bot_token" to "봇 토큰",

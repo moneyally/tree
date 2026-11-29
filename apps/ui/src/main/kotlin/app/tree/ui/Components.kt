@@ -96,15 +96,16 @@ fun initials(name: String): String {
 fun CountBadge(count: Int, muted: Boolean) {
     if (count <= 0) return
     Box(
-        Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp).clip(RoundedCornerShape(11.dp))
+        // Reference counter (CHATLIST_SPEC §4-6): 20.666 dp high, 6.333 dp sides, radius 11.5, 13 sp bold white.
+        Modifier.defaultMinSize(minWidth = 20.666.dp, minHeight = 20.666.dp).clip(RoundedCornerShape(11.5.dp))
             .background(if (muted) extra.badgeMuted else MaterialTheme.colorScheme.primary)
-            .padding(horizontal = 7.dp),
+            .padding(horizontal = 6.333.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (count > 999) "999+" else count.toString(),
             color = if (muted) Color.White else MaterialTheme.colorScheme.onPrimary,
-            style = MaterialTheme.typography.labelSmall,
+            fontSize = 13.sp, fontWeight = FontWeight.Medium,
         )
     }
 }

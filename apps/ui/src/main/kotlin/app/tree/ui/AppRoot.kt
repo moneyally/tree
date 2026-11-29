@@ -52,6 +52,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.luminance
 import app.tree.shared.AppModel
 import app.tree.shared.UiState
 import app.tree.shared.qr.CodeKind
@@ -192,54 +197,74 @@ private fun HomeTabs(model: AppModel, platform: TreePlatform, nav: TreeNav, stat
             Tab.PROFILE -> ProfileScreen(model, platform, nav, state)
         }
         // The reference app's 60 dp fade under the tabs (MainTabsActivity fadeView): lists end softly instead of showing through.
-        val bg = MaterialTheme.colorScheme.background
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.35f to bg, 1f to bg))
-                .navigationBarsPadding().height(Dims.mainTabs + 16.dp + 24.dp),
-        )
-        FloatingTabBar(nav, state, Modifier.align(Alignment.BottomCenter))
+        // The chat list draws its own, under its compose button (the button sits above the fade).
+        if (nav.tab != Tab.CHATS) TabsFade(Modifier.align(Alignment.BottomCenter))
+        FloatingTabBar(model, platform, nav, state, Modifier.align(Alignment.BottomCenter))
     }
 }
 
-/** The floating rounded tab bar at the bottom. */
+/** The 60 dp fade above the tab bar (MainTabsActivity fadeView). */
 @Composable
-private fun FloatingTabBar(nav: TreeNav, state: UiState, modifier: Modifier) {
+internal fun TabsFade(modifier: Modifier, bg: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.background) {
+    Box(
+        modifier.fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.35f to bg, 1f to bg))
+            .navigationBarsPadding().height(Dims.mainTabs + 16.dp + 24.dp),
+    )
+}
+
+/**
+ * The floating glass tab bar (CHATLIST_SPEC §7): a pill about 329 × 57 dp, radius 28,
+ * 7.7 dp above the navigation bar, centred; selected tab a pill at 9 %; chats badge
+ * 16 dp (radius 8, 10 sp bold) 11 dp right of the tab centre; profile shows my photo.
+ */
+@Composable
+private fun FloatingTabBar(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, modifier: Modifier) {
     val unread = state.chats.count { (it.unread > 0 || it.markedUnread) && !it.muted && !it.archived }
-    // Reference (MainTabsActivity, GlassTabView): 56 dp high, 8 dp from the edges, centred, each tab at most 84 dp, labels 12.
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    val fill = if (dark) androidx.compose.ui.graphics.Color(0xD9232324) else androidx.compose.ui.graphics.Color(0xD9FFFFFF)
+    val rimTop = if (dark) androidx.compose.ui.graphics.Color(0x06FFFFFF) else androidx.compose.ui.graphics.Color(0x11000000)
+    val rimBottom = if (dark) androidx.compose.ui.graphics.Color(0x11FFFFFF) else androidx.compose.ui.graphics.Color(0x20000000)
+    val unselected = if (dark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF1A1D21)
+    val selIcon = if (dark) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color(0xFF1A91E6)
+    val selText = if (dark) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color(0xFF0D7FCF)
+    val shape = RoundedCornerShape(28.dp)
+    val myPhoto = rememberPhoto(platform, "me", model.rich.state.collectAsState().value.myPhoto?.bytes, 96)
     Row(
-        modifier.navigationBarsPadding().padding(8.dp).widthIn(max = 344.dp).fillMaxWidth().height(Dims.mainTabs)
-            .shadow(10.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(extra.navBar)
-            .padding(horizontal = 4.dp),
+        modifier.navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 7.7.dp).widthIn(max = 329.dp).fillMaxWidth().height(56.7.dp)
+            .shadow(2.667.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0x20000000), spotColor = androidx.compose.ui.graphics.Color(0x20000000))
+            .clip(shape).background(fill)
+            .border(0.4.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+            .padding(horizontal = 4.33.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         Tab.entries.forEach { tab ->
             val selected = nav.tab == tab
-            Column(
+            Box(
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
-                    .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .background(if (selected) selIcon.copy(alpha = 0.09f) else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { nav.tab = tab; nav.home() },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
             ) {
-                Box {
-                    Icon(
-                        if (selected) tab.on else tab.off, contentDescription = t(tab.ko, tab.en),
-                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    if (tab == Tab.CHATS && unread > 0) {
-                        Box(Modifier.align(Alignment.TopEnd).padding(start = 18.dp).size(17.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                            Text(if (unread > 99) "99" else unread.toString(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
-                        }
+                if (tab == Tab.PROFILE) Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp)) { Avatar(state.name, state.account, 22.dp, image = myPhoto) }
+                else Icon(
+                    if (selected) tab.on else tab.off, contentDescription = t(tab.ko, tab.en),
+                    tint = if (selected) selIcon else unselected,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp).size(24.dp),
+                )
+                Text(
+                    t(tab.ko, tab.en), fontSize = 12.sp, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1,
+                    color = if (selected) selText else unselected,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.33.dp),
+                )
+                if (tab == Tab.CHATS && unread > 0) {
+                    Box(
+                        Modifier.align(Alignment.TopCenter).offset(x = 11.dp + 8.dp, y = 2.dp).height(16.dp).widthIn(min = 16.dp)
+                            .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("%,d".format(unread), color = androidx.compose.ui.graphics.Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
                     }
                 }
-                Spacer(Modifier.height(1.dp))
-                Text(
-                    t(tab.ko, tab.en), style = TgText.tabLabel, maxLines = 1,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
             }
         }
     }

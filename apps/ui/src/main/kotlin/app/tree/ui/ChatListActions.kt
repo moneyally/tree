@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.luminance
 import app.tree.shared.AppModel
 import app.tree.shared.Chat
 import app.tree.shared.Looks
@@ -123,7 +124,7 @@ internal fun SwipeToAct(enabled: Boolean, onAct: () -> Unit, content: @Composabl
             }
         }
         Box(
-            Modifier.offset { IntOffset(dx.roundToInt(), 0) }.background(MaterialTheme.colorScheme.background)
+            Modifier.offset { IntOffset(dx.roundToInt(), 0) }.background(if (MaterialTheme.colorScheme.background.luminance() < 0.4f) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.White)
                 .draggable(
                     rememberDraggableState { d -> dx = (dx + d).coerceIn(-width, 0f) }, Orientation.Horizontal, enabled = enabled,
                     onDragStopped = {

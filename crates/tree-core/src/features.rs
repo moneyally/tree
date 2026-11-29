@@ -744,7 +744,8 @@ pub fn standard_features() -> Vec<Feature> {
         feat("user.recovery_phrase", User, Released, 1),
         feat("user.note_to_self", User, Applied, 1),
         feat("user.folders", User, Applied, 1),
-        feat("user.default_folders", User, Applied, 1),
+        // Off by default as in the reference (it suggests folders, never makes them); still in 설정.
+        feat("user.default_folders", User, Released, 1),
         // Chat list (device only): drafts kept per chat; a new message
         // brings an archived chat back unless it is muted; a link (and QR
         // code) that finds the @username, resettable (PROTOCOL.md 8.4).

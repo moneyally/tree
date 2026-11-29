@@ -72,6 +72,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.luminance
 import app.tree.shared.AppModel
 import app.tree.shared.Chat
 import app.tree.shared.UiState
@@ -117,7 +120,19 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // The compose button hides while scrolling down and comes back on the way up (CHATLIST_SPEC §8).
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var fabShown by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(listState) {
+        var last = 0
+        androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex * 10_000 + listState.firstVisibleItemScrollOffset }.collect { pos ->
+            if (pos > last + 8) fabShown = false else if (pos < last - 8 || pos == 0) fabShown = true
+            last = pos
+        }
+    }
+    // The chat list is on windowBackgroundWhite: #FFFFFF by day, #181819 at night (CHATLIST_SPEC §1).
+    val listBg = if (MaterialTheme.colorScheme.background.luminance() < 0.4f) MaterialTheme.colorScheme.background else Color.White
+    Box(Modifier.fillMaxSize().background(listBg)) {
         Column(Modifier.fillMaxSize()) {
             if (picked.isNotEmpty()) {
                 ChatSelectionBar(model, state, pickedChats, ::closePick,
@@ -131,18 +146,43 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     IconButton(onClick = { searching = false; query = ""; model.device.clearSearch() }) { Icon(Icons.Rounded.Close, t("닫기", "Close")) }
                 }
             } else {
-                BigHeader("Secretgram") {
-                    IconButton(onClick = { nav.push(Route.Scan(CodeKind.USERNAME)) }) { Icon(Icons.Rounded.QrCodeScanner, t("QR로 친구 추가", "Add friend by QR")) }
-                    IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, t("검색", "Search")) }
+                // Reference header (CHATLIST_SPEC §2): 56 dp, our logo and name where the
+                // reference has its wordmark, and ⋮ only (the search pill below replaces the icon).
+                var topMenu by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Logo(26.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Secretgram", fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Box {
+                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Rounded.MoreVert, t("더 보기", "More")) }
+                        DropdownMenu(topMenu, { topMenu = false }) {
+                            DropdownMenuItem({ Text(t("QR로 친구 추가", "Add friend by QR")) }, leadingIcon = { Icon(Icons.Rounded.QrCodeScanner, null) }, onClick = { topMenu = false; nav.push(Route.Scan(CodeKind.USERNAME)) })
+                            DropdownMenuItem({ Text(t("모두 읽음으로 표시", "Mark all as read")) }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) }, onClick = {
+                                topMenu = false; scope.launch { list.filter { it.unread > 0 || it.markedUnread }.forEach { model.markChatRead(it.id) } }
+                            })
+                        }
+                    }
                 }
                 FolderChips(model, state) { nav.push(Route.FolderEdit(it)) }
+                // Search pill (§3): 40 dp, 11 dp from the edges, radius 20, text colour at 7 % (night) / 5 % (day).
+                val ink = MaterialTheme.colorScheme.onSurface
+                val night = MaterialTheme.colorScheme.background.luminance() < 0.4f
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 4.dp).height(40.dp).clip(RoundedCornerShape(20.dp))
+                        .background(ink.copy(alpha = if (night) 0.07f else 0.05f)).clickable { searching = true }.padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Search, null, tint = ink.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(t("대화 검색", "Search Chats"), fontSize = 15.sp, color = ink.copy(alpha = 0.5f))
+                }
             }
             if (searching && query.isNotBlank()) {
                 if (botMotherMatches(query)) BotMotherRow(model) { nav.push(Route.BotMother) }
                 SearchResults(model, nav, state, search.results)
                 return@Column
             }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 110.dp)) {
                 if (requests.isNotEmpty() && !state.showArchived) {
                     item {
                         RequestsBanner(requests.size) { model.showArchived(false); scope.launch { model.openChat(requests.first().id) }; nav.push(Route.Chat(requests.first().id)) }
@@ -169,13 +209,12 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                                 Box(Modifier.size(Dims.dialogAvatar).clip(CircleShape).background(extra.archive), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Archive, null, tint = Color.White) }
                                 Spacer(Modifier.width(13.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(t("보관된 대화", "Archived Chats"), style = TgText.dialogName)
+                                    Text(t("보관한 대화", "Archived Chats"), style = TgText.dialogName)
                                     Text(state.chats.filter { it.archived }.joinToString(", ") { it.title }, style = TgText.dialogMessage, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 val n = state.chats.count { it.archived && (it.unread > 0 || it.markedUnread) }
                                 if (n > 0) CountBadge(n, true)
                             }
-                            HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = 72.dp), thickness = Dims.hairline, color = extra.divider)
                             DropdownMenu(archMenu, { archMenu = false }) {
                                 DropdownMenuItem({ Text(t("보관함 설정", "Archive settings")) }, leadingIcon = { Icon(Icons.Rounded.Settings, null) }, onClick = { archMenu = false; nav.push(Route.Settings("archive")) })
                             }
@@ -201,11 +240,15 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             }
         }
         // New chat: pencil button with a small menu.
-        Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 22.dp, bottom = 96.dp)) {
+        TabsFade(Modifier.align(Alignment.BottomCenter), listBg)
+        // Reference compose button: 48 dp, 20 dp from the right, 14 dp above the tab bar.
+        androidx.compose.animation.AnimatedVisibility(fabShown, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 64.4.dp + 14.dp),
+            enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut()) {
+        Box {
             FloatingActionButton(
-                onClick = { fabMenu = true }, shape = CircleShape,
+                onClick = { fabMenu = true }, shape = CircleShape, modifier = Modifier.size(48.dp),
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) { Icon(Icons.Rounded.Edit, t("새 대화", "New chat")) }
+            ) { Icon(Icons.Rounded.Edit, t("새 대화", "New chat"), modifier = Modifier.size(24.dp)) }
             DropdownMenu(fabMenu, { fabMenu = false }) {
                 DropdownMenuItem({ Text(t("새 그룹", "New group")) }, leadingIcon = { Icon(Icons.Rounded.GroupAdd, null) }, onClick = { fabMenu = false; nav.push(Route.NewGroup) })
                 DropdownMenuItem({ Text(t("QR로 친구 추가", "Add friend by QR")) }, leadingIcon = { Icon(Icons.Rounded.QrCodeScanner, null) }, onClick = { fabMenu = false; nav.push(Route.Scan(CodeKind.USERNAME)) })
@@ -216,6 +259,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     scope.launch { model.openNotes()?.let { nav.push(Route.Chat(it)) } }
                 })
             }
+        }
         }
     }
     UndoBarHost(pending) { pending = null }
@@ -342,7 +386,7 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Text(c.title, style = TgText.dialogName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (c.channel) { Spacer(Modifier.width(6.dp)); Tag(t("채널", "Channel"), MaterialTheme.colorScheme.primary) }
-                        if (c.muted) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.NotificationsOff, t("알림 꺼짐", "Muted"), tint = extra.muted, modifier = Modifier.size(15.dp)) }
+                        if (c.muted) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.NotificationsOff, t("알림 꺼짐", "Muted"), tint = extra.muted.copy(alpha = 0.7f), modifier = Modifier.size(12.dp)) }
                     }
                     Spacer(Modifier.width(8.dp))
                     if (last != null && last.sender == me) {
@@ -351,10 +395,22 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                             "failed" -> Icons.Rounded.ErrorOutline
                             else -> if (last.id in state.readMine) Icons.Rounded.DoneAll else Icons.Rounded.Done
                         }
-                        Icon(tick, null, tint = if (last.status == "failed") extra.danger else MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        // chats_sentCheck: day #46AA36, night #46ADF3 (CHATLIST_SPEC §4-3).
+                        val dark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+                        Icon(tick, null, tint = if (last.status == "failed") extra.danger else if (dark) Color(0xFF46ADF3) else Color(0xFF46AA36), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
                     }
-                    Text(last?.let { Format.listTime(it.receivedAt) } ?: "", style = TgText.dialogTime, color = extra.muted)
+                    val hot = (c.unread > 0 || c.markedUnread) && !c.muted
+                    val timeInk = if (hot) MaterialTheme.colorScheme.primary else extra.muted
+                    val time = last?.let { Format.listTime(it.receivedAt) } ?: ""
+                    if (c.pinned && time.isNotEmpty()) {
+                        // Pinned (§4-4): pin + time in a 17 dp chip, radius 8.5, the time colour at 27/255.
+                        Row(Modifier.height(17.dp).clip(RoundedCornerShape(8.5.dp)).background(timeInk.copy(alpha = 27f / 255f)).padding(start = 4.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.PushPin, t("고정됨", "Pinned"), tint = if (hot) MaterialTheme.colorScheme.primary else extra.muted, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(2.dp))
+                            Text(time, style = TgText.dialogTime, color = timeInk, fontWeight = if (hot) FontWeight.Medium else null)
+                        }
+                    } else Text(time, style = TgText.dialogTime, color = timeInk, fontWeight = if (hot) FontWeight.Medium else null)
                 }
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -377,14 +433,13 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                     } else {
                         Text(preview, color = extra.muted, style = TgText.dialogMessage, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
-                    if (c.pinned && c.unread == 0) Icon(Icons.Rounded.PushPin, t("고정됨", "Pinned"), tint = extra.muted, modifier = Modifier.size(16.dp))
                     if (c.markedUnread && c.unread == 0) Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                     Spacer(Modifier.width(4.dp))
                     CountBadge(c.unread, c.muted)
                 }
             }
         }
-        HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = 72.dp), thickness = Dims.hairline, color = extra.divider)
+        // No divider lines between rows in the reference's current design (CHATLIST_SPEC §4-7).
         // The pick mark on the photo.
         if (selected) Box(
             Modifier.align(Alignment.CenterStart).padding(start = 11.dp + Dims.dialogAvatar - 20.dp, top = 30.dp).size(22.dp).clip(CircleShape)
@@ -457,6 +512,5 @@ internal fun BotMotherRow(model: AppModel, onClick: () -> Unit) {
                     style = TgText.dialogMessage, color = extra.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
-        HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = 72.dp), thickness = Dims.hairline, color = extra.divider)
     }
 }

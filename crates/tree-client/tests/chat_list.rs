@@ -233,6 +233,8 @@ fn drafts() {
 fn unread_markers() {
     let env = Env::new("unreadmark");
     let (_alice, mut bob, g) = pair(&env);
+    // The preset folders are off by default (as in the reference); turn them on.
+    bob.apply_feature("user.default_folders", None).unwrap();
     let in_unread = |b: &mut Session| b.folders().unwrap().into_iter().find(|f| f.kind == "unread").unwrap().chats.contains(&hex::encode(&g));
     assert!(!bob.is_marked_unread(&g).unwrap());
     assert!(!in_unread(&mut bob));

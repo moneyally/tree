@@ -50,6 +50,7 @@ pub mod stickers;
 pub mod sticker_lists;
 pub mod storage_clean;
 pub mod storage_usage;
+pub mod stories;
 pub mod topics;
 pub mod username;
 pub mod wallpaper;
@@ -274,6 +275,10 @@ pub enum Event {
     /// The bot answered this device's button press `id`: show `text` (as a
     /// dialog with `alert`), if any.
     CallbackAnswer { group: Vec<u8>, id: String, text: Option<String>, alert: bool },
+    /// Stories changed (`stories.rs`): `kind` is `posted` (new or edited),
+    /// `deleted`, `viewed` or `reaction` (an own story, `owner` is this
+    /// account) or `reply`. `notify`: a new story the user did not mute.
+    Story { group: Vec<u8>, owner: String, id: String, kind: String, notify: bool },
 }
 
 /// Recovery as the server has it (PROTOCOL.md 8.6).
@@ -1626,6 +1631,14 @@ impl Session {
             Some(Payload::CallbackAnswer { id, to, text, alert }) => self.on_callback_answer(gid, from, id, to, text, alert, events)?,
             // Only keeps a bot's ratchet in reach (`bots.rs`): nothing to do.
             Some(Payload::LaneTick) => {}
+            Some(
+                p @ (Payload::Story(_)
+                | Payload::StoryDelete { .. }
+                | Payload::StoryView { .. }
+                | Payload::StoryUnview { .. }
+                | Payload::StoryReact { .. }
+                | Payload::StoryReply { .. }),
+            ) => self.on_story_payload(gid, from, p, events)?,
             Some(Payload::Franked { .. }) | None => events.push(Event::Dropped { reason: format!("unsupported message from {}", &from.to_hex()[..8]) }),
         }
         Ok(())

@@ -65,6 +65,12 @@ interface TreePlatform {
      */
     fun pickPhotos(onPicked: (List<PickedPhoto>) -> Unit) { pickPhotoToEdit { r, n -> onPicked(listOf(PickedPhoto(r, n))) } }
 
+    /** This device has a camera the story camera can use (StoryRecorder). */
+    val hasCamera: Boolean get() = false
+
+    /** Takes one photo with the camera: its pixels, or null when cancelled or refused. */
+    fun takePhoto(onTaken: (app.tree.shared.media.Raster?) -> Unit) { onTaken(null) }
+
     /** Pixels as something Compose can draw. */
     fun rasterBitmap(r: app.tree.shared.media.Raster): androidx.compose.ui.graphics.ImageBitmap? = null
 

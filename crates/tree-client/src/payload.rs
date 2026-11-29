@@ -282,6 +282,36 @@ pub enum Payload {
     /// further ahead of a bot than the receiver allows (PROTOCOL.md 8.16,
     /// `bots::LANE_TICK_EVERY`). Ignored on receipt.
     LaneTick,
+    /// A story (`stories.rs`, PROTOCOL.md 8.17): to the poster's allowed
+    /// 1:1 chats, own self group or channel; again with a higher `v` when
+    /// edited.
+    Story(crate::stories::StoryDef),
+    /// The poster deleted story `id` (or this chat is no longer allowed).
+    StoryDelete { id: String },
+    /// The sender viewed story `id`. `to`: in a channel, the posting
+    /// member (only its devices get it); empty in a 1:1 chat.
+    StoryView {
+        id: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        to: String,
+    },
+    /// Stealth mode: the sender takes back its views of these stories.
+    StoryUnview {
+        ids: Vec<String>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        to: String,
+    },
+    /// A reaction to story `id` (or taken back).
+    StoryReact {
+        id: String,
+        emoji: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        remove: bool,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        to: String,
+    },
+    /// Message `msg` of this chat answers story `story` ("Reply privately...").
+    StoryReply { story: String, msg: String },
 }
 
 /// An inline button: the text shown and the data the bot gets when it is

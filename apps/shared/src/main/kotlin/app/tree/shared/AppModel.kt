@@ -214,6 +214,8 @@ class AppModel(
     val sessions = SessionsModel(this)
     /** Profile, privacy rules, default auto-delete timer, recent searches (AccountPrivacy.kt). */
     val account = AccountPrivacy(this)
+    /** Stories: the row, viewer, editor, privacy, posts, archive (Stories.kt). */
+    val stories = StoriesModel(this)
 
     internal fun showError(e: TreeException) = _state.update { it.copy(error = describe(e)) }
 
@@ -489,6 +491,11 @@ class AppModel(
             is TreeEvent.SlowModeHidden -> _state.update { it.copy(notice = Strings.t("slow_mode_hidden")) }
             // Wave 5: a bot answered a button press (Bots.kt).
             is TreeEvent.CallbackAnswer -> onBotAnswer(e.text)
+            // Stories (Stories.kt): reference NotificationStory "%s shared a story with you".
+            is TreeEvent.Story -> {
+                stories.onEvent(e)
+                if (e.notify) maybeNotify(e.group, false, Strings.t("story_posted"))
+            }
             else -> {}
         }
     }

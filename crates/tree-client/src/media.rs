@@ -484,8 +484,18 @@ impl Session {
     /// attachment id (sticker images and manifests, profile photos: blobs
     /// that are not a message of their own, so not in the outbox).
     pub(crate) fn upload_now(&self, ct: &[u8]) -> Result<String, Error> {
+        self.upload_now_expiring(ct, None, None)
+    }
+
+    /// [`Session::upload_now`] with a server-side expiry and delete token
+    /// (stories, PROTOCOL.md 8.17).
+    pub(crate) fn upload_now_expiring(&self, ct: &[u8], expires_in: Option<i64>, delete_sha256: Option<&[u8; 32]>) -> Result<String, Error> {
         let total = ct.len() as u64;
-        let mut status = self.api.upload_create(&self.creds, total)?;
+        let mut status = if expires_in.is_none() && delete_sha256.is_none() {
+            self.api.upload_create(&self.creds, total)?
+        } else {
+            self.api.upload_create_expiring(&self.creds, total, expires_in, delete_sha256)?
+        };
         if status.size != total || status.chunk_size == 0 {
             return Err(Error::Protocol("the server's upload does not match the file".into()));
         }

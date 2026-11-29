@@ -85,6 +85,11 @@ UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·
 - 화면: `GroupRights.kt`(권한·예외·관리자·멤버), `GroupPages.kt`(종류·링크·모양·주제·방송 그룹), `GroupCreate.kt`(새 그룹 2단계, 새 채널 3단계), 라우트는 `Route.GroupAdmin(chat, "rights:<id>"…)` + `Route.NewChannel`.
 - 테스트: `cargo test -p tree-core`(group_rights 단위), `tree-client --test b6_rights`(8), PC `GroupRightsTest`(스크린샷 g01~g23).
 
+**스토리(2026-11-29, 브랜치 claude/w-stories):** 설계 `docs/PROTOCOL.md` 8.17, 형식 `docs/APP_PROTOCOL.md` 12, 상태 `docs/PARITY_SCREENS.md` 45장.
+- 사진·영상은 새 키로 암호화한 첨부(서버엔 암호문 + 만료 6/12/24/48시간 + 삭제 토큰 해시, `migrations/0026_attachment_expiry.sql`), 키·설명은 허용된 1:1 대화마다 MLS로(공유 그룹은 시청자끼리 서로를 알게 돼서 안 씀). 본 것·반응·답장도 같은 1:1 대화로 올린 사람에게만, 채널은 올린 관리자 기기에만.
+- 엔진 `tree-client/src/stories.rs`(테스트 `tests/stories.rs`), FFI `tree-ffi/src/stories.rs`, 모델 `Stories.kt`, 화면 `StoriesUi.kt`(줄·보기·카메라/편집·공개 범위·본 사람·스텔스·게시물·보관함), PC 테스트 `StoriesTest`.
+- 남은 것: 동영상 재생(PC 재생기 없음), 위젯·음악·라이브, 앨범 만들기 화면, 안드로이드 카메라 코드 컴파일 확인.
+
 **고스트 모드(W0):** 기능 5개, 전부 기본 꺼짐, 설정 → 고스트 모드(체크박스).
 `user.ghost_no_read`·`ghost_no_typing`·`ghost_offline`(보내지 않고 남의 것은 봄),
 `user.ghost_keep_deleted`·`ghost_keep_edits`(남이 지우거나 고친 원문을 기기 DB `tree_ghost`(스키마 v6)에만 보관,

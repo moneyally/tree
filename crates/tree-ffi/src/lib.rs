@@ -19,6 +19,7 @@ mod public;
 mod rich;
 mod rich_media;
 mod sticker_lists;
+mod stories;
 mod settings_b5;
 pub use account::*;
 mod rights;
@@ -363,6 +364,9 @@ pub enum TreeEvent {
     CallbackQuery { group: String, id: String, from: String, msg: String, data: String },
     /// The bot answered this device's button press `id`.
     CallbackAnswer { group: String, id: String, text: Option<String>, alert: bool },
+    /// Stories changed (`stories.rs`): `posted`, `deleted`, `viewed`,
+    /// `reaction` or `reply`; `notify` for a new story not muted.
+    Story { group: String, owner: String, id: String, kind: String, notify: bool },
 }
 
 fn ids(v: Vec<MemberId>) -> Vec<String> {
@@ -390,6 +394,7 @@ impl From<Event> for TreeEvent {
             },
             Event::CallbackQuery { group, id, from, msg, data } => TreeEvent::CallbackQuery { group: h(group), id, from: from.to_hex(), msg, data },
             Event::CallbackAnswer { group, id, text, alert } => TreeEvent::CallbackAnswer { group: h(group), id, text, alert },
+            Event::Story { group, owner, id, kind, notify } => TreeEvent::Story { group: h(group), owner, id, kind, notify },
             Event::Edited { group, id, from, text } => TreeEvent::Edited { group: h(group), id, from: from.to_hex(), text },
             Event::Deleted { group, id, from } => TreeEvent::Deleted { group: h(group), id, from: from.to_hex() },
             Event::Reaction { group, id, from, emoji, remove } => TreeEvent::Reaction { group: h(group), id, from: from.to_hex(), emoji, remove },

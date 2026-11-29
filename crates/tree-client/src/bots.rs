@@ -728,7 +728,16 @@ impl Session {
             return Ok((all.into_iter().filter(|d| lane.bots.contains_key(d)).collect(), false));
         }
         let roster = self.roster(gid)?;
-        if let Payload::Callback { bot: m, .. } | Payload::CallbackAnswer { to: m, .. } = &p {
+        if let Payload::Callback { bot: m, .. }
+        | Payload::CallbackAnswer { to: m, .. }
+        | Payload::StoryView { to: m, .. }
+        | Payload::StoryUnview { to: m, .. }
+        | Payload::StoryReact { to: m, .. } = &p
+        {
+            // A story view in a 1:1 chat names nobody: everyone (both sides).
+            if m.is_empty() {
+                return Ok((all, false));
+            }
             let target = roster.get(m).cloned();
             return Ok((all.into_iter().filter(|d| Some(d) == target.as_ref()).collect(), false));
         }

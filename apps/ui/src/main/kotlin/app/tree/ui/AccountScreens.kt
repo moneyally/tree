@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Devices
@@ -223,6 +224,8 @@ fun EditAccountScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, sta
                 else SettingsRow(t("생일 추가", "Add Birthday"), null, Icons.Rounded.Cake, TreeColors.TileBlue, onClick = { picking = true })
             }
             LinkCaption(birthdayInfo(acc.rules["birthday"])) { nav.push(Route.Account("rule:birthday")) }
+            // Add Account, the other accounts, Log Out (UserInfoActivity.fillItems 422-447), AccountsUi.kt.
+            AccountListAndLogout(model, nav)
             ours()
         }
     }
@@ -361,7 +364,10 @@ fun PrivacySettingsBody(model: AppModel, nav: TreeNav, state: UiState, ours: @Co
     LaunchedEffect(Unit) { model.account.load(); model.loadContacts(); model.loadDevices() }
     val acc by model.account.state.collectAsState()
     val f = { k: String -> state.features.firstOrNull { it.key == k } }
+    // PrivacySettingsActivity.updateRows 728-740: Two-Step Verification first (PasswordOn / PasswordOff).
+    val twoStep by androidx.compose.runtime.produceState<Boolean?>(null) { value = model.twoStep.info() != null }
     CardGroup(title = t("보안", "Security")) {
+        ValueRow(t("2단계 인증", "Two-Step Verification"), when (twoStep) { true -> t("켬", "On"); false -> t("끔", "Off"); null -> "" }, Icons.Rounded.Key, TreeColors.TileOrange) { nav.push(Route.Settings("two_step")) }
         ValueRow(t("메시지 자동 삭제", "Auto-Delete Messages"), acc.defaultTtl?.let { AccountPrivacy.ttlLabel(it) } ?: t("끔", "Off"), Icons.Rounded.Timer, TreeColors.TileIndigo) { nav.push(Route.Account("autodelete")) }
         ValueRow(t("암호 잠금", "Passcode Lock"), if (f("user.app_lock")?.applied == true) t("켬", "On") else t("끔", "Off"), Icons.Rounded.Lock, TreeColors.TileGreen) { nav.push(Route.Settings("security")) }
         val blocked = state.contacts.count { it.blocked }

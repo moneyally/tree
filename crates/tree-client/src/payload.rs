@@ -482,13 +482,39 @@ pub struct EventInfo {
 
 /// A link preview, made by the sender's device (which fetched the page), so
 /// receivers never contact the site. Limits: url 2048, title 200,
-/// description 500 characters; longer previews are dropped.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// description 500, site name 128 characters; longer previews are dropped.
+/// `site`, `img`, `above` and `small` were added later (wave A2,
+/// `link_preview.rs`); older apps ignore them and show the title card.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkPreview {
     pub url: String,
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The site's name (`og:site_name`), shown first (ChatActivity.java:16015).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    /// The page's picture, uploaded by the sender as an encrypted blob.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub img: Option<PreviewImage>,
+    /// Shown above the text (reference "Move Up", `invert_media`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub above: bool,
+    /// The picture small beside the text (reference "Shrink Photo",
+    /// `force_small_media`); otherwise large under it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub small: bool,
+}
+
+/// The picture of a link preview: an encrypted blob (PROTOCOL.md 6.12) and
+/// its size and type. Receivers download it like a sticker image, never
+/// from the site.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreviewImage {
+    pub r: BlobRef,
+    pub w: u32,
+    pub h: u32,
+    pub mime: String,
 }
 
 impl LinkPreview {
@@ -498,6 +524,10 @@ impl LinkPreview {
             && n(&self.url) <= 2048
             && n(&self.title) <= 200
             && self.description.as_deref().is_none_or(|d| n(d) <= 500)
+            && self.site.as_deref().is_none_or(|d| n(d) <= 128)
+            && self.img.as_ref().is_none_or(|i| {
+                (1..=10_000).contains(&i.w) && (1..=10_000).contains(&i.h) && matches!(i.mime.as_str(), "image/jpeg" | "image/png" | "image/webp") && i.r.size <= crate::link_preview::MAX_IMAGE_BYTES as u64
+            })
     }
 }
 

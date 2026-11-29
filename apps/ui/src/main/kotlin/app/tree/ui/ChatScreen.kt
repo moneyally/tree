@@ -678,6 +678,10 @@ private fun MessageBubble(
                                 link = if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary,
                                 onLink = { url, hidden -> if (hidden) openingLink = url else runCatching { uri.openUri(url) } },
                             )
+                            // The sender's link preview (LinkPreviewUi.kt): above the text with "Move Up", else under it.
+                            val lp = m.preview
+                            val lpAccent = if (mine) extra.replyMineLine else nameColor(m.sender)
+                            if (lp != null && lp.above) MessageLinkPreview(model, platform, lp, lpAccent, textColor) { runCatching { uri.openUri(lp.url) } }
                             // Entities (the rich editor's, APP_PROTOCOL.md 1.1b) where the chat allows formatting; else markup or plain.
                             if (m.entities.isNotEmpty() && state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }) {
                                 val actions = RichActions(
@@ -688,6 +692,7 @@ private fun MessageBubble(
                                 RichMessageBody(m.text ?: "", m.entities, richInk(mine, textColor, if (mine) extra.replyMineLine else nameColor(m.sender)), revealed, actions,
                                     reserve = metaText(m, replyCount) + if (mine) "    ." else "") { mod -> MetaRow(m, mine, state, replyCount, mod) }
                             } else MessageBody(m, formatted, ink, revealed, textColor, mine, state, replyCount)
+                            if (lp != null && !lp.above) MessageLinkPreview(model, platform, lp, lpAccent, textColor) { runCatching { uri.openUri(lp.url) } }
                         }
                     }
                 }

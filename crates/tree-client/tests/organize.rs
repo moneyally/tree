@@ -107,7 +107,7 @@ fn link_previews_and_last_seen() {
     bob.sync(0).unwrap();
     alice.sync(0).unwrap();
 
-    let p = LinkPreview { url: "https://example.org/a".into(), title: "Example".into(), description: Some("a page".into()) };
+    let p = LinkPreview { url: "https://example.org/a".into(), title: "Example".into(), description: Some("a page".into()), ..Default::default() };
     let with = TextOptions { preview: Some(p.clone()), ..Default::default() };
     let preview_of = |ev: &[Event]| {
         ev.iter().rev().find_map(|e| match e {
@@ -127,9 +127,9 @@ fn link_previews_and_last_seen() {
     alice.send_text_with(&g, "third", &with).unwrap();
     assert_eq!(preview_of(&bob.sync(0).unwrap()), Some(None));
     // Malformed previews are refused.
-    let bad = TextOptions { preview: Some(LinkPreview { url: "file:///etc/passwd".into(), title: "x".into(), description: None }), ..Default::default() };
+    let bad = TextOptions { preview: Some(LinkPreview { url: "file:///etc/passwd".into(), title: "x".into(), description: None, ..Default::default() }), ..Default::default() };
     assert!(alice.send_text_with(&g, "x", &bad).is_err());
-    let long = TextOptions { preview: Some(LinkPreview { url: "https://e.org".into(), title: "t".repeat(201), description: None }), ..Default::default() };
+    let long = TextOptions { preview: Some(LinkPreview { url: "https://e.org".into(), title: "t".repeat(201), description: None, ..Default::default() }), ..Default::default() };
     assert!(alice.send_text_with(&g, "x", &long).is_err());
 
     // Last seen: released by default; both sides must apply it.

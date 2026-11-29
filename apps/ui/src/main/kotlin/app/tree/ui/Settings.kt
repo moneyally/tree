@@ -186,6 +186,10 @@ fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
         query?.let { q -> SettingsSearchResults(nav, q); return@Column }
         // The reference app's order (SettingsActivity.fillItems): account, chats,
         // privacy & security, notifications, data, folders, devices, power, language.
+        // Suggestion "Your password" (SettingsActivity.java:770-781), TwoStepUi.kt.
+        PasswordSuggestionCard(model, nav)
+        // The other accounts (SettingsActivity.fillItems 783-789), AccountsUi.kt.
+        SettingsAccountsGroup(nav)
         CardGroup {
             SettingsRow(t("계정", "Account"), t("아이디, 소개, 복구 문구", "Username, bio, recovery phrase"), Icons.Rounded.Person, TreeColors.TileBlue, onClick = { nav.push(Route.Settings("account")) })
             SettingsRow(t("대화 설정", "Chat Settings"), t("배경, 밤 모드, 글자 크기", "Wallpaper, night mode, text size"), Icons.Rounded.ChatBubble, TreeColors.TileAmber, onClick = { nav.push(Route.Settings("chats")) })
@@ -226,6 +230,8 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
     // Full-screen pages of their own (PremiumScreen.kt, PeerColor.kt): "premium", "premium:<feature key>", "peer_color".
     if (page == "premium" || page.startsWith("premium:")) { PremiumScreen(model, nav, state, page.substringAfter(':', "").ifEmpty { null }); return }
     if (page == "peer_color") { PeerColorScreen(model, platform, nav, state); return }
+    // Two-step verification (TwoStepUi.kt): its own screens; "two_step_verify" from the "Your password" card.
+    if (page == "two_step" || page == "two_step_verify") { TwoStepScreen(model, nav, state, verify = page == "two_step_verify"); return }
     // The reference's Account screen (UserInfoActivity), with ours below (AccountScreens.kt).
     if (page == "account") { EditAccountScreen(model, platform, nav, state) { AccountPage(model, nav, state) }; return }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {

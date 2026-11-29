@@ -120,6 +120,8 @@ data class NotifyOut(
     /** Reference importance (0 high, 1 urgent, 4 low, 5 medium). */
     val priority: Int,
     val group: String,
+    /** The account's first name while several accounts are open (NotificationsController.java:4341-4345). */
+    val account: String? = null,
 )
 
 object Notify {
@@ -283,6 +285,11 @@ object Notifies {
         file = f
         flow.value = runCatching { Notify.parse(f.readText()) }.getOrDefault(NotifyPrefs())
     }
+
+    /** Another (not selected) account's settings, read from its own file (Accounts.kt). */
+    fun read(profilePath: String): NotifyPrefs =
+        if (File("$profilePath.notify") == file) flow.value
+        else runCatching { Notify.parse(File("$profilePath.notify").readText()) }.getOrDefault(NotifyPrefs())
 
     fun update(change: (NotifyPrefs) -> NotifyPrefs) {
         val next = change(flow.value)

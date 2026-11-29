@@ -386,6 +386,33 @@ impl Api {
         self.call(c, Method::POST, "/v1/recovery/release", Some(&body))?.ok()
     }
 
+    /// Two-step verification: stores the phrase's lookup id and the sealed hint.
+    pub fn recovery_password_set(&self, c: &Creds, lookup: &[u8; 32], sealed_hint: &[u8]) -> Result<Value, Error> {
+        let body = json!({ "lookup": hex::encode(lookup), "hint": b64(sealed_hint) });
+        self.call(c, Method::PUT, "/v1/recovery/password", Some(&body))?.ok()
+    }
+
+    pub fn recovery_password_clear(&self, c: &Creds) -> Result<Value, Error> {
+        self.call(c, Method::DELETE, "/v1/recovery/password", None)?.ok()
+    }
+
+    /// The sealed hint behind a lookup id (no sign-in: a new device asks);
+    /// `None` when that phrase has no password.
+    pub fn recovery_password_hint(&self, lookup: &[u8; 32]) -> Result<Option<Vec<u8>>, Error> {
+        let path = format!("/v1/recovery/password/{}", hex::encode(lookup));
+        self.assert_not_receiving(&path);
+        let resp = self.http.get(format!("{}{}", self.base, path)).send().map_err(|e| Error::Network(e.to_string()))?;
+        let status = resp.status();
+        if status == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let v: Value = resp.json().map_err(|e| Error::Network(e.to_string()))?;
+        if !status.is_success() {
+            return Err(Error::Server { status: status.as_u16(), code: v["code"].as_str().unwrap_or("").to_string() });
+        }
+        Ok(Some(crate::api::unb64(v["hint"].as_str().unwrap_or(""))?))
+    }
+
     /// The server's premium public key (no sign-in), base64.
     pub fn premium_key(&self) -> Result<String, Error> {
         self.assert_not_receiving("/v1/premium/key");

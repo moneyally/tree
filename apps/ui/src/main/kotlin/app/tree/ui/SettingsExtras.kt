@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Help
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
@@ -166,7 +167,11 @@ internal fun SettingsSearchResults(nav: TreeNav, query: String) {
 internal fun LogoutPage(model: AppModel, nav: TreeNav) {
     val scope = rememberCoroutineScope()
     var sure by remember { mutableStateOf(false) }
+    val addAccount = rememberAddAccount(nav)
+    val accounts = LocalAccounts.current
     CardGroup(title = t("다른 방법", "Alternative options")) {
+        // AddAnotherAccount first while fewer than 4 accounts (LogoutActivity.java:81-85, 272).
+        if (accounts == null || accounts.canShowAdd) SettingsRow(t("다른 계정 추가", "Add another account"), t("다른 Secretgram 계정을 연결하고 쉽게 바꿔 가며 써요.", "Connect other Secretgram accounts and easily switch between them."), Icons.Rounded.PersonAdd, TreeColors.TileBlue, onClick = addAccount)
         SettingsRow(t("앱 잠금 설정", "Set a Passcode"), t("다른 사람이 앱을 열 수 없게 잠가요.", "Lock the app so that others can't open it."), Icons.Rounded.Lock, TreeColors.TileGreen, onClick = { nav.push(Route.Settings("privacy")) })
         SettingsRow(t("캐시 지우기", "Clear Cache"), t("기기 공간을 비워요. 대화는 그대로예요.", "Free up disk space on your device; your chats stay."), Icons.Rounded.CleaningServices, TreeColors.TileOrange, onClick = {
             scope.launch { model.cleanStorage()?.let { model.notice(t("정리했어요", "Cleaned up")) } }

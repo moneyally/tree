@@ -12,6 +12,8 @@ use tree_client::{CommitOutcome, Event, FileInfo, GroupStatus, LinkStatus, Media
 uniffi::setup_scaffolding!();
 
 mod account;
+mod link_preview;
+mod recovery_password;
 mod bots;
 mod device;
 mod groups;
@@ -383,7 +385,7 @@ impl From<Event> for TreeEvent {
                 request,
                 formatted,
                 mentions_me,
-                preview: preview.map(|p| Preview { url: p.url, title: p.title, description: p.description }),
+                preview: preview.map(Preview::from),
                 silent,
                 bot,
                 buttons: bots::rows(buttons),
@@ -563,6 +565,9 @@ pub struct Message {
     pub contact_account: Option<String>,
     /// A message of another chat this answers, as the sender copied it.
     pub ext_reply: Option<ExtReplyInfo>,
+    /// The sender's link preview (link_preview.rs).
+    #[uniffi(default = None)]
+    pub preview: Option<Preview>,
 }
 
 /// One formatted range of a text (tree_client::entities::Entity): `kind` is
@@ -661,6 +666,7 @@ impl From<tree_client::StoredMessage> for Message {
             .flatten()
             .and_then(|v| v["account"].as_str().map(str::to_string));
         Message {
+            preview: tree_client::link_preview::stored_preview(&m).map(Preview::from),
             contact_account,
             buttons: bots::rows(tree_client::bots::message_buttons(&m)),
             topic: tree_client::topics::message_topic(&m),
@@ -842,6 +848,15 @@ pub struct Preview {
     pub url: String,
     pub title: String,
     pub description: Option<String>,
+    /// Site name, picture, above the text, small picture (link_preview.rs).
+    #[uniffi(default = None)]
+    pub site: Option<String>,
+    #[uniffi(default = None)]
+    pub image: Option<link_preview::PreviewPicture>,
+    #[uniffi(default = false)]
+    pub above: bool,
+    #[uniffi(default = false)]
+    pub small: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -1293,7 +1308,7 @@ impl TreeSession {
             formatted,
             mentions: mentions.iter().map(|m| member(m)).collect::<R<_>>()?,
             all,
-            preview: preview.map(|p| tree_client::payload::LinkPreview { url: p.url, title: p.title, description: p.description }),
+            preview: preview.map(TryInto::try_into).transpose()?,
             topic: None,
             reply_to: None,
             quote: None,

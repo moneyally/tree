@@ -30,6 +30,10 @@ impl Env {
             attachment_dir: dir.join("att"),
             signup_burst: 1000.0,
             signup_per_hour: 1_000_000.0,
+            // One test sends 1,100 messages at once: the per-device send
+            // limit would hold them in the outbox (429), not what it tests.
+            rate_burst: 10_000.0,
+            rate_per_sec: 10_000.0,
             ..tree_server::Config::default()
         };
         let rt = tokio::runtime::Runtime::new().unwrap();

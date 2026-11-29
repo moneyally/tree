@@ -65,19 +65,25 @@ object QrCode {
      */
     fun decode(y: ByteArray, width: Int, height: Int, rowStride: Int = width): String? {
         val source = PlanarYUVLuminanceSource(y, rowStride, height, 0, 0, width, height, false)
-        val hints = mapOf(
+        val base = mapOf(
             DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
             DecodeHintType.CHARACTER_SET to "UTF-8",
         )
-        return try {
-            QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
-        } catch (_: NotFoundException) {
-            null
-        } catch (_: ChecksumException) {
-            null
-        } catch (_: FormatException) {
-            null
+        // The finder-pattern search misses some codes (about 1 in 100 in
+        // tests, with clean images); try harder, then as a clean code.
+        for (extra in listOf(emptyMap(), mapOf(DecodeHintType.TRY_HARDER to true), mapOf(DecodeHintType.PURE_BARCODE to true))) {
+            val r = try {
+                QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), base + extra).text
+            } catch (_: NotFoundException) {
+                null
+            } catch (_: ChecksumException) {
+                null
+            } catch (_: FormatException) {
+                null
+            }
+            if (r != null) return r
         }
+        return null
     }
 
     /** A grey picture of [m] (`scale` pixels per module), as a camera would see it; for tests. */

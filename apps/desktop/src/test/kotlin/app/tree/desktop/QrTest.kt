@@ -114,4 +114,16 @@ class QrTest {
         )
         for (b in bad) assertEquals(CodeKind.NOT_TREE, TreeCodes.parse(b).kind, "accepted: $b")
     }
+
+    /** Random link texts all read back (ZXing's finder search missed ~1 in 100 before the retries). */
+    @Test
+    fun randomLinksAllReadBack() {
+        val r = java.util.Random(1)
+        val abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        repeat(300) {
+            val s = "tree://u/" + (1..20 + r.nextInt(60)).map { abc[r.nextInt(64)] }.joinToString("")
+            val q = kotlin.test.assertNotNull(app.tree.shared.qr.QrCode.encode(s))
+            kotlin.test.assertEquals(s, app.tree.shared.qr.QrCode.decode(app.tree.shared.qr.QrCode.luminance(q, 4), q.size * 4, q.size * 4))
+        }
+    }
 }

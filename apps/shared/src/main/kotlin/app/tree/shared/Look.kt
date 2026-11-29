@@ -26,6 +26,8 @@ data class Look(
     val enterSends: Boolean = true,
     /** "ko" or "en"; null: the system's. */
     val lang: String? = null,
+    /** 절전: fewer animations (typing dots stand still, jumps instead of smooth scrolls). */
+    val reduceMotion: Boolean = false,
     /** Emoji used lately, newest first, for the emoji panel and reactions. */
     val recentEmoji: List<String> = emptyList(),
 ) {
@@ -49,6 +51,7 @@ data class Look(
                 bigEmoji = bool("bigEmoji", d.bigEmoji),
                 swipeReply = bool("swipeReply", d.swipeReply),
                 enterSends = bool("enterSends", d.enterSends),
+                reduceMotion = bool("reduceMotion", d.reduceMotion),
                 lang = kv["lang"]?.takeIf { it == "ko" || it == "en" },
                 recentEmoji = kv["recentEmoji"]?.split(' ')?.filter { it.isNotBlank() && it.length <= 16 }?.distinct()?.take(MAX_RECENT) ?: emptyList(),
             )
@@ -62,6 +65,7 @@ data class Look(
             appendLine("bigEmoji=${l.bigEmoji}")
             appendLine("swipeReply=${l.swipeReply}")
             appendLine("enterSends=${l.enterSends}")
+            appendLine("reduceMotion=${l.reduceMotion}")
             l.lang?.let { appendLine("lang=$it") }
             appendLine("recentEmoji=${l.recentEmoji.joinToString(" ")}")
         }

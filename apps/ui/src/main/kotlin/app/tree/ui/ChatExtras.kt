@@ -82,7 +82,7 @@ fun messageText(text: String, formatted: Boolean, ink: TextInk, revealed: Boolea
     lines.forEachIndexed { i, raw ->
         var line = raw
         if (formatted && line.startsWith("> ")) {
-            withStyle(SpanStyle(color = ink.quote, fontWeight = FontWeight.Bold)) { append("▍ ") }
+            withStyle(SpanStyle(color = ink.quote, fontWeight = FontWeight.Medium)) { append("▍ ") }
             line = line.removePrefix("> ")
             withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { inline(line, formatted, ink, revealed) }
         } else if (formatted && line.startsWith("- ")) {
@@ -100,7 +100,7 @@ private fun AnnotatedString.Builder.inline(s: String, formatted: Boolean, ink: T
         mentions(s.substring(at, m.range.first), ink)
         val g = m.groupValues
         when {
-            g[1].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { mentions(g[1], ink) }
+            g[1].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { mentions(g[1], ink) }
             g[2].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { mentions(g[2], ink) }
             g[3].isNotEmpty() -> if (revealed) withStyle(SpanStyle(background = ink.spoiler.copy(alpha = 0.18f))) { append(g[3]) }
                 else withStyle(SpanStyle(color = ink.spoiler, background = ink.spoiler)) { append(g[3]) }
@@ -116,7 +116,7 @@ private fun AnnotatedString.Builder.mentions(s: String, ink: TextInk) {
     var at = 0
     for (m in MENTION.findAll(s)) {
         append(s.substring(at, m.range.first))
-        withStyle(SpanStyle(color = ink.mention, fontWeight = FontWeight.SemiBold)) { append(m.value) }
+        withStyle(SpanStyle(color = ink.mention, fontWeight = FontWeight.Medium)) { append(m.value) }
         at = m.range.last + 1
     }
     append(s.substring(at))

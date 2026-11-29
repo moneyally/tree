@@ -75,7 +75,7 @@ fun VoiceContent(model: AppModel, platform: TreePlatform, m: Message, mine: Bool
             shown.forEach { lv -> Box(Modifier.width(3.dp).height((4 + 22 * lv).dp).clip(RoundedCornerShape(2.dp)).background(accent.copy(alpha = if (bars != null) 0.9f else 0.45f))) }
         }
         Spacer(Modifier.width(10.dp))
-        Text(mmss(length), color = extra.bubbleMeta, style = MaterialTheme.typography.labelMedium)
+        Text(mmss(length), color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.labelMedium)
     }
 }
 

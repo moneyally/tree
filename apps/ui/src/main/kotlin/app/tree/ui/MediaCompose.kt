@@ -188,7 +188,7 @@ private fun PollDialog(model: AppModel, chat: Chat, onDone: () -> Unit) {
                 SwitchRow(t("누가 골랐는지 숨기기", "Anonymous"), null, anon) { anon = it }
             }
         },
-        confirmButton = { TextButton(onClick = { scope.launch { model.createPoll(chat.id, question.trim(), options.map { it.trim() }, multi, anon); onDone() } }, enabled = ok) { Text(t("보내기", "Send"), fontWeight = FontWeight.SemiBold) } },
+        confirmButton = { TextButton(onClick = { scope.launch { model.createPoll(chat.id, question.trim(), options.map { it.trim() }, multi, anon); onDone() } }, enabled = ok) { Text(t("보내기", "Send"), fontWeight = FontWeight.Medium) } },
         dismissButton = { TextButton(onClick = onDone) { Text(t("취소", "Cancel")) } },
     )
 }
@@ -221,7 +221,7 @@ private fun EventDialog(model: AppModel, chat: Chat, onDone: () -> Unit) {
             TextButton(onClick = {
                 val at = LocalDateTime.of(day, java.time.LocalTime.of(hour, minute)).atZone(zone).toEpochSecond()
                 scope.launch { model.rich.createEvent(chat.id, title.trim(), at, place.trim().ifBlank { null }); onDone() }
-            }, enabled = title.isNotBlank()) { Text(t("보내기", "Send"), fontWeight = FontWeight.SemiBold) }
+            }, enabled = title.isNotBlank()) { Text(t("보내기", "Send"), fontWeight = FontWeight.Medium) }
         },
         dismissButton = { TextButton(onClick = onDone) { Text(t("취소", "Cancel")) } },
     )
@@ -256,8 +256,8 @@ fun LocationContent(model: AppModel, platform: TreePlatform, media: RichState, m
             else -> "%.5f, %.5f".format(p.lat, p.lon)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (p.live) { Icon(Icons.Rounded.Timer, null, tint = extra.bubbleMeta, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)) }
-            Text(sub, color = extra.bubbleMeta, style = MaterialTheme.typography.bodySmall)
+            if (p.live) { Icon(Icons.Rounded.Timer, null, tint = textColor.copy(alpha = 0.6f), modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)) }
+            Text(sub, color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -276,7 +276,7 @@ fun EventContent(model: AppModel, chat: Chat, media: RichState, m: Message, text
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(e.title, color = textColor, style = MaterialTheme.typography.titleSmall, textDecoration = if (e.cancelled) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                Text(Format.stamp(e.startsAt) + (e.place?.let { " · $it" } ?: ""), color = extra.bubbleMeta, style = MaterialTheme.typography.bodySmall)
+                Text(Format.stamp(e.startsAt) + (e.place?.let { " · $it" } ?: ""), color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (e.cancelled) Text(t("취소된 일정", "Cancelled"), color = extra.danger, style = MaterialTheme.typography.labelMedium)

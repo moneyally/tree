@@ -40,12 +40,8 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
     override val defaultServer: String = BuildConfig.TREE_SERVER
 
     /** The bundled font (apps/ui/res/font). */
-    override val font = androidx.compose.ui.text.font.FontFamily(
-        androidx.compose.ui.text.font.Font(R.font.pretendard_regular, androidx.compose.ui.text.font.FontWeight.Normal),
-        androidx.compose.ui.text.font.Font(R.font.pretendard_medium, androidx.compose.ui.text.font.FontWeight.Medium),
-        androidx.compose.ui.text.font.Font(R.font.pretendard_semibold, androidx.compose.ui.text.font.FontWeight.SemiBold),
-        androidx.compose.ui.text.font.Font(R.font.pretendard_bold, androidx.compose.ui.text.font.FontWeight.Bold),
-    )
+    // The system font, as the reference app uses (Roboto and the phone's Korean font).
+    override val font: androidx.compose.ui.text.font.FontFamily? = null
 
     private var pickPhoto: ((String) -> Unit)? = null
     private var pickFile: ((String) -> Unit)? = null

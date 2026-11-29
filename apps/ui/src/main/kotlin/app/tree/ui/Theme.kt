@@ -29,18 +29,29 @@ object TreeColors {
     val Blue = Color(0xFF229AF0)
     val BlueNight = Color(0xFF5EA0DB)
 
-    // Icon tiles in settings (white symbol on these).
-    val TileBlue = Color(0xFF3E9BEA)
-    val TileAmber = Color(0xFFF5A623)
-    val TileGreen = Color(0xFF4CC35A)
-    val TileRed = Color(0xFFEB5545)
-    val TileIndigo = Color(0xFF5D6FE6)
-    val TileSky = Color(0xFF36A9E0)
-    val TileTeal = Color(0xFF2EB8A6)
-    val TileOrange = Color(0xFFF08A31)
-    val TileViolet = Color(0xFFA071E6)
-    val TilePink = Color(0xFFE85D8F)
-    val TileGrey = Color(0xFF8E8E93)
+    // Settings icon tiles: top colours of the reference app's
+    // IconBackgroundColors; [tileBottom] gives each gradient's bottom.
+    val TileBlue = Color(0xFF1CA5ED)
+    val TileAmber = Color(0xFFF09F1B)
+    val TileGreen = Color(0xFF55CA47)
+    val TileRed = Color(0xFFF45255)
+    val TileIndigo = Color(0xFF4F85F6)
+    val TileSky = Color(0xFF1BA4ED)
+    val TileTeal = Color(0xFF32C0CE)
+    val TileOrange = Color(0xFFF28B31)
+    val TileViolet = Color(0xFFC46EF4)
+    val TilePink = Color(0xFFB659FF)
+    val TileGrey = Color(0xFF8699AA)
+
+    private val bottoms = mapOf(
+        TileBlue to Color(0xFF1488E1), TileAmber to Color(0xFFE18A11), TileGreen to Color(0xFF27B434),
+        TileRed to Color(0xFFDF3955), TileIndigo to Color(0xFF3568E8), TileSky to Color(0xFF1387E1),
+        TileTeal to Color(0xFF1D9CC6), TileOrange to Color(0xFFE26314), TileViolet to Color(0xFF9F55DF),
+        TilePink to Color(0xFF617CFF), TileGrey to Color(0xFF6E8397),
+    )
+
+    /** The gradient's bottom colour for a tile colour (a darker shade for any other). */
+    fun tileBottom(top: Color): Color = bottoms[top] ?: top.copy(red = top.red * 0.85f, green = top.green * 0.85f, blue = top.blue * 0.85f)
 
     /** Avatars without a photo: the reference theme's seven avatar colours. */
     val Avatars = listOf(
@@ -171,24 +182,63 @@ private val LightExtra = TreeExtra(
     replyTheirsText = Color(0xFF000000),
 )
 
+/**
+ * Sizes taken from the reference app's cells (DialogCell, TextCell,
+ * HeaderCell, ChatMessageCell, Theme.java), so the screens line up with it.
+ */
+object Dims {
+    val dialogRow = 70.dp
+    val dialogAvatar = 52.dp
+    val settingsRow = 50.dp
+    val headerRow = 40.dp
+    val actionBar = 56.dp
+    /** Bottom tabs (DialogsActivity.MAIN_TABS_HEIGHT), 8 dp margin around. */
+    val mainTabs = 56.dp
+    /** Message bubble corner (SharedConfig.bubbleRadius). */
+    val bubbleRadius = 17.dp
+    val hairline = 0.5.dp
+}
+
+/**
+ * Text sizes of the reference app (its dp as sp, at its default message size
+ * 16), in the app's own font: built on the theme's styles so the font family
+ * is kept.
+ */
+object TgText {
+    @Composable private fun t(size: Int, w: FontWeight = FontWeight.Normal) =
+        MaterialTheme.typography.bodyLarge.copy(fontSize = size.sp, fontWeight = w, lineHeight = (size * 1.35f).sp)
+    val dialogName: TextStyle @Composable get() = t(16, FontWeight.Medium)
+    val dialogMessage: TextStyle @Composable get() = t(15)
+    val dialogTime: TextStyle @Composable get() = t(12)
+    val badge: TextStyle @Composable get() = t(12, FontWeight.Medium)
+    val settingsTitle: TextStyle @Composable get() = t(16)
+    val settingsValue: TextStyle @Composable get() = t(13)
+    val header: TextStyle @Composable get() = t(14, FontWeight.Medium)
+    val message: TextStyle @Composable get() = t(16)
+    /** Sender name and reply quote: (2 × 16 + 10) / 3 = 14. */
+    val messageSmall: TextStyle @Composable get() = t(14, FontWeight.Medium)
+    val messageTime: TextStyle @Composable get() = t(12)
+    val tabLabel: TextStyle @Composable get() = t(12, FontWeight.Medium)
+}
+
 val LocalTreeExtra = staticCompositionLocalOf { DarkExtra }
 
-/** The type scale, in the app's font (Pretendard, OFL; bundled) with slightly tight tracking. */
+/** The type scale. Bold is Medium (500) everywhere, as in the reference app; no extra tracking. */
 private fun treeTypography(f: FontFamily?): Typography {
-    fun st(size: Int, weight: FontWeight, line: Int? = null, track: Float = -0.2f) = TextStyle(
+    fun st(size: Int, weight: FontWeight, line: Int? = null, track: Float = 0f) = TextStyle(
         fontFamily = f, fontSize = size.sp, fontWeight = weight, letterSpacing = track.sp,
         lineHeight = line?.sp ?: androidx.compose.ui.unit.TextUnit.Unspecified,
     )
     return Typography(
-        headlineLarge = st(30, FontWeight.Bold, 38, -0.6f),
-        headlineMedium = st(26, FontWeight.Bold, 32, -0.5f),
-        titleLarge = st(22, FontWeight.Bold, 28, -0.4f),
-        titleMedium = st(17, FontWeight.SemiBold, 22, -0.3f),
-        titleSmall = st(15, FontWeight.SemiBold, 20),
+        headlineLarge = st(30, FontWeight.Medium, 38),
+        headlineMedium = st(26, FontWeight.Medium, 32),
+        titleLarge = st(22, FontWeight.Medium, 28),
+        titleMedium = st(17, FontWeight.Medium, 22),
+        titleSmall = st(15, FontWeight.Medium, 20),
         bodyLarge = st(16, FontWeight.Normal, 23),
         bodyMedium = st(15, FontWeight.Normal, 21),
         bodySmall = st(13, FontWeight.Normal, 18, -0.1f),
-        labelLarge = st(15, FontWeight.SemiBold, 20),
+        labelLarge = st(15, FontWeight.Medium, 20),
         labelMedium = st(13, FontWeight.Medium, 17, -0.1f),
         labelSmall = st(11, FontWeight.Medium, 14, 0f),
     )

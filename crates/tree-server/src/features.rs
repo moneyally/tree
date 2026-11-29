@@ -16,6 +16,7 @@ use crate::AppState;
 pub const SIGNUPS: &str = "server.signups";
 pub const BOT_PLATFORM: &str = "server.bot_platform";
 pub const CALLS: &str = "server.calls";
+pub const PREMIUM: &str = "server.premium";
 pub const PUBLIC_SPACES: &str = "server.public_spaces";
 pub const NEW_ACCOUNT_LIMITS: &str = "server.new_account_limits";
 pub const REPORT_LIMITS: &str = "server.report_limits";
@@ -24,7 +25,7 @@ pub use crate::relay::{GIF_RELAY, MAP_RELAY};
 /// Server flags known to this build. All start applied except those in
 /// [`START_RELEASED`].
 pub const SERVER_FLAGS: &[&str] =
-    &[SIGNUPS, BOT_PLATFORM, CALLS, PUBLIC_SPACES, NEW_ACCOUNT_LIMITS, REPORT_LIMITS, GIF_RELAY, MAP_RELAY];
+    &[SIGNUPS, BOT_PLATFORM, CALLS, PUBLIC_SPACES, NEW_ACCOUNT_LIMITS, REPORT_LIMITS, GIF_RELAY, MAP_RELAY, PREMIUM];
 
 /// Flags that start released: the relays work only once the operator
 /// applies them (and configures an upstream, PROTOCOL.md 8.12), and the bot

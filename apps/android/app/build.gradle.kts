@@ -42,8 +42,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     sourceSets["main"].kotlin.srcDirs(generated, File(repoRoot, "apps/shared/src/main/kotlin"), File(repoRoot, "apps/ui/src/main/kotlin"))
-    // The shared screens' font (Pretendard, OFL: apps/ui/FONT_LICENSE.txt).
-    sourceSets["main"].res.srcDirs("src/main/res", File(repoRoot, "apps/ui/res"))
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 

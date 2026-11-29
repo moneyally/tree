@@ -171,7 +171,7 @@ fun MemberDialog(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
         AlertDialog(
             onDismissRequest = { removing = false },
             title = { Text(t("$name 님을 내보낼까요?", "Remove $name?")) },
-            confirmButton = { TextButton(onClick = { removing = false; onClose(); scope.launch { model.removeMember(chat.id, m.id) } }) { Text(t("내보내기", "Remove"), color = extra.danger, fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { removing = false; onClose(); scope.launch { model.removeMember(chat.id, m.id) } }) { Text(t("내보내기", "Remove"), color = extra.danger, fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { removing = false }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -216,7 +216,7 @@ fun JoinRequestsCard(model: AppModel, state: UiState, chat: Chat) {
                     Text(Format.listTime(r.at), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
                 TextButton(onClick = { scope.launch { model.declineJoin(chat.id, r.account) } }) { Text(t("거절", "Decline"), color = extra.muted) }
-                TextButton(onClick = { scope.launch { model.approveJoin(chat.id, r.account) } }) { Text(t("수락", "Approve"), fontWeight = FontWeight.SemiBold) }
+                TextButton(onClick = { scope.launch { model.approveJoin(chat.id, r.account) } }) { Text(t("수락", "Approve"), fontWeight = FontWeight.Medium) }
             }
         }
     }
@@ -245,7 +245,7 @@ fun AdminCard(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, onLink:
             onDismissRequest = { welcome = false },
             title = { Text(t("환영 메시지", "Welcome message")) },
             text = { OutlinedTextField(text, { text = it }, placeholder = { Text(t("새로 온 사람에게 보여줄 말", "Shown to new members")) }, shape = RoundedCornerShape(14.dp), minLines = 3) },
-            confirmButton = { TextButton(onClick = { welcome = false; scope.launch { model.setWelcome(chat.id, text) } }) { Text(t("저장", "Save"), fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { welcome = false; scope.launch { model.setWelcome(chat.id, text) } }) { Text(t("저장", "Save"), fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { welcome = false }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -260,7 +260,7 @@ fun AdminCard(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, onLink:
                     Text(t("봇을 운영하는 사람은 봇에게 온 메시지를 읽을 수 있어요.", "Whoever runs the bot reads what it is sent."), style = MaterialTheme.typography.bodySmall, color = extra.warning)
                 }
             },
-            confirmButton = { TextButton(onClick = { addingBot = false; scope.launch { model.addBot(chat.id, who) } }, enabled = who.isNotBlank()) { Text(t("추가", "Add"), fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { addingBot = false; scope.launch { model.addBot(chat.id, who) } }, enabled = who.isNotBlank()) { Text(t("추가", "Add"), fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { addingBot = false }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -269,7 +269,7 @@ fun AdminCard(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, onLink:
             onDismissRequest = { revoke = false },
             title = { Text(t("초대 링크를 모두 취소할까요?", "Revoke all invite links?")) },
             text = { Text(t("내가 만든 링크로는 더 이상 들어올 수 없어요.", "Nobody can join with the links you made."), color = extra.muted) },
-            confirmButton = { TextButton(onClick = { revoke = false; scope.launch { if (model.revokeInviteLinks(chat.id)) model.notice(t("링크를 취소했어요", "Links revoked")) } }) { Text(t("취소하기", "Revoke"), color = extra.danger, fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { revoke = false; scope.launch { if (model.revokeInviteLinks(chat.id)) model.notice(t("링크를 취소했어요", "Links revoked")) } }) { Text(t("취소하기", "Revoke"), color = extra.danger, fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { revoke = false }) { Text(t("닫기", "Close")) } },
         )
     }
@@ -342,7 +342,7 @@ fun GroupAdminScreen(model: AppModel, nav: TreeNav, state: UiState, chat: Chat, 
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { creating = false; scope.launch { model.createRole(chat.id, name, color, perms.toList()) } }, enabled = name.isNotBlank()) { Text(t("만들기", "Create"), fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { creating = false; scope.launch { model.createRole(chat.id, name, color, perms.toList()) } }, enabled = name.isNotBlank()) { Text(t("만들기", "Create"), fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { creating = false }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -373,7 +373,7 @@ fun TopicBar(model: AppModel, state: UiState, chat: Chat) {
             onDismissRequest = { creating = false },
             title = { Text(t("새 주제", "New topic")) },
             text = { OutlinedTextField(name, { name = it.take(64) }, placeholder = { Text(t("예: 공지, 일정, 잡담", "e.g. News, Plans, Chat")) }, singleLine = true, shape = RoundedCornerShape(14.dp)) },
-            confirmButton = { TextButton(onClick = { creating = false; scope.launch { model.createTopic(chat.id, name)?.let { model.openTopic(it) } } }, enabled = name.isNotBlank()) { Text(t("만들기", "Create"), fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { creating = false; scope.launch { model.createTopic(chat.id, name)?.let { model.openTopic(it) } } }, enabled = name.isNotBlank()) { Text(t("만들기", "Create"), fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { creating = false }) { Text(t("취소", "Cancel")) } },
         )
     }

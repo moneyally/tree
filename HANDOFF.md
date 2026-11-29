@@ -27,9 +27,24 @@ cd tg && git sparse-checkout set TMessagesProj/src/main/res/values TMessagesProj
 **웨이브 진행표:**
 | 웨이브 | 내용 | 상태 |
 |---|---|---|
-| W0 | 규칙 변경, Secretgram 이름·로고(말풍선+열쇠구멍, 파랑→보라 타일), 기준 앱 색 테마, 고스트 모드 | 진행 중 |
-| W1 | 기준 앱 기능 대조표 `docs/PARITY.md` | 다음 |
-| W2+ | 대조표 빈칸을 엔진·DB·서버·앱 순으로 채우기 | 이후 |
+| W0 | 규칙 변경, Secretgram 이름·로고(말풍선+열쇠구멍, 파랑→보라 타일), 기준 앱 색 테마, 고스트 모드 | 됨(802be36) |
+| W2 | 모든 화면 폰트·간격·겹침, 기준 앱 치수·설정 순서·아래 탭·반응형 | 진행 중 |
+| W1 | 기준 앱 기능 대조표 `docs/PARITY.md` | 됨(802be36) |
+| W3+ | 대조표 빈칸을 엔진·DB·서버·앱 순으로 채우기(`docs/PARITY.md` 넣는 순서) | 이후 |
+
+**정원이 추가로 요청(2026-11-29):** 자체 프리미엄 결제(인용·이름 색, 이모지 상태, 프리미엄 이모지), 이모지·움직이는 이모지·스티커·GIF 전부.
+결제는 스토어 결제/PG 계약이 필요해 실제 결제 연결은 변호사 확인 필요. 기준 앱의 움직이는 이모지·스티커 그림은 기준 앱 회사 저작물이라 못 가져옴(코드만 GPL) → 오픈 라이선스 세트(Noto 움직이는 이모지 CC BY 4.0 등)로.
+
+**디자인 기준(W2, 기준 앱 소스에서 읽은 값 — 추측 금지, 바꿀 땐 소스와 다시 대조):**
+- 색: `ThemeColors.java`·`night.attheme` → `Theme.kt` (TreeColors/TreeExtra).
+- 치수: `Theme.kt`의 `Dims`(대화 목록 행 70dp·사진 52dp·글자 76dp·구분선 72dp — DialogCell; 설정 행 50/60dp·타일 28dp 모서리 10dp 그라데이션 — SettingsActivity.SettingCell, IconBackgroundColors; 아래 탭 56dp·여백 8dp·탭 최대 84dp·라벨 12 — MainTabsActivity/GlassTabView; 말풍선 모서리 17dp — SharedConfig.bubbleRadius; 연락처 행 58dp·사진 46dp — UserCell).
+- 글자: `TgText`(목록 이름 16 Medium·미리보기 15·시간 12, 본문 16, 이름·답장 14, 메시지 시간 12, 설정 16/13).
+- 폰트: 기준 앱은 시스템 폰트 + 굵은 글씨는 Roboto Medium(500). 안드로이드는 시스템 폰트(`font = null`),
+  PC는 Noto Sans KR(OFL, `apps/desktop/src/main/resources/font`)을 넣음. 굵기는 전부 Medium.
+- 설정 첫 화면 순서·문구: `SettingsActivity.fillItems` 그대로, 우리 것(고스트 모드·공개 공간·정원사·고급)은 그 아래 묶음.
+- 떠 있는 막대 아래 페이드(겹침 방지): 기준 앱 `fadeView` 60dp → 대화방 위·아래, 홈 탭 아래.
+- 반응형: 너비 720dp 이상이면 왼쪽 탭 + 오른쪽에 연 화면(`AppRoot.kt` BoxWithConstraints).
+- 화면 점검: `ScreenshotTest`가 폰(412)·작은 폰(360)·PC(1180) 39장을 찍음. 바꾸면 전부 다시 보고 폰트·간격·겹침 확인.
 
 **고스트 모드(W0):** 기능 5개, 전부 기본 꺼짐, 설정 → 고스트 모드(체크박스).
 `user.ghost_no_read`·`ghost_no_typing`·`ghost_offline`(보내지 않고 남의 것은 봄),

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -132,19 +133,27 @@ private fun Signed(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         if (state.open != want) model.openChat(want)
         if (top is Route.Home && nav.tab == Tab.CONTACTS) model.loadContacts()
     }
-    if (!platform.isPhone && (top is Route.Home || top is Route.Chat)) {
-        // Computer: the list on the left, the chat on the right.
-        Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(400.dp).fillMaxHeight()) { HomeTabs(model, platform, nav, state) }
-            VerticalDivider(color = extra.divider)
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                val chat = (top as? Route.Chat)?.let { r -> state.chats.firstOrNull { it.id == r.id } }
-                if (chat != null) ChatScreen(model, platform, nav, state, chat)
-                else EmptyState(Icons.Outlined.ChatBubbleOutline, t("대화를 골라 주세요", "Pick a chat"), t("왼쪽에서 대화를 고르면 여기에 열립니다.", "Choose a chat on the left to open it here."), Modifier.fillMaxSize().padding(top = 120.dp))
+    // Responsive, as the reference app on tablets and computers: from 720 dp
+    // wide, the tabs stay on the left and whatever is opened shows on the right.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = maxWidth
+        val wide = w >= 720.dp
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(if (w >= 1000.dp) 400.dp else 340.dp).fillMaxHeight()) { HomeTabs(model, platform, nav, state) }
+                VerticalDivider(color = extra.divider)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (top is Route.Home) EmptyState(Icons.Outlined.ChatBubbleOutline, t("대화를 골라 주세요", "Pick a chat"), t("왼쪽에서 대화를 고르면 여기에 열립니다.", "Choose a chat on the left to open it here."), Modifier.fillMaxSize().padding(top = 120.dp))
+                    else RouteContent(model, platform, nav, state, top)
+                }
             }
-        }
-        return
+        } else RouteContent(model, platform, nav, state, top)
     }
+}
+
+/** The screen for one place in the stack. */
+@Composable
+private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, top: Route) {
     when (top) {
         is Route.Home -> HomeTabs(model, platform, nav, state)
         is Route.Chat -> state.chats.firstOrNull { it.id == top.id }?.let { ChatScreen(model, platform, nav, state, it) }
@@ -176,6 +185,13 @@ private fun HomeTabs(model: AppModel, platform: TreePlatform, nav: TreeNav, stat
             Tab.SETTINGS -> SettingsHome(model, platform, nav, state)
             Tab.PROFILE -> ProfileScreen(model, platform, nav, state)
         }
+        // The reference app's 60 dp fade under the tabs (MainTabsActivity fadeView): lists end softly instead of showing through.
+        val bg = MaterialTheme.colorScheme.background
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.35f to bg, 1f to bg))
+                .navigationBarsPadding().height(Dims.mainTabs + 16.dp + 24.dp),
+        )
         FloatingTabBar(nav, state, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -184,17 +200,18 @@ private fun HomeTabs(model: AppModel, platform: TreePlatform, nav: TreeNav, stat
 @Composable
 private fun FloatingTabBar(nav: TreeNav, state: UiState, modifier: Modifier) {
     val unread = state.chats.count { (it.unread > 0 || it.markedUnread) && !it.muted && !it.archived }
+    // Reference (MainTabsActivity, GlassTabView): 56 dp high, 8 dp from the edges, centred, each tab at most 84 dp, labels 12.
     Row(
-        modifier.navigationBarsPadding().padding(horizontal = 22.dp, vertical = 12.dp).fillMaxWidth().height(66.dp)
-            .shadow(14.dp, RoundedCornerShape(33.dp)).clip(RoundedCornerShape(33.dp)).background(extra.navBar)
-            .padding(horizontal = 6.dp),
+        modifier.navigationBarsPadding().padding(8.dp).widthIn(max = 344.dp).fillMaxWidth().height(Dims.mainTabs)
+            .shadow(10.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(extra.navBar)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         Tab.entries.forEach { tab ->
             val selected = nav.tab == tab
             Column(
-                Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(27.dp))
+                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
                     .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { nav.tab = tab; nav.home() },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -204,7 +221,7 @@ private fun FloatingTabBar(nav: TreeNav, state: UiState, modifier: Modifier) {
                     Icon(
                         if (selected) tab.on else tab.off, contentDescription = t(tab.ko, tab.en),
                         tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(25.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                     if (tab == Tab.CHATS && unread > 0) {
                         Box(Modifier.align(Alignment.TopEnd).padding(start = 18.dp).size(17.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
@@ -212,9 +229,9 @@ private fun FloatingTabBar(nav: TreeNav, state: UiState, modifier: Modifier) {
                         }
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Text(
-                    t(tab.ko, tab.en), style = MaterialTheme.typography.labelMedium,
+                    t(tab.ko, tab.en), style = TgText.tabLabel, maxLines = 1,
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )
             }

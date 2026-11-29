@@ -22,7 +22,7 @@ class BubbleShape(
     private val mine: Boolean,
     private val first: Boolean,
     private val last: Boolean,
-    private val radius: Dp = 18.dp,
+    private val radius: Dp = Dims.bubbleRadius,
     private val joined: Dp = 6.dp,
     val tail: Dp = 7.dp,
 ) : Shape {

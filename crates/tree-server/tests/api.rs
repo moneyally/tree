@@ -155,6 +155,7 @@ async fn flags_require_operator_and_lock_signups() {
             "server.gif_relay",
             "server.map_relay",
             "server.new_account_limits",
+            "server.premium",
             "server.public_spaces",
             "server.report_limits",
             "server.signups"

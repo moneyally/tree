@@ -100,7 +100,7 @@ fun ProfileScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: 
     if (removingPhoto) AlertDialog(
         onDismissRequest = { removingPhoto = false },
         title = { Text(t("프로필 사진을 지울까요?", "Remove your photo?")) },
-        confirmButton = { TextButton(onClick = { removingPhoto = false; scope.launch { model.rich.removePhoto() } }) { Text(t("지우기", "Remove"), color = extra.danger, fontWeight = FontWeight.SemiBold) } },
+        confirmButton = { TextButton(onClick = { removingPhoto = false; scope.launch { model.rich.removePhoto() } }) { Text(t("지우기", "Remove"), color = extra.danger, fontWeight = FontWeight.Medium) } },
         dismissButton = { TextButton(onClick = { removingPhoto = false }) { Text(t("취소", "Cancel")) } },
     )
     LaunchedEffect(Unit) { model.loadUsernameLink() }
@@ -197,12 +197,13 @@ fun ContactsScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             item { SectionLabel(t("내 연락처", "My contacts")) }
             items(active, key = { it.account }) { c ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { scope.launch { model.chatWith(c.account)?.let { nav.push(Route.Chat(it)) } } }.padding(horizontal = 18.dp, vertical = 9.dp),
+                    // Reference contact row (UserCell): 58 dp, 46 dp photo, name 16.
+                    Modifier.fillMaxWidth().clickable { scope.launch { model.chatWith(c.account)?.let { nav.push(Route.Chat(it)) } } }.height(58.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(c.name, c.account, 50.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Avatar(c.name, c.account, 46.dp)
+                    Spacer(Modifier.width(11.dp))
+                    Text(c.name, style = TgText.dialogName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (c.verified) { Spacer(Modifier.width(6.dp)); Icon(Icons.Rounded.VerifiedUser, t("안전 번호 확인됨", "Verified"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp)) }
                 }
             }
@@ -210,10 +211,10 @@ fun ContactsScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         if (blocked.isNotEmpty()) {
             item { SectionLabel(t("차단한 사람", "Blocked")) }
             items(blocked, key = { "b" + it.account }) { c ->
-                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(c.name, c.account, 44.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Text(c.name, style = MaterialTheme.typography.titleMedium, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().height(58.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(c.name, c.account, 46.dp)
+                    Spacer(Modifier.width(11.dp))
+                    Text(c.name, style = TgText.dialogName, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     TextButton(onClick = { scope.launch { model.unblock(c.account) } }) { Text(t("차단 해제", "Unblock")) }
                 }
             }
@@ -247,7 +248,7 @@ private fun FindByName(model: AppModel, nav: TreeNav, onClose: () -> Unit) {
                     val g = model.newChat() ?: return@launch
                     if (model.invite(g, "@" + name.trim().removePrefix("@"))) { onClose(); nav.push(Route.Chat(g)) }
                 }
-            }, enabled = name.isNotBlank()) { Text(t("대화 시작", "Start chat"), fontWeight = FontWeight.SemiBold) }
+            }, enabled = name.isNotBlank()) { Text(t("대화 시작", "Start chat"), fontWeight = FontWeight.Medium) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(t("취소", "Cancel")) } },
     )
@@ -403,7 +404,7 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     onDismissRequest = { naming = false },
                     title = { Text(t("이 방에서 내 이름", "My name in this chat")) },
                     text = { OutlinedTextField(v, { v = it.take(64) }, placeholder = { Text(state.name) }, singleLine = true, shape = RoundedCornerShape(14.dp)) },
-                    confirmButton = { TextButton(onClick = { naming = false; scope.launch { if (v.isBlank()) model.rich.clearChatProfile(chat.id) else model.rich.setChatName(chat.id, v) } }) { Text(t("저장", "Save"), fontWeight = FontWeight.SemiBold) } },
+                    confirmButton = { TextButton(onClick = { naming = false; scope.launch { if (v.isBlank()) model.rich.clearChatProfile(chat.id) else model.rich.setChatName(chat.id, v) } }) { Text(t("저장", "Save"), fontWeight = FontWeight.Medium) } },
                     dismissButton = { TextButton(onClick = { naming = false }) { Text(t("취소", "Cancel")) } },
                 )
             }
@@ -431,7 +432,7 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             onDismissRequest = { blocking = null },
             title = { Text(t("${chat.title} 님을 차단할까요?", "Block ${chat.title}?")) },
             text = { Text(t("차단하면 이 사람이 보내는 메시지와 초대를 받지 않아요. 상대에게 알리지 않아요.", "You won't get their messages or invitations. They aren't told."), color = extra.muted) },
-            confirmButton = { TextButton(onClick = { blocking = null; scope.launch { if (model.block(acc)) model.notice(t("차단했어요", "Blocked")) } }) { Text(t("차단", "Block"), color = extra.danger, fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { blocking = null; scope.launch { if (model.block(acc)) model.notice(t("차단했어요", "Blocked")) } }) { Text(t("차단", "Block"), color = extra.danger, fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { blocking = null }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -440,7 +441,7 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             onDismissRequest = { leaving = false },
             title = { Text(t("대화방을 나갈까요?", "Leave this chat?")) },
             text = { Text(t("조용히 나가면 다른 사람에게 나갔다는 줄이 보이지 않아요.", "Leaving quietly shows no \"left\" line to the others."), color = extra.muted) },
-            confirmButton = { TextButton(onClick = { leaving = false; scope.launch { if (model.leave(chat.id, false)) nav.home() } }) { Text(t("나가기", "Leave"), color = extra.danger, fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { leaving = false; scope.launch { if (model.leave(chat.id, false)) nav.home() } }) { Text(t("나가기", "Leave"), color = extra.danger, fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { leaving = false; scope.launch { if (model.leave(chat.id, true)) nav.home() } }) { Text(t("조용히 나가기", "Leave quietly")) } },
         )
     }
@@ -449,7 +450,7 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             onDismissRequest = { link = null },
             title = { Text(t("초대 링크", "Invite link")) },
             text = { Text(l, style = MaterialTheme.typography.bodySmall) },
-            confirmButton = { TextButton(onClick = { platform.copy(l); link = null; model.notice(t("복사했어요", "Copied")) }) { Text(t("복사", "Copy"), fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { platform.copy(l); link = null; model.notice(t("복사했어요", "Copied")) }) { Text(t("복사", "Copy"), fontWeight = FontWeight.Medium) } },
         )
     }
     if (invite) InviteDialog(model, chat.id) { invite = false }
@@ -459,7 +460,7 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             onDismissRequest = { rename = false },
             title = { Text(t("대화방 이름", "Chat name")) },
             text = { OutlinedTextField(name, { name = it }, singleLine = true, shape = RoundedCornerShape(14.dp)) },
-            confirmButton = { TextButton(onClick = { rename = false; scope.launch { model.renameGroup(chat.id, name) } }) { Text(t("저장", "Save"), fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { rename = false; scope.launch { model.renameGroup(chat.id, name) } }) { Text(t("저장", "Save"), fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { rename = false }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -554,7 +555,7 @@ private fun InviteDialog(model: AppModel, group: String, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(t("멤버 초대", "Add members")) },
         text = { OutlinedTextField(who, { who = it }, placeholder = { Text(t("@아이디 또는 계정 ID", "@username or account ID")) }, singleLine = true, shape = RoundedCornerShape(14.dp)) },
-        confirmButton = { TextButton(onClick = { scope.launch { if (model.invite(group, who)) onClose() } }, enabled = who.isNotBlank()) { Text(t("초대", "Add"), fontWeight = FontWeight.SemiBold) } },
+        confirmButton = { TextButton(onClick = { scope.launch { if (model.invite(group, who)) onClose() } }, enabled = who.isNotBlank()) { Text(t("초대", "Add"), fontWeight = FontWeight.Medium) } },
         dismissButton = { TextButton(onClick = onClose) { Text(t("취소", "Cancel")) } },
     )
 }

@@ -118,7 +118,7 @@ fun GardenerScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
                         Modifier.widthIn(max = 330.dp).clip(RoundedCornerShape(20.dp))
                             .background(if (l.fromBot) extra.bubbleTheirs else extra.bubbleMine).padding(horizontal = 14.dp, vertical = 9.dp),
                     ) {
-                        Text(l.text, color = if (l.fromBot) extra.bubbleTheirsText else extra.bubbleMineText, style = MaterialTheme.typography.bodyLarge)
+                        Text(l.text, color = if (l.fromBot) extra.bubbleTheirsText else extra.bubbleMineText, style = TgText.message)
                         l.secret?.let { s ->
                             Spacer(Modifier.size(8.dp))
                             Row(Modifier.clip(RoundedCornerShape(10.dp)).background(extra.chatBackground).clickable { platform.copy(s); model.notice(t("복사했어요", "Copied")) }.padding(10.dp),
@@ -128,7 +128,7 @@ fun GardenerScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
                                 Icon(Icons.Rounded.ContentCopy, Strings.t("g_copy"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             }
                         }
-                        Text(Format.clock(l.at), color = extra.bubbleMeta, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.End))
+                        Text(Format.clock(l.at), color = if (l.fromBot) extra.bubbleMeta else extra.bubbleMineMeta, style = TgText.messageTime, modifier = Modifier.align(Alignment.End))
                     }
                     if (l.buttons.isNotEmpty() && i == lines.lastIndex) Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         l.buttons.forEach { b ->
@@ -145,11 +145,11 @@ fun GardenerScreen(model: AppModel, platform: TreePlatform, nav: TreeNav) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
-                Text("/", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                Text("/", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(horizontal = 16.dp, vertical = 8.dp))
                 DropdownMenu(menu, { menu = false }) {
                     g.commands().forEach { (c, d) ->
-                        DropdownMenuItem({ Column { Text(c, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold); Text(d, style = MaterialTheme.typography.bodySmall, color = extra.muted) } },
+                        DropdownMenuItem({ Column { Text(c, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium); Text(d, style = MaterialTheme.typography.bodySmall, color = extra.muted) } },
                             onClick = { menu = false; send(c) })
                     }
                 }

@@ -123,7 +123,7 @@ class DesktopPlatform(private val model: AppModel, private val scope: CoroutineS
         runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
     }
 
-    override val font = Fonts.pretendard
+    override val font = Fonts.app
 
     override fun pickPhotoToEdit(onPicked: (app.tree.shared.media.Raster, String) -> Unit) {
         val f = open(t("사진 고르기", "Choose a photo")) ?: return
@@ -144,15 +144,19 @@ class DesktopPlatform(private val model: AppModel, private val scope: CoroutineS
 
 }
 
-/** The bundled font, from the classpath (apps/ui/res). */
+/**
+ * The bundled font on the computer: Noto Sans KR (OFL), the Korean font
+ * Android phones show, so the computer looks like the phone. Bold text is
+ * Medium (500), as the reference app draws it (AndroidUtilities.bold()).
+ */
 object Fonts {
-    val pretendard: androidx.compose.ui.text.font.FontFamily by lazy {
-        fun f(name: String, w: androidx.compose.ui.text.font.FontWeight) = androidx.compose.ui.text.platform.Font("font/pretendard_$name.otf", w)
+    val app: androidx.compose.ui.text.font.FontFamily by lazy {
+        fun f(name: String, w: androidx.compose.ui.text.font.FontWeight) = androidx.compose.ui.text.platform.Font("font/notosanskr_$name.ttf", w)
         androidx.compose.ui.text.font.FontFamily(
             f("regular", androidx.compose.ui.text.font.FontWeight.Normal),
             f("medium", androidx.compose.ui.text.font.FontWeight.Medium),
-            f("semibold", androidx.compose.ui.text.font.FontWeight.SemiBold),
-            f("bold", androidx.compose.ui.text.font.FontWeight.Bold),
+            f("medium", androidx.compose.ui.text.font.FontWeight.SemiBold),
+            f("medium", androidx.compose.ui.text.font.FontWeight.Bold),
         )
     }
 }

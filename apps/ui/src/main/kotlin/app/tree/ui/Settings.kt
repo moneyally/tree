@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Storage
@@ -98,31 +99,31 @@ import uniffi.tree_ffi.Feature
 private data class Meta(val ko: String, val en: String, val koDesc: String, val enDesc: String, val icon: ImageVector, val tile: Color)
 
 private val META = mapOf(
-    "user.read_receipts" to Meta("읽음 표시", "Read receipts", "끄면 나도 상대가 읽었는지 볼 수 없어요", "Off: neither side sees reads", Icons.Rounded.DoneAll, TreeColors.TileBlue),
-    "user.typing" to Meta("입력 중 표시", "Typing indicator", "글을 쓰는 중이라는 표시를 주고받아요", "Share that you are typing", Icons.Rounded.Keyboard, TreeColors.TileSky),
-    "user.last_seen" to Meta("마지막 접속 표시", "Last seen", "끄면 나도 상대의 접속 시간을 볼 수 없어요", "Off: neither side sees it", Icons.Rounded.Schedule, TreeColors.TileIndigo),
-    "user.link_preview" to Meta("링크 미리보기", "Link previews", "보내는 내 기기에서만 만들어요. 받는 쪽은 사이트에 접속하지 않아요", "Made by the sender only", Icons.Rounded.Link, TreeColors.TileTeal),
-    "user.message_requests" to Meta("메시지 요청함", "Message requests", "모르는 사람의 대화는 요청함에 먼저 들어와요", "Strangers land in requests first", Icons.Rounded.MailOutline, TreeColors.TileAmber),
-    "user.stranger_block" to Meta("모르는 사람 막기", "Block strangers", "모르는 사람의 대화를 아예 받지 않아요", "Refuse chats from strangers", Icons.Rounded.Block, TreeColors.TileRed),
-    "user.stranger_labels" to Meta("낯선 상대 표시", "Stranger labels", "‘연락처 아님’ 같은 경고를 보여줘요", "Warn about people you don't know", Icons.Rounded.Label, TreeColors.TileOrange),
-    "user.group_add" to Meta("나를 그룹에 넣을 수 있는 사람", "Who can add me to groups", "연락처만 / 아무도", "Contacts / nobody", Icons.Rounded.GroupAdd, TreeColors.TileGreen),
-    "user.group_safety_notice" to Meta("모르는 그룹 안내", "Unknown group notice", "모르는 그룹에 들어가면 주의할 점을 보여줘요", "Safety tips in unknown groups", Icons.Rounded.Policy, TreeColors.TileViolet),
-    "user.discoverable" to Meta("아이디로 찾기 허용", "Findable by username", "끄면 아무도 내 @아이디로 나를 찾을 수 없어요", "Off: nobody finds you by @name", Icons.Rounded.Search, TreeColors.TileBlue),
-    "user.app_lock" to Meta("앱 잠금", "App lock", "앱을 나가면 다시 잠금을 풀어야 열려요", "Lock when you leave the app", Icons.Rounded.Lock, TreeColors.TileGreen),
-    "user.app_switcher_blur" to Meta("앱 전환 화면 가리기", "Hide in app switcher", "최근 앱 목록에서 대화 내용을 가려요", "Hide content in recent apps", Icons.Rounded.Visibility, TreeColors.TileGrey),
-    "user.incognito_keyboard" to Meta("키보드 학습 막기", "Incognito keyboard", "키보드가 내가 쓴 글을 배우지 않게 요청해요", "Ask the keyboard not to learn", Icons.Rounded.Keyboard, TreeColors.TileGrey),
-    "user.pc_screen_security" to Meta("PC 화면 보호", "Computer screen protection", "PC에서 화면 캡처·녹화에 대화가 찍히지 않게 해요", "Keep chats out of screen captures", Icons.Rounded.Screenshot, TreeColors.TileGrey),
+    "user.read_receipts" to Meta("읽음 표시", "Read receipts", "끄면 상대가 읽었는지도 안 보여요", "Off: you see no reads either", Icons.Rounded.DoneAll, TreeColors.TileBlue),
+    "user.typing" to Meta("입력 중 표시", "Typing indicator", "입력 중 표시를 주고받아요", "Share that you are typing", Icons.Rounded.Keyboard, TreeColors.TileSky),
+    "user.last_seen" to Meta("마지막 접속 표시", "Last seen", "끄면 상대 접속 시간도 안 보여요", "Off: you see no one\'s either", Icons.Rounded.Schedule, TreeColors.TileIndigo),
+    "user.link_preview" to Meta("링크 미리보기", "Link previews", "보내는 기기에서만 만들어요", "Made by the sender only", Icons.Rounded.Link, TreeColors.TileTeal),
+    "user.message_requests" to Meta("메시지 요청함", "Message requests", "모르는 사람은 요청함으로 먼저", "Strangers land in requests", Icons.Rounded.MailOutline, TreeColors.TileAmber),
+    "user.stranger_block" to Meta("모르는 사람 막기", "Block strangers", "모르는 사람 대화를 받지 않아요", "Refuse chats from strangers", Icons.Rounded.Block, TreeColors.TileRed),
+    "user.stranger_labels" to Meta("낯선 상대 표시", "Stranger labels", "‘연락처 아님’ 같은 경고 표시", "Warn about strangers", Icons.Rounded.Label, TreeColors.TileOrange),
+    "user.group_add" to Meta("그룹 초대", "Groups", "나를 그룹에 넣을 수 있는 사람", "Who can add me to groups", Icons.Rounded.GroupAdd, TreeColors.TileGreen),
+    "user.group_safety_notice" to Meta("모르는 그룹 안내", "Unknown group notice", "모르는 그룹에서 주의 안내", "Safety tips in unknown groups", Icons.Rounded.Policy, TreeColors.TileViolet),
+    "user.discoverable" to Meta("아이디로 찾기 허용", "Findable by username", "끄면 @아이디로 못 찾아요", "Off: nobody finds your @name", Icons.Rounded.Search, TreeColors.TileBlue),
+    "user.app_lock" to Meta("앱 잠금", "App lock", "앱을 나가면 다시 잠가요", "Lock when you leave", Icons.Rounded.Lock, TreeColors.TileGreen),
+    "user.app_switcher_blur" to Meta("앱 전환 화면 가리기", "Hide in app switcher", "최근 앱 목록에서 가려요", "Hide in recent apps", Icons.Rounded.Visibility, TreeColors.TileGrey),
+    "user.incognito_keyboard" to Meta("키보드 학습 막기", "Incognito keyboard", "키보드가 글을 배우지 않게", "Keyboard does not learn", Icons.Rounded.Keyboard, TreeColors.TileGrey),
+    "user.pc_screen_security" to Meta("PC 화면 보호", "Computer screen protection", "PC 화면 캡처에 안 찍히게", "Keep chats out of captures", Icons.Rounded.Screenshot, TreeColors.TileGrey),
     "user.notification_content" to Meta("알림에 내용 보이기", "Show text in notifications", "끄면 알림에 이름만 보여요", "Off: names only", Icons.Rounded.Notifications, TreeColors.TileRed),
-    "user.auto_download" to Meta("자동 다운로드", "Auto-download", "연락처가 보낸 파일만, 고른 네트워크에서 받아요", "Contacts' files on chosen networks", Icons.Rounded.Download, TreeColors.TileBlue),
-    "user.storage_clean" to Meta("저장 공간 자동 정리", "Auto clean storage", "오래 된 받은 파일을 기기에서 지워요", "Delete old downloads from this device", Icons.Rounded.CleaningServices, TreeColors.TileOrange),
-    "user.search_index" to Meta("기기 안 검색", "On-device search", "검색 색인은 이 기기 안에만 있어요", "The index stays on this device", Icons.Rounded.Pageview, TreeColors.TileTeal),
-    "user.drafts" to Meta("임시 저장", "Drafts", "보내지 않은 글을 대화마다 남겨둬요", "Keep unsent text per chat", Icons.Rounded.Edit, TreeColors.TileAmber),
+    "user.auto_download" to Meta("자동 다운로드", "Auto-download", "고른 네트워크에서 자동으로 받아요", "On chosen networks", Icons.Rounded.Download, TreeColors.TileBlue),
+    "user.storage_clean" to Meta("저장 공간 자동 정리", "Auto clean storage", "오래된 받은 파일을 지워요", "Delete old downloads", Icons.Rounded.CleaningServices, TreeColors.TileOrange),
+    "user.search_index" to Meta("기기 안 검색", "On-device search", "색인은 이 기기에만 있어요", "Index stays on this device", Icons.Rounded.Pageview, TreeColors.TileTeal),
+    "user.drafts" to Meta("임시 저장", "Drafts", "보내지 않은 글을 남겨둬요", "Keep unsent text", Icons.Rounded.Edit, TreeColors.TileAmber),
     "user.folders" to Meta("대화 폴더", "Chat folders", "대화를 폴더별로 정리해요", "Sort chats into folders", Icons.Rounded.Folder, TreeColors.TileBlue),
     "user.default_folders" to Meta("기본 폴더", "Default folders", "안 읽음 · 1:1 · 그룹 폴더", "Unread · 1:1 · Groups", Icons.Rounded.Folder, TreeColors.TileSky),
     "user.quiet_folder" to Meta("조용한 대화 폴더", "Quiet folder", "알림 끈 대화를 따로 모아요", "Muted chats in one place", Icons.Rounded.Folder, TreeColors.TileGrey),
-    "user.profile_photo_visibility" to Meta("프로필 사진 공개 범위", "Profile photo visibility", "대화 상대 / 연락처 / 아무도", "Chats / contacts / nobody", Icons.Rounded.Photo, TreeColors.TilePink),
-    "user.username_link" to Meta("아이디 링크·QR", "Username link & QR", "링크나 QR로 친구를 추가할 수 있어요", "Let people add you by link or QR", Icons.Rounded.QrCode2, TreeColors.TileIndigo),
-    "user.peek" to Meta("안 읽고 보기", "Peek", "읽음 표시 없이 미리 볼 수 있어요", "Preview without a read receipt", Icons.Rounded.Visibility, TreeColors.TileViolet),
+    "user.profile_photo_visibility" to Meta("프로필 사진", "Profile photos", "프로필 사진을 볼 수 있는 사람", "Who sees your photo", Icons.Rounded.Photo, TreeColors.TilePink),
+    "user.username_link" to Meta("아이디 링크·QR", "Username link & QR", "링크·QR로 친구 추가", "Add by link or QR", Icons.Rounded.QrCode2, TreeColors.TileIndigo),
+    "user.peek" to Meta("안 읽고 보기", "Peek", "읽음 표시 없이 미리 보기", "Preview without a receipt", Icons.Rounded.Visibility, TreeColors.TileViolet),
     "user.ghost_no_read" to Meta("읽음 안 보내기", "Don't send read receipts", "읽어도 상대에게 읽음 표시가 가지 않아요", "Others don't see that you read", Icons.Rounded.DoneAll, TreeColors.TileBlue),
     "user.ghost_no_typing" to Meta("입력 중 안 보내기", "Don't send typing", "글을 써도 입력 중 표시가 가지 않아요", "Others don't see you typing", Icons.Rounded.Keyboard, TreeColors.TileSky),
     "user.ghost_offline" to Meta("오프라인으로 보이기", "Appear offline", "앱을 켜도 접속 중으로 보이지 않아요", "You never show as online", Icons.Rounded.VisibilityOff, TreeColors.TileIndigo),
@@ -142,16 +143,20 @@ private val PAGES = mapOf(
 )
 
 private fun title(p: String) = when (p) {
-    "privacy" -> t("개인정보", "Privacy")
+    "privacy" -> t("개인정보 및 보안", "Privacy & Security")
     "security" -> t("보안", "Security")
     "notifications" -> t("알림", "Notifications")
-    "chats" -> t("대화 설정", "Chat settings")
+    "chats" -> t("대화 설정", "Chat Settings")
     "data" -> t("데이터 및 저장공간", "Data and storage")
     "folders" -> t("대화 폴더", "Chat folders")
     "devices" -> t("기기", "Devices")
-    "account" -> t("내 계정", "My account")
+    "account" -> t("계정", "Account")
     "language" -> t("언어", "Language")
     "look" -> t("화면", "Appearance")
+    "power" -> t("절전", "Power Saving")
+    "faq" -> t("자주 묻는 질문", "FAQ")
+    "features" -> t("Secretgram 기능", "Secretgram Features")
+    "policy" -> t("개인정보 처리방침", "Privacy Policy")
     "ghost" -> t("고스트 모드", "Ghost mode")
     "advanced" -> t("고급: 모든 설정", "Advanced: all settings")
     else -> p
@@ -170,26 +175,33 @@ fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                     Text(state.name, style = MaterialTheme.typography.titleMedium)
                     Text(t("프로필, 아이디, 내 QR", "Profile, username, my QR"), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
-                Chevron()
             }
         }
+        // The reference app's order (SettingsActivity.fillItems): account, chats,
+        // privacy & security, notifications, data, folders, devices, power, language.
         CardGroup {
-            SettingsRow(t("내 계정", "My account"), t("아이디, 복구 문구, 계정 삭제", "Username, recovery phrase, delete"), Icons.Rounded.Person, TreeColors.TileBlue, onClick = { nav.push(Route.Settings("account")) })
-            SettingsRow(t("화면", "Appearance"), t("테마, 글자 크기, 대화 배경", "Theme, text size, chat background"), Icons.Rounded.Palette, TreeColors.TilePink, onClick = { nav.push(Route.Settings("look")) })
-            SettingsRow(t("대화 설정", "Chat settings"), t("링크 미리보기, 밀어서 답장, 임시 저장", "Link previews, swipe to reply, drafts"), Icons.Rounded.ChatBubble, TreeColors.TileAmber, onClick = { nav.push(Route.Settings("chats")) })
-            SettingsRow(t("개인정보", "Privacy"), t("읽음 표시, 마지막 접속, 아이디 찾기", "Read receipts, last seen, finding you"), Icons.Rounded.Key, TreeColors.TileGreen, onClick = { nav.push(Route.Settings("privacy")) })
-            SettingsRow(t("고스트 모드", "Ghost mode"), t("읽음·입력 중·접속 숨기기, 지운 메시지 보기", "Hide reads, typing, online; keep deleted"), Icons.Rounded.VisibilityOff, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("ghost")) })
-            SettingsRow(t("보안", "Security"), t("앱 잠금, 화면 보호, 키보드", "App lock, screen protection, keyboard"), Icons.Rounded.Shield, TreeColors.TileTeal, onClick = { nav.push(Route.Settings("security")) })
-            SettingsRow(t("알림", "Notifications"), t("알림에 보일 내용", "What notifications show"), Icons.Rounded.Notifications, TreeColors.TileRed, onClick = { nav.push(Route.Settings("notifications")) })
-            SettingsRow(t("데이터 및 저장공간", "Data and storage"), t("미디어 자동 다운로드, 정리", "Auto-download, clean-up"), Icons.Rounded.Storage, TreeColors.TileIndigo, onClick = { nav.push(Route.Settings("data")) })
-            SettingsRow(t("대화 폴더", "Chat folders"), t("대화를 폴더별로 정리", "Sort chats into folders"), Icons.Rounded.Folder, TreeColors.TileSky, onClick = { nav.push(Route.Settings("folders")) })
-            SettingsRow(t("기기", "Devices"), t("연결된 기기 관리, 기기 연결", "Linked devices, link a device"), Icons.Rounded.Laptop, TreeColors.TileTeal, onClick = { nav.push(Route.Settings("devices")) })
+            SettingsRow(t("계정", "Account"), t("아이디, 소개, 복구 문구", "Username, bio, recovery phrase"), Icons.Rounded.Person, TreeColors.TileBlue, onClick = { nav.push(Route.Settings("account")) })
+            SettingsRow(t("대화 설정", "Chat Settings"), t("배경, 밤 모드, 글자 크기", "Wallpaper, night mode, text size"), Icons.Rounded.ChatBubble, TreeColors.TileAmber, onClick = { nav.push(Route.Settings("chats")) })
+            SettingsRow(t("개인정보 및 보안", "Privacy & Security"), t("마지막 접속, 앱 잠금, 차단", "Last seen, app lock, blocked"), Icons.Rounded.Key, TreeColors.TileGreen, onClick = { nav.push(Route.Settings("privacy")) })
+            SettingsRow(t("알림", "Notifications"), t("소리, 배지, 알림 내용", "Sounds, badges, previews"), Icons.Rounded.Notifications, TreeColors.TileRed, onClick = { nav.push(Route.Settings("notifications")) })
+            SettingsRow(t("데이터 및 저장공간", "Data and Storage"), t("미디어 자동 다운로드 설정", "Media download settings"), Icons.Rounded.Storage, TreeColors.TileIndigo, onClick = { nav.push(Route.Settings("data")) })
+            SettingsRow(t("대화 폴더", "Chat Folders"), t("대화를 폴더별로 정리", "Sort chats into folders"), Icons.Rounded.Folder, TreeColors.TileSky, onClick = { nav.push(Route.Settings("folders")) })
+            SettingsRow(t("기기", "Devices"), t("연결된 기기 관리", "Manage connected devices"), Icons.Rounded.Laptop, TreeColors.TileTeal, onClick = { nav.push(Route.Settings("devices")) })
+            SettingsRow(t("절전", "Power Saving"), t("배터리가 적을 때 전력 사용 줄이기", "Reduce power usage on low charge"), Icons.Rounded.BatterySaver, TreeColors.TileOrange, onClick = { nav.push(Route.Settings("power")) })
             SettingsRow(t("언어", "Language"), if (Strings.lang == Lang.KO) "한국어" else "English", Icons.Rounded.Language, TreeColors.TileViolet, onClick = { nav.push(Route.Settings("language")) })
         }
+        // Secretgram's own, added after the reference rows.
         CardGroup {
-            SettingsRow(t("공개 공간", "Public spaces"), t("누구나 보는 채널·그룹", "Channels and groups anyone can read"), Icons.Rounded.Public, TreeColors.TileOrange, onClick = { nav.push(Route.Public) })
+            SettingsRow(t("고스트 모드", "Ghost Mode"), t("읽음·입력 중·접속 숨기기, 지운 메시지 보기", "Hide reads, typing, online; keep deleted"), Icons.Rounded.VisibilityOff, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("ghost")) })
+            SettingsRow(t("공개 공간", "Public Spaces"), t("누구나 보는 채널·그룹", "Channels and groups anyone can read"), Icons.Rounded.Public, TreeColors.TileOrange, onClick = { nav.push(Route.Public) })
             SettingsRow(t("정원사", "Gardener"), t("봇·스티커 팩 만들기", "Make bots and sticker packs"), Icons.Rounded.Park, TreeColors.TileGreen, onClick = { nav.push(Route.Gardener) })
-            SettingsRow(t("고급: 모든 설정", "Advanced: all settings"), t("모든 기능의 적용/해제", "Apply/release every feature"), Icons.Rounded.Tune, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("advanced")) })
+            SettingsRow(t("고급: 모든 설정", "Advanced: All Settings"), t("모든 기능의 적용/해제", "Apply/release every feature"), Icons.Rounded.Tune, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("advanced")) })
+        }
+        CardGroup(title = t("도움말", "Help")) {
+            SettingsRow(t("질문하기", "Ask a Question"), null, Icons.Rounded.ChatBubble, TreeColors.TileAmber, onClick = { nav.push(Route.Gardener) })
+            SettingsRow(t("Secretgram 자주 묻는 질문", "Secretgram FAQ"), null, Icons.Rounded.Pageview, TreeColors.TileSky, onClick = { nav.push(Route.Settings("faq")) })
+            SettingsRow(t("Secretgram 기능", "Secretgram Features"), null, Icons.Rounded.Tune, TreeColors.TileViolet, onClick = { nav.push(Route.Settings("features")) })
+            SettingsRow(t("개인정보 처리방침", "Privacy Policy"), null, Icons.Rounded.Policy, TreeColors.TileGreen, onClick = { nav.push(Route.Settings("policy")) })
         }
         Caption(t("Secretgram은 대화 내용을 서버에 남기지 않아요. 모든 비공개 대화는 끝단 암호화돼요.", "Secretgram keeps no chat content on its server. Every private chat is end-to-end encrypted."))
     }
@@ -211,23 +223,18 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                 "advanced" -> CardGroup {
                     state.features.filter { it.key.startsWith("user.") }.forEach { f -> FeatureRow(model, f) }
                 }
-                "security" -> {
-                    CardGroup { PAGES.getValue(page).forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
-                    platform.AppLockSettings()
-                    var refresh by remember { mutableStateOf(false) }
-                    CardGroup {
-                        SettingsRow(t("모든 대화 키 새로 고침", "Refresh keys in all chats"), t("기기를 잃었거나 누가 봤다고 의심될 때", "If a device was lost or you suspect someone saw it"),
-                            Icons.Rounded.Autorenew, TreeColors.TileIndigo, onClick = { refresh = true })
-                    }
-                    if (refresh) AlertDialog(
-                        onDismissRequest = { refresh = false },
-                        title = { Text(t("키를 새로 고칠까요?", "Refresh keys?")) },
-                        text = { Text(t("모든 대화의 암호 키를 지금 바꿔요. 예전 키로는 앞으로의 메시지를 읽을 수 없어요.", "Every chat gets new keys now. Old keys can't read anything sent from now on."), color = extra.muted) },
-                        confirmButton = { TextButton(onClick = { refresh = false; scope.launch { model.refreshAllKeys()?.let { n -> model.notice(t("대화 ${n}개의 키를 바꿨어요", "New keys in $n chats")) } } }) { Text(t("새로 고침", "Refresh"), fontWeight = FontWeight.SemiBold) } },
-                        dismissButton = { TextButton(onClick = { refresh = false }) { Text(t("취소", "Cancel")) } },
-                    )
-                    Caption(t("앱 잠금을 켜면 앱을 나갈 때 대화가 잠기고, 기기 잠금 문장·PIN·지문으로만 다시 열려요.", "With app lock on, leaving the app locks your chats until you unlock again."))
+                "security" -> SecurityBlock(model, platform, state)
+                "privacy" -> {
+                    CardGroup(title = t("개인정보", "Privacy")) { PAGES.getValue("privacy").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
+                    CardGroup { SettingsRow(t("고스트 모드", "Ghost Mode"), t("읽음·입력 중·접속 숨기기", "Hide reads, typing, online"), Icons.Rounded.VisibilityOff, TreeColors.TileGrey, onClick = { nav.push(Route.Settings("ghost")) }) }
+                    SecurityBlock(model, platform, state)
                 }
+                "chats" -> {
+                    LookPage()
+                    CardGroup(title = t("대화", "Chats")) { PAGES.getValue("chats").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
+                }
+                "power" -> PowerPage()
+                "faq", "features", "policy" -> HelpPage(page)
                 else -> CardGroup {
                     PAGES[page]?.forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } }
                 }
@@ -245,28 +252,32 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
     }
 }
 
-/** One feature as a switch, with its options as a menu and its lock reason when locked. */
+/**
+ * One feature. Without options: a switch. With options (who can, which
+ * networks...): the chosen value on the right, as the reference app's privacy
+ * rows show it, and a menu of the options plus "off". Locked: a lock and why.
+ */
 @Composable
 private fun FeatureRow(model: AppModel, f: Feature) {
     val scope = rememberCoroutineScope()
     val m = META[f.key]
     var options by remember { mutableStateOf(false) }
     val name = m?.let { t(it.ko, it.en) } ?: f.key
-    val desc = f.releasePendingUntil?.let { model.pendingNote(f) }
-        ?: (if (f.applied && f.option != null) optionLabel(f.option!!) + " · " else "") + (m?.let { t(it.koDesc, it.enDesc) } ?: "")
+    val desc = f.releasePendingUntil?.let { model.pendingNote(f) } ?: (m?.let { t(it.koDesc, it.enDesc) } ?: "")
     Box {
-        SwitchRow(
-            name, desc, f.applied, m?.icon, m?.tile ?: TreeColors.TileGrey,
-            locked = f.lockedBy?.let { lockText(it) },
-        ) { on -> if (on && f.choices.isNotEmpty()) options = true else scope.launch { model.setFeature(f.key, on) } }
+        if (f.choices.isEmpty() || f.lockedBy != null) {
+            SwitchRow(name, desc, f.applied, m?.icon, m?.tile ?: TreeColors.TileGrey, locked = f.lockedBy?.let { lockText(it) }) { on -> scope.launch { model.setFeature(f.key, on) } }
+        } else {
+            SettingsRow(name, desc, m?.icon, m?.tile ?: TreeColors.TileGrey, onClick = { options = true }, trailing = {
+                Text(if (f.applied) optionLabel(f.option ?: f.choices.first()) else t("끔", "Off"), style = TgText.settingsTitle, color = MaterialTheme.colorScheme.primary)
+            })
+        }
         DropdownMenu(options, { options = false }) {
             f.choices.forEach { c ->
                 DropdownMenuItem({ Text(optionLabel(c)) }, onClick = { options = false; scope.launch { model.setFeature(f.key, true, c) } })
             }
+            DropdownMenuItem({ Text(t("끔", "Off")) }, onClick = { options = false; scope.launch { model.setFeature(f.key, false) } })
         }
-    }
-    if (f.applied && f.choices.isNotEmpty() && f.lockedBy == null) {
-        Row(Modifier.padding(start = 70.dp, bottom = 6.dp)) { QuietButton(t("옵션 바꾸기", "Change option"), { options = true }) }
     }
 }
 
@@ -340,7 +351,7 @@ private fun AccountPage(model: AppModel, nav: TreeNav, state: UiState) {
                     OutlinedTextField(words, { words = it }, placeholder = { Text(t("지금 복구 문구 (선택)", "Current phrase (optional)")) }, shape = RoundedCornerShape(14.dp))
                 }
             },
-            confirmButton = { TextButton(onClick = { releasing = false; scope.launch { recovery = model.releaseRecovery(words) ?: recovery } }) { Text(t("끄기", "Turn off"), color = extra.danger, fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { releasing = false; scope.launch { recovery = model.releaseRecovery(words) ?: recovery } }) { Text(t("끄기", "Turn off"), color = extra.danger, fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { releasing = false }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -362,7 +373,7 @@ private fun AccountPage(model: AppModel, nav: TreeNav, state: UiState) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { phrase = null }) { Text(t("다 적었어요", "I wrote them down"), fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { phrase = null }) { Text(t("다 적었어요", "I wrote them down"), fontWeight = FontWeight.Medium) } },
         )
     }
     if (confirmDelete) {
@@ -370,7 +381,7 @@ private fun AccountPage(model: AppModel, nav: TreeNav, state: UiState) {
             onDismissRequest = { confirmDelete = false },
             title = { Text(t("정말 계정을 지울까요?", "Delete your account?")) },
             text = { Text(t("모든 대화와 연결된 기기가 사라지고 되돌릴 수 없어요.", "All chats and linked devices go away. This cannot be undone.")) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; scope.launch { model.deleteAccount() } }) { Text(t("삭제", "Delete"), color = extra.danger, fontWeight = FontWeight.SemiBold) } },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; scope.launch { model.deleteAccount() } }) { Text(t("삭제", "Delete"), color = extra.danger, fontWeight = FontWeight.Medium) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -455,4 +466,25 @@ private fun GhostPage(model: AppModel, state: UiState) {
             scope.launch { val n = model.clearGhosts(null); model.notice(t("${n}개를 지웠어요", "Cleared $n")) }
         })
     }
+}
+
+/** App lock, screen protection, keyboard, key refresh: under 개인정보 및 보안 (and the old 보안 page). */
+@Composable
+private fun SecurityBlock(model: AppModel, platform: TreePlatform, state: UiState) {
+    val scope = rememberCoroutineScope()
+    CardGroup(title = t("보안", "Security")) { PAGES.getValue("security").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
+    platform.AppLockSettings()
+    var refresh by remember { mutableStateOf(false) }
+    CardGroup {
+        SettingsRow(t("모든 대화 키 새로 고침", "Refresh keys in all chats"), t("기기를 잃었거나 누가 봤다고 의심될 때", "If a device was lost or you suspect someone saw it"),
+            Icons.Rounded.Autorenew, TreeColors.TileIndigo, onClick = { refresh = true })
+    }
+    if (refresh) AlertDialog(
+        onDismissRequest = { refresh = false },
+        title = { Text(t("키를 새로 고칠까요?", "Refresh keys?")) },
+        text = { Text(t("모든 대화의 암호 키를 지금 바꿔요. 예전 키로는 앞으로의 메시지를 읽을 수 없어요.", "Every chat gets new keys now. Old keys can't read anything sent from now on."), color = extra.muted) },
+        confirmButton = { TextButton(onClick = { refresh = false; scope.launch { model.refreshAllKeys()?.let { n -> model.notice(t("대화 ${n}개의 키를 바꿨어요", "New keys in $n chats")) } } }) { Text(t("새로 고침", "Refresh"), fontWeight = FontWeight.Medium) } },
+        dismissButton = { TextButton(onClick = { refresh = false }) { Text(t("취소", "Cancel")) } },
+    )
+    Caption(t("앱 잠금을 켜면 앱을 나갈 때 대화가 잠기고, 기기 잠금 문장·PIN·지문으로만 다시 열려요.", "With app lock on, leaving the app locks your chats until you unlock again."))
 }

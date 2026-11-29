@@ -240,6 +240,21 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
             if (msgs.isEmpty()) item { EmptyChat(isNotes) }
         }
 
+        // The reference app's fade under its floating bars (MainTabsActivity fadeView, 60 dp):
+        // messages scrolling under the bars fade out instead of showing between them.
+        val bg = extra.chatBackground
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to bg, 0.7f to bg.copy(alpha = 0.85f), 1f to Color.Transparent))
+                .let { if (platform.isPhone) it.statusBarsPadding() else it }
+                .height(with(density) { headerPx.toDp() } + 22.dp),
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.3f to bg.copy(alpha = 0.85f), 1f to bg))
+                .let { if (platform.isPhone) it.navigationBarsPadding() else it }
+                .height(with(density) { footerPx.toDp() } + 16.dp),
+        )
         // The floating bars on top of the messages.
         Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().let { if (platform.isPhone) it.statusBarsPadding() else it }
@@ -526,7 +541,7 @@ private fun MessageBubble(
                 else Modifier.combinedClickable(onClick = { revealed = true }, onDoubleClick = onReply, onLongClick = { menu = true })
             if (bare) {
                 Column(click.padding(4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                    if (group && !mine && firstOfRun) Text(senderName, color = nameColor(m.sender), style = MaterialTheme.typography.labelLarge)
+                    if (group && !mine && firstOfRun) Text(senderName, color = nameColor(m.sender), style = TgText.messageSmall)
                     if (sticker != null) StickerImage(model, platform, sticker.pack, sticker.index.toInt(), m.text, 150.dp)
                     else Text(m.text ?: "", fontSize = 46.sp, lineHeight = 54.sp)
                     MetaPill(m, mine, state, replyCount)
@@ -538,7 +553,7 @@ private fun MessageBubble(
                 ) {
                     if (group && !mine && firstOfRun) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(senderName, color = nameColor(m.sender), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Text(senderName, color = nameColor(m.sender), style = TgText.messageSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             val role = member?.roles?.firstOrNull()
                             val tag = role?.name ?: if (member?.admin == true) t("관리자", "Admin") else null
                             if (member?.bot != null) { Spacer(Modifier.width(6.dp)); RoleTag(t("봇", "Bot"), extra.botBadge) }
@@ -546,8 +561,8 @@ private fun MessageBubble(
                         }
                         Spacer(Modifier.height(1.dp))
                     }
-                    if (m.forwarded) Text(t("전달된 메시지", "Forwarded"), style = MaterialTheme.typography.labelMedium, color = extra.bubbleMeta)
-                    m.sharedBy?.let { Text(t("$it 님이 공유", "Shared by $it"), style = MaterialTheme.typography.labelMedium, color = extra.bubbleMeta) }
+                    if (m.forwarded) Text(t("전달된 메시지", "Forwarded"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta)
+                    m.sharedBy?.let { Text(t("$it 님이 공유", "Shared by $it"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta) }
                     m.replyTo?.let { id -> ReplyQuote(byId[id], state, mine) { if (!selecting) onJump(id) } }
                     when {
                         // Ghost mode: what someone else deleted, faded, with a bin mark.
@@ -692,9 +707,9 @@ private fun ReplyQuote(original: Message?, state: UiState, mine: Boolean, onClic
     ) {
         Box(Modifier.width(3.dp).height(40.dp).background(accent))
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(original?.let { state.names[it.sender] ?: it.sender.take(6) } ?: t("메시지", "Message"), color = nameInk, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Text(original?.let { state.names[it.sender] ?: it.sender.take(6) } ?: t("메시지", "Message"), color = nameInk, style = TgText.messageSmall, maxLines = 1)
             Text(original?.let { if (it.deleted) t("삭제된 메시지", "Deleted message") else Format.preview(it) } ?: t("이전 메시지", "Earlier message"),
-                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
+                style = TgText.messageSmall.copy(fontWeight = FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
         }
     }
 }
@@ -713,7 +728,7 @@ private fun TextWithMeta(text: AnnotatedString, color: Color, m: Message, mine: 
                 append(text)
                 withStyle(SpanStyle(color = Color.Transparent, fontSize = 12.sp)) { append("  $reserve") }
             },
-            color = color, style = MaterialTheme.typography.bodyLarge,
+            color = color, style = TgText.message,
         )
         MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.BottomEnd))
     }
@@ -727,13 +742,13 @@ private fun MetaRow(m: Message, mine: Boolean, state: UiState, replyCount: Int, 
     Row(modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (replyCount > 0) {
             Icon(Icons.AutoMirrored.Rounded.Reply, t("답장", "Replies"), tint = color, modifier = Modifier.size(13.dp))
-            Text(" $replyCount  ", style = MaterialTheme.typography.labelSmall, color = color)
+            Text(" $replyCount  ", style = TgText.messageTime, color = color)
         }
         if (m.edited) {
             // Ghost mode: earlier versions kept; tap to see them.
             val earlier = state.ghosts[m.id]?.filter { it.kind == "edit" }.orEmpty()
             var history by remember { mutableStateOf(false) }
-            Text(t("수정됨 ", "edited "), style = MaterialTheme.typography.labelSmall, color = color,
+            Text(t("수정됨 ", "edited "), style = TgText.messageTime, color = color,
                 textDecoration = if (earlier.isNotEmpty()) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                 modifier = if (earlier.isNotEmpty()) Modifier.clickable { history = true } else Modifier)
             if (history) androidx.compose.material3.AlertDialog(
@@ -756,7 +771,7 @@ private fun MetaRow(m: Message, mine: Boolean, state: UiState, replyCount: Int, 
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { history = false }) { Text(t("닫기", "Close")) } },
             )
         }
-        Text(Format.clock(m.receivedAt), style = MaterialTheme.typography.labelSmall, color = color)
+        Text(Format.clock(m.receivedAt), style = TgText.messageTime, color = color)
         if (mine) {
             Spacer(Modifier.width(3.dp))
             when (m.status) {
@@ -1052,7 +1067,7 @@ private fun FileContent(model: AppModel, platform: TreePlatform, state: UiState,
         Spacer(Modifier.width(10.dp))
         Column {
             Text(f?.name ?: m.text ?: t("파일", "File"), color = textColor, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(f?.let { Format.size(it.size.toLong()) } ?: "", color = extra.bubbleMeta, style = MaterialTheme.typography.bodySmall)
+            Text(f?.let { Format.size(it.size.toLong()) } ?: "", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
         }
     }
     state.transfers[m.id]?.let { tr ->
@@ -1079,7 +1094,7 @@ private fun PollContent(model: AppModel, group: String, p: uniffi.tree_ffi.PollI
         Text(p.question, color = textColor, style = MaterialTheme.typography.titleSmall)
         Text(
             (if (p.anonymous) t("익명 투표", "Anonymous poll") else t("투표", "Poll")) + " · " + t("${p.voters}명 참여", "${p.voters} voted") + if (p.closed) t(" · 마감", " · closed") else "",
-            color = extra.bubbleMeta, style = MaterialTheme.typography.bodySmall,
+            color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall,
         )
         p.options.forEachIndexed { i, o ->
             val n = p.counts.getOrNull(i)?.toInt() ?: 0
@@ -1090,7 +1105,7 @@ private fun PollContent(model: AppModel, group: String, p: uniffi.tree_ffi.PollI
             }.padding(vertical = 2.dp)) {
                 Row {
                     Text((if (chosen) "✓ " else "") + o, color = textColor, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text("${n * 100 / total}%", color = extra.bubbleMeta, style = MaterialTheme.typography.bodySmall)
+                    Text("${n * 100 / total}%", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
                 }
                 Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(textColor.copy(alpha = 0.12f))) {
                     Box(Modifier.fillMaxWidth(n.toFloat() / total).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (chosen) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.45f)))
@@ -1112,7 +1127,7 @@ private fun EditDialog(initial: String, onClose: () -> Unit, onSave: (String) ->
         onDismissRequest = onClose,
         title = { Text(t("메시지 수정", "Edit message")) },
         text = { androidx.compose.material3.OutlinedTextField(v, { v = it }, shape = RoundedCornerShape(14.dp)) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(v) }, enabled = v.isNotBlank()) { Text(t("저장", "Save"), fontWeight = FontWeight.SemiBold) } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(v) }, enabled = v.isNotBlank()) { Text(t("저장", "Save"), fontWeight = FontWeight.Medium) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text(t("취소", "Cancel")) } },
     )
 }

@@ -82,7 +82,7 @@ fun FoldersCard(model: AppModel, state: UiState) {
                 TextButton(onClick = {
                     creating = false
                     scope.launch { if (model.createFolder(name.trim())) picked.forEach { model.fileChat(name.trim(), it) } }
-                }, enabled = name.isNotBlank()) { Text(t("만들기", "Create"), fontWeight = FontWeight.SemiBold) }
+                }, enabled = name.isNotBlank()) { Text(t("만들기", "Create"), fontWeight = FontWeight.Medium) }
             },
             dismissButton = { TextButton(onClick = { creating = false }) { Text(t("취소", "Cancel")) } },
         )
@@ -157,7 +157,7 @@ fun ScheduleDialog(model: AppModel, chat: Chat, text: String, onDone: (Boolean) 
         confirmButton = {
             TextButton(onClick = {
                 scope.launch { val ok = model.schedule(chat.id, text, at.atZone(ZoneId.systemDefault()).toEpochSecond()) != null; onDone(ok) }
-            }) { Text(t("예약", "Schedule"), fontWeight = FontWeight.SemiBold) }
+            }) { Text(t("예약", "Schedule"), fontWeight = FontWeight.Medium) }
         },
         dismissButton = { TextButton(onClick = { onDone(false) }) { Text(t("취소", "Cancel")) } },
     )
@@ -227,7 +227,7 @@ fun RemindDialog(model: AppModel, chat: Chat, messageId: String, onDone: () -> U
                 else WhenPicker(custom!!) { custom = it }
             }
         },
-        confirmButton = { if (custom != null) TextButton(onClick = { remind(custom!!) }) { Text(t("설정", "Set"), fontWeight = FontWeight.SemiBold) } },
+        confirmButton = { if (custom != null) TextButton(onClick = { remind(custom!!) }) { Text(t("설정", "Set"), fontWeight = FontWeight.Medium) } },
         dismissButton = { TextButton(onClick = onDone) { Text(t("취소", "Cancel")) } },
     )
 }

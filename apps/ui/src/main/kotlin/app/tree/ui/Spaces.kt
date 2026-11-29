@@ -241,7 +241,7 @@ private fun CreateSpaceDialog(model: AppModel, nav: TreeNav, onDone: () -> Unit)
         },
         confirmButton = {
             TextButton(onClick = { scope.launch { model.createPublic(kind, name, handle, about)?.let { id -> onDone(); nav.push(Route.PublicSpace(id)) } } }, enabled = name.isNotBlank() && handle.length >= 5) {
-                Text(t("만들기", "Create"), fontWeight = FontWeight.SemiBold)
+                Text(t("만들기", "Create"), fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = { TextButton(onClick = onDone) { Text(t("취소", "Cancel")) } },
@@ -257,7 +257,7 @@ fun PublicSpaceScreen(model: AppModel, nav: TreeNav, state: UiState, id: String)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         BackHeader(s?.name ?: "", { scope.launch { model.openPublic(null) }; nav.pop() }) {
             if (s != null) {
-                if (s.role == null) TextButton(onClick = { scope.launch { model.joinPublic(s.id) } }) { Text(t("구독", "Join"), fontWeight = FontWeight.SemiBold) }
+                if (s.role == null) TextButton(onClick = { scope.launch { model.joinPublic(s.id) } }) { Text(t("구독", "Join"), fontWeight = FontWeight.Medium) }
                 else if (s.role != "owner") TextButton(onClick = { scope.launch { model.leavePublic(s.id); nav.pop() } }) { Text(t("나가기", "Leave"), color = extra.danger) }
             }
         }

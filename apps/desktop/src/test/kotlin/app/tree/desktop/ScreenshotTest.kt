@@ -32,8 +32,9 @@ class ScreenshotTest {
         override val isPhone = true
     }
 
-    private fun shot(name: String, model: AppModel, platform: TreePlatform, nav: TreeNav, dark: Boolean, phone: Boolean = true) {
-        val (w, h, d) = if (phone) Triple(412 * 2, 900 * 2, 2f) else Triple(1180, 760, 1f)
+    /** Phone 412 × 900 dp; `small`: 360 × 640 dp (a small phone); computer 1180 × 760. */
+    private fun shot(name: String, model: AppModel, platform: TreePlatform, nav: TreeNav, dark: Boolean, phone: Boolean = true, small: Boolean = false) {
+        val (w, h, d) = if (small) Triple(360 * 2, 640 * 2, 2f) else if (phone) Triple(412 * 2, 900 * 2, 2f) else Triple(1180, 760, 1f)
         ImageComposeScene(width = w, height = h, density = Density(d)) { TreeUi(model, platform, nav, dark) }.use { scene ->
             scene.render(0)
             // Pictures decode off the main thread; give them a moment, then draw again.
@@ -183,6 +184,13 @@ class ScreenshotTest {
         shot("29-ghost-group", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = true)
         shot("30-ghost-settings", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("ghost")) }, dark = true)
         shot("31-ghost-light", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = false)
+        // Responsive: a small phone, and settings at computer width.
+        shot("32-small-group", alice, pa, TreeNav().apply { push(Route.Chat(g)) }, dark = true, small = true)
+        shot("33-small-chats", alice, pa, TreeNav(), dark = false, small = true)
+        shot("34-desktop-settings", alice, DesktopPlatform(alice, scope), TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("privacy")) }, dark = true, phone = false)
+        shot("35-privacy-security", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("privacy")) }, dark = false)
+        shot("36-chat-settings-full", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("chats")) }, dark = true)
+        shot("37-faq", alice, pa, TreeNav().apply { tab = Tab.SETTINGS; push(Route.Settings("faq")) }, dark = true)
         alice.openChat(null)
 
         alice.openChat(g)
@@ -218,7 +226,7 @@ class ScreenshotTest {
             }
         }
         ImageComposeScene(width = 412 * 2, height = 900 * 2, density = Density(2f)) {
-            app.tree.ui.TreeTheme(dark = true, font = Fonts.pretendard) { app.tree.ui.PhotoEditor(alice, pa, g, pic, "photo", true, false) {} }
+            app.tree.ui.TreeTheme(dark = true, font = Fonts.app) { app.tree.ui.PhotoEditor(alice, pa, g, pic, "photo", true, false) {} }
         }.use { scene ->
             scene.render(0); Thread.sleep(300)
             File(out, "16-editor.png").writeBytes(scene.render(500_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)

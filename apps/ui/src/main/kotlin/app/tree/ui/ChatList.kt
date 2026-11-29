@@ -49,6 +49,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -176,7 +177,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     Text(t("관리자만 글을 쓰고, 구독자는 읽어요. 끝단 암호화돼요.", "Admins post, subscribers read. End-to-end encrypted."), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { channelDialog = false; scope.launch { model.createChannel(name)?.let { nav.push(Route.Chat(it)) } } }, enabled = name.isNotBlank()) { Text(t("만들기", "Create"), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { channelDialog = false; scope.launch { model.createChannel(name)?.let { nav.push(Route.Chat(it)) } } }, enabled = name.isNotBlank()) { Text(t("만들기", "Create"), fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { channelDialog = false }) { Text(t("취소", "Cancel")) } },
         )
     }
@@ -240,21 +241,22 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
             Modifier.fillMaxWidth()
                 .background(if (state.open == c.id) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else androidx.compose.ui.graphics.Color.Transparent)
                 .combinedClickable(onClick = { nav.push(Route.Chat(c.id)) }, onLongClick = { menu = true })
-                .padding(horizontal = 16.dp, vertical = 9.dp),
+                // Reference dialog row (two lines): 70 dp high, 52 dp photo 11 dp from the edge, text from 76 dp.
+                .height(Dims.dialogRow).padding(start = 11.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isNotes) {
-                Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(Dims.dialogAvatar).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Bookmark, null, tint = MaterialTheme.colorScheme.onPrimary)
                 }
             } else {
-                Avatar(c.title, c.peer ?: c.id, 56.dp, image = rememberPhoto(platform, c.id, model.rich.state.collectAsState().value.chatPhotos[c.id]?.bytes))
+                Avatar(c.title, c.peer ?: c.id, Dims.dialogAvatar, image = rememberPhoto(platform, c.id, model.rich.state.collectAsState().value.chatPhotos[c.id]?.bytes))
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(c.title, style = TgText.dialogName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (c.channel) { Spacer(Modifier.width(6.dp)); Tag(t("채널", "Channel"), MaterialTheme.colorScheme.primary) }
                         if (c.muted) { Spacer(Modifier.width(4.dp)); Icon(Icons.Rounded.NotificationsOff, t("알림 꺼짐", "Muted"), tint = extra.muted, modifier = Modifier.size(15.dp)) }
                     }
@@ -268,10 +270,9 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                         Icon(tick, null, tint = if (last.status == "failed") extra.danger else MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text(last?.let { Format.listTime(it.receivedAt) } ?: "", style = MaterialTheme.typography.bodySmall,
-                        color = if (c.unread > 0 && !c.muted) MaterialTheme.colorScheme.primary else extra.muted)
+                    Text(last?.let { Format.listTime(it.receivedAt) } ?: "", style = TgText.dialogTime, color = extra.muted)
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val now = rememberNow(state.typingIn[c.id] != null)
                     val typers = state.typersIn(c.id, now)
@@ -287,10 +288,10 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                     if (typers.isNotEmpty()) {
                         TypingLine(if (c.others > 1) typers else emptyList(), Modifier.weight(1f))
                     } else if (preview == null) {
-                        Text(t("임시 저장: ", "Draft: "), color = extra.danger, style = MaterialTheme.typography.bodyMedium)
-                        Text(c.draft ?: "", color = extra.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(t("임시 저장: ", "Draft: "), color = extra.danger, style = TgText.dialogMessage)
+                        Text(c.draft ?: "", color = extra.muted, style = TgText.dialogMessage, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     } else {
-                        Text(preview, color = extra.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(preview, color = extra.muted, style = TgText.dialogMessage, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                     if (c.pinned && c.unread == 0) Icon(Icons.Rounded.PushPin, t("고정됨", "Pinned"), tint = extra.muted, modifier = Modifier.size(16.dp))
                     if (c.markedUnread && c.unread == 0) Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
@@ -299,6 +300,7 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                 }
             }
         }
+        HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = 72.dp), thickness = Dims.hairline, color = extra.divider)
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text(if (c.pinned) t("고정 해제", "Unpin") else t("위에 고정", "Pin to top")) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) }, onClick = { menu = false; scope.launch { model.pin(c.id, !c.pinned) } })
             DropdownMenuItem({ Text(if (c.muted) t("알림 켜기", "Unmute") else t("알림 끄기", "Mute")) }, leadingIcon = { Icon(Icons.Rounded.NotificationsOff, null) }, onClick = {
@@ -352,7 +354,7 @@ private fun JoinDialog(model: AppModel, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(t("초대 링크로 참여", "Join with a link")) },
         text = { OutlinedTextField(link, { link = it }, placeholder = { Text("tree://join/…") }, singleLine = true, shape = RoundedCornerShape(14.dp)) },
-        confirmButton = { TextButton(onClick = { scope.launch { if (model.joinLink(link)) onClose() } }, enabled = link.isNotBlank()) { Text(t("참여", "Join"), fontWeight = FontWeight.SemiBold) } },
+        confirmButton = { TextButton(onClick = { scope.launch { if (model.joinLink(link)) onClose() } }, enabled = link.isNotBlank()) { Text(t("참여", "Join"), fontWeight = FontWeight.Medium) } },
         dismissButton = { TextButton(onClick = onClose) { Text(t("취소", "Cancel")) } },
     )
 }
@@ -368,16 +370,21 @@ internal fun gardenerMatches(q: String): Boolean {
 internal fun GardenerRow(model: AppModel, onClick: () -> Unit) {
     val lines by model.gardener.lines.collectAsState()
     val last = lines.lastOrNull()
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        GardenerAvatar(54.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { GardenerName(MaterialTheme.typography.titleSmall) }
-                if (last != null) Text(Format.clock(last.at), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+    // Same measures as ChatRow (reference dialog row).
+    Box {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).height(Dims.dialogRow).padding(start = 11.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            GardenerAvatar(Dims.dialogAvatar)
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { GardenerName(TgText.dialogName) }
+                    if (last != null) Text(Format.listTime(last.at), style = TgText.dialogTime, color = extra.muted)
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(last?.text?.lineSequence()?.firstOrNull() ?: ("@" + app.tree.shared.Gardener.USERNAME + " · " + t("봇", "bot")),
+                    style = TgText.dialogMessage, color = extra.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
-            Text(last?.text?.lineSequence()?.firstOrNull() ?: ("@" + app.tree.shared.Gardener.USERNAME + " · " + t("봇", "bot")),
-                color = extra.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
+        HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = 72.dp), thickness = Dims.hairline, color = extra.divider)
     }
 }

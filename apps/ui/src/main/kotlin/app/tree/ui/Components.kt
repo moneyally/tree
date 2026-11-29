@@ -1,6 +1,8 @@
 package app.tree.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +72,7 @@ fun Avatar(name: String, seed: String, size: Dp = 54.dp, modifier: Modifier = Mo
         Text(
             initials(name),
             color = Color.White,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             fontSize = (size.value * 0.38f).sp,
             maxLines = 1,
         )
@@ -130,15 +133,30 @@ fun CardGroup(modifier: Modifier = Modifier, title: String? = null, content: @Co
     }
 }
 
-/** Square-ish coloured tile with a white symbol (settings rows). */
+/**
+ * The settings icon tile of the reference app (SettingsActivity.SettingCell):
+ * 28 dp, corner 10 dp, a top-to-bottom gradient, a faint light rim, a
+ * 24 dp white symbol.
+ */
 @Composable
-fun IconTile(icon: ImageVector, color: Color, size: Dp = 36.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size / 3.4f)).background(color), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.58f))
+fun IconTile(icon: ImageVector, color: Color, size: Dp = 28.dp) {
+    val bottom = TreeColors.tileBottom(color)
+    val shape = RoundedCornerShape(size * (10f / 28f))
+    Box(
+        Modifier.size(size).clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color, bottom)))
+            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0x4DFFFFFF), 0.5f to Color.Transparent, 1f to Color(0x1AFFFFFF)), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * (20f / 28f)))
     }
 }
 
-/** One row of a settings card: tile, title, one-line explanation, then a chevron or a trailing control. */
+/**
+ * One settings row as in the reference app: 18 dp in, tile, 18 dp, title
+ * (16) and an optional line under it (13); 50 dp high, 60 with the line.
+ * No chevron (the reference app shows none); a value or switch on the right.
+ */
 @Composable
 fun SettingsRow(
     title: String,
@@ -147,25 +165,27 @@ fun SettingsRow(
     tile: Color = TreeColors.TileGrey,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
-    trailing: (@Composable RowScope.() -> Unit)? = if (onClick != null) ({ Chevron() }) else null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 18.dp, vertical = 11.dp).defaultMinSize(minHeight = 40.dp),
+            .heightIn(min = if (subtitle != null) 60.dp else Dims.settingsRow)
+            .padding(start = 18.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             IconTile(icon, tile)
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(18.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+            Text(title, style = TgText.settingsTitle, color = titleColor)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, style = TgText.settingsValue, color = extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         if (trailing != null) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(12.dp))
             trailing()
         }
     }
@@ -274,7 +294,7 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -314,6 +334,13 @@ fun Caption(text: String) {
 /** Three dots rising in turn, for "typing". */
 @Composable
 fun TypingDots(color: Color = MaterialTheme.colorScheme.primary, dot: Dp = 4.dp) {
+    // 절전: the dots stand still.
+    if (app.tree.shared.Looks.state.collectAsState().value.reduceMotion) {
+        Row(horizontalArrangement = Arrangement.spacedBy(dot * 0.7f), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(dot * 3)) {
+            repeat(3) { Box(Modifier.size(dot).clip(CircleShape).background(color.copy(alpha = 0.7f))) }
+        }
+        return
+    }
     val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "typing")
     val phase by tr.animateFloat(
         0f, 3f,

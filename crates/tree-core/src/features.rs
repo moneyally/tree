@@ -766,6 +766,9 @@ pub fn standard_features() -> Vec<Feature> {
         feat("server.report_limits", Server, Applied, 1),
         feat("server.bot_platform", Server, Applied, 2),
         feat("server.calls", Server, Applied, 3),
+        // Secretgram Premium (docs/PARITY.md 14): subscriptions and the
+        // signed premium status; released: no premium endpoints.
+        feat("server.premium", Server, Applied, 3),
         // Public groups and channels (not end-to-end; plaintext on the server).
         feat("server.public_spaces", Server, Applied, 3),
         // Relays the operator may offer (off until applied and configured):

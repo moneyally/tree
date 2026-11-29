@@ -280,7 +280,7 @@ fun LinkScreen(model: AppModel, link: LinkUi, newDevice: Boolean) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(extra.warning.copy(alpha = 0.14f)).padding(14.dp)) {
                     Text(
                         t("두 기기를 지금 내 손에 들고 있을 때만 확인을 누르세요. 누가 전화나 메시지로 숫자를 불러 달라고 하면 사기예요.", "Confirm only while you hold both devices yourself. Anyone asking you to read the digits out is a scam."),
-                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
                     )
                 }
                 PillButton(t("숫자가 같아요", "The digits match"), onClick = { scope.launch { if (newDevice) model.confirmNewDevice(true) else model.confirmLink(true) } })
@@ -309,7 +309,7 @@ fun LinkScreen(model: AppModel, link: LinkUi, newDevice: Boolean) {
 @Composable
 private fun CodeDigits(code: String?) {
     Box(Modifier.clip(RoundedCornerShape(20.dp)).background(extra.card).padding(horizontal = 28.dp, vertical = 18.dp)) {
-        Text(code ?: "", fontSize = 46.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
+        Text(code ?: "", fontSize = 46.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, letterSpacing = 6.sp)
     }
 }
 

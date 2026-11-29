@@ -82,7 +82,7 @@ interface TreePlatform {
     /** Copies text to the clipboard. */
     fun copy(text: String)
 
-    /** The app's font (bundled Pretendard); null: the system's. */
+    /** The app's font; null: the system's (Android, as the reference app). */
     val font: androidx.compose.ui.text.font.FontFamily? get() = null
 
 }

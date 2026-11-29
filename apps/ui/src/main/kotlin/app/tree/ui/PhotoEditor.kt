@@ -196,7 +196,7 @@ fun PhotoEditor(model: AppModel, platform: TreePlatform, group: String, original
                 TextButton(onClick = {
                     if (text.isNotBlank()) ops += EditOp.Text(text, at.x.toInt(), at.y.toInt(), maxOf(18f, edited.height / 14f), ink)
                     textAt = null
-                }) { Text(t("넣기", "Add"), fontWeight = FontWeight.SemiBold) }
+                }) { Text(t("넣기", "Add"), fontWeight = FontWeight.Medium) }
             },
             dismissButton = { TextButton(onClick = { textAt = null }) { Text(t("취소", "Cancel")) } },
         )

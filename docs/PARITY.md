@@ -262,23 +262,36 @@ Secretgram이 기준 앱과 다른 점(의도):
 ## 13. 봇 API (기준 앱 Bot API 대조)
 
 기준: 공개 문서 core.telegram.org/bots/api 메서드 194개(2026-11-29 받음). 우리 게이트웨이는 `docs/BOT_GATEWAY.md`.
-같은 이름·같은 인자로 맞추면 기존 봇 라이브러리를 주소만 바꿔 쓸 수 있다(목표). ✅ = 지금 있음.
+같은 이름·같은 인자로 맞추면 기존 봇 라이브러리를 주소만 바꿔 쓸 수 있다(목표). ✅ = 지금 있음 (**39 / 194**, 2026-11-29 W-botapi).
+게이트웨이 `crates/tree-bot-gateway/src/{lib,myself,messages,form}.rs`, 서버 `crates/tree-server/src/bot_api.rs` + `migrations/0019_bot_api.sql`
+(봇 자신 메서드는 BotFather와 같은 저장소 `bots::apply_profile`), 테스트 `crates/tree-bot-gateway/tests/bot_api.rs`, `crates/tree-server/tests/bots.rs`.
 
-**메시지·미디어** (56): ✅getUpdates, ✅setWebhook, ✅deleteWebhook, ✅getWebhookInfo, ✅getMe, ✅sendMessage, forwardMessage, forwardMessages, copyMessage, copyMessages, sendPhoto, sendLivePhoto, sendAudio, sendDocument, sendVideo, sendAnimation, sendVoice, sendVideoNote, sendMediaGroup, sendLocation, sendVenue, sendContact, sendPoll, sendChecklist, sendDice, sendMessageDraft, sendChatAction, setMessageReaction, getUserProfilePhotos, getUserProfileAudios, setUserEmojiStatus, getFile, pinChatMessage, unpinChatMessage, unpinAllChatMessages, getUserPersonalChatMessages, ✅answerCallbackQuery, editMessageText, editMessageCaption, editMessageMedia, editMessageLiveLocation, stopMessageLiveLocation, editMessageChecklist, editMessageReplyMarkup, stopPoll, editEphemeralMessageText, editEphemeralMessageMedia, editEphemeralMessageCaption, editEphemeralMessageReplyMarkup, deleteMessage, deleteMessages, deleteEphemeralMessage, deleteMessageReaction, deleteAllMessageReactions, sendRichMessage, sendRichMessageDraft
+✅인데 기준과 다른 점(엔진 한도, 기준 문서 api.html과 대조):
+- sendPoll: 선택지 2–10개(기준 1–12), 정답 1개만, 열림 5초–30일(기준 2628000초까지), description·media·버튼·답장 안 됨.
+- sendLocation: live_period는 900·3600·28800초만(기준 60–86400·무기한), heading·proximity_alert_radius는 무시, 버튼·답장 안 됨. editMessageLiveLocation에서 live_period 바꾸기 안 됨.
+- sendChatAction: `typing`만(나머지 10개 동작은 엔진에 신호가 없어 거절).
+- editMessageText: 글만 바뀜, 버튼은 그대로(다른 reply_markup은 거절), parse_mode·entities 없음, 인라인 메시지 없음.
+- deleteMessage(s): 다른 사람 메시지는 `delete` 권한이 있을 때만. 기준은 1:1에서 받은 메시지도 지울 수 있음 → 엔진에서 1:1 권한 필요.
+- setMessageReaction: 이모지 1개, 사용자 이모지·유료 반응 안 됨.
+- setMyProfilePhoto: 정지 사진(.JPG)만, 움직이는 사진 거절.
+- setMySettings: `can_connect_to_business` 켜기는 거절(⛔ 정원 결정 필요). 10.5에는 getMySettings가 없음 → getMe(BotFullInfo)로 읽음.
+- 아직 없음(엔진 신호 없음): editMessageReplyMarkup, sendDice, sendVenue, sendContact(전화번호 없음), url·web_app 버튼. 관리 봇 4개(getManagedBotToken 등)는 사람만 봇을 만드는 우리 규칙 때문에 안 만듦.
 
-**연결** (2): logOut, close
+**메시지·미디어** (56): ✅getUpdates, ✅setWebhook, ✅deleteWebhook, ✅getWebhookInfo, ✅getMe, ✅sendMessage, forwardMessage, forwardMessages, copyMessage, copyMessages, sendPhoto, sendLivePhoto, sendAudio, sendDocument, sendVideo, sendAnimation, sendVoice, sendVideoNote, sendMediaGroup, ✅sendLocation, sendVenue, sendContact, ✅sendPoll, sendChecklist, sendDice, sendMessageDraft, ✅sendChatAction, ✅setMessageReaction, getUserProfilePhotos, getUserProfileAudios, setUserEmojiStatus, getFile, ✅pinChatMessage, ✅unpinChatMessage, ✅unpinAllChatMessages, getUserPersonalChatMessages, ✅answerCallbackQuery, ✅editMessageText, editMessageCaption, editMessageMedia, ✅editMessageLiveLocation, ✅stopMessageLiveLocation, editMessageChecklist, editMessageReplyMarkup, ✅stopPoll, editEphemeralMessageText, editEphemeralMessageMedia, editEphemeralMessageCaption, editEphemeralMessageReplyMarkup, ✅deleteMessage, ✅deleteMessages, deleteEphemeralMessage, deleteMessageReaction, deleteAllMessageReactions, sendRichMessage, sendRichMessageDraft
+
+**연결** (2): ✅logOut, ✅close
 
 **인라인·미니앱** (11): sendWidget, sendSharedWidget, sendChatJoinRequestWebApp, answerWidgetQuery, answerGuestQuery, answerWebAppQuery, savePreparedInlineMessage, savePreparedKeyboardButton, editMessageWidgetData, editSharedWidgetData, answerInlineQuery
 
 **💰/범위 밖** (44): sendPaidMedia, createChatSubscriptionInviteLink, editChatSubscriptionInviteLink, getUserChatBoosts, getBusinessConnection, getAvailableGifts, sendGift, giftPremiumSubscription, verifyUser, verifyChat, removeUserVerification, removeChatVerification, readBusinessMessage, deleteBusinessMessages, setBusinessAccountName, setBusinessAccountUsername, setBusinessAccountBio, setBusinessAccountProfilePhoto, removeBusinessAccountProfilePhoto, setBusinessAccountGiftSettings, getBusinessAccountStarBalance, transferBusinessAccountStars, getBusinessAccountGifts, getUserGifts, getChatGifts, getUniqueGift, convertGiftToStars, upgradeGift, transferGift, deleteBusinessAccountGift, approveSuggestedPost, declineSuggestedPost, sendInvoice, createInvoiceLink, answerShippingQuery, answerPreCheckoutQuery, getMyStarBalance, getStarTransactions, refundStarPayment, editUserStarSubscription, setPassportDataErrors, sendGame, setGameScore, getGameHighScores
 
-**채팅 관리** (28): banChatMember, unbanChatMember, restrictChatMember, promoteChatMember, setChatAdministratorCustomTitle, setChatMemberTag, banChatSenderChat, unbanChatSenderChat, setChatPermissions, exportChatInviteLink, createChatInviteLink, editChatInviteLink, revokeChatInviteLink, approveChatJoinRequest, declineChatJoinRequest, answerChatJoinRequestQuery, setChatPhoto, deleteChatPhoto, setChatTitle, setChatDescription, ✅leaveChat, getChat, getChatAdministrators, getChatMemberCount, getChatMember, getChatShareThemeBackdrops, setChatMenuButton, getChatMenuButton
+**채팅 관리** (28): banChatMember, unbanChatMember, restrictChatMember, promoteChatMember, setChatAdministratorCustomTitle, setChatMemberTag, banChatSenderChat, unbanChatSenderChat, setChatPermissions, exportChatInviteLink, createChatInviteLink, editChatInviteLink, revokeChatInviteLink, approveChatJoinRequest, declineChatJoinRequest, answerChatJoinRequestQuery, setChatPhoto, deleteChatPhoto, setChatTitle, setChatDescription, ✅leaveChat, getChat, getChatAdministrators, getChatMemberCount, getChatMember, getChatShareThemeBackdrops, ✅setChatMenuButton, ✅getChatMenuButton
 
 **스티커** (19): setChatStickerSet, deleteChatStickerSet, getForumTopicIconStickers, sendSticker, getStickerSet, getCustomEmojiStickers, uploadStickerFile, createNewStickerSet, addStickerToSet, setStickerPositionInSet, deleteStickerFromSet, replaceStickerInSet, setStickerEmojiList, setStickerKeywords, setStickerMaskPosition, setStickerSetTitle, setStickerSetThumbnail, setCustomEmojiStickerSetThumbnail, deleteStickerSet
 
 **주제** (12): createForumTopic, editForumTopic, closeForumTopic, reopenForumTopic, deleteForumTopic, unpinAllForumTopicMessages, editGeneralForumTopic, closeGeneralForumTopic, reopenGeneralForumTopic, hideGeneralForumTopic, unhideGeneralForumTopic, unpinAllGeneralForumTopicMessages
 
-**봇 자신** (18): getManagedBotToken, replaceManagedBotToken, getManagedBotAccessSettings, setManagedBotAccessSettings, setMySettings, setMyCommands, deleteMyCommands, getMyCommands, setMyName, getMyName, setMyDescription, getMyDescription, setMyShortDescription, getMyShortDescription, setMyProfilePhoto, removeMyProfilePhoto, setMyDefaultAdministratorRights, getMyDefaultAdministratorRights
+**봇 자신** (18): getManagedBotToken, replaceManagedBotToken, getManagedBotAccessSettings, setManagedBotAccessSettings, ✅setMySettings, ✅setMyCommands, ✅deleteMyCommands, ✅getMyCommands, ✅setMyName, ✅getMyName, ✅setMyDescription, ✅getMyDescription, ✅setMyShortDescription, ✅getMyShortDescription, ✅setMyProfilePhoto, ✅removeMyProfilePhoto, ✅setMyDefaultAdministratorRights, ✅getMyDefaultAdministratorRights
 
 **스토리** (4): postStory, repostStory, editStory, deleteStory
 

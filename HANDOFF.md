@@ -70,8 +70,9 @@ UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·
   `GET /v1/bots/{id}/apps`, `PUT|DELETE /v1/bots/{id}/apps/{kind}/{short}`, `POST /v1/bots/{id}/transfer`.
   봇 사진은 암호화 첨부로 올리고 참조(`id.key.size.sha.v`)를 공개 프로필에 저장 (`upload_bot_picture`/`bot_picture`). 첨부 보관 기간이 지나면 사라짐(스티커 팩과 같음).
 - 테스트: 서버 `tests/bots.rs` `profile_fields_apps_and_transfer`, PC `BotsModelTest.botFatherFollowsTheReferenceSteps`.
-- 다음: Bot API `setMy*`/`getMy*`/`setChatMenuButton` 등 18개를 게이트웨이에 (같은 저장소), 미니앱 화면(WebView+다리, 사양 6.3), 답장 키보드 버튼.
+- 됨(W-botapi): Bot API 봇 자신 14개·메뉴 버튼 2·logOut/close·메시지 13개 → 게이트웨이 39/194 (`docs/PARITY.md` 13절). 다음: 미니앱 화면(WebView+다리, 사양 6.3), 답장 키보드 버튼, url 버튼(엔진 `Button`에 칸 필요), editMessageReplyMarkup(엔진 `Edit`에 버튼 필요).
 - (고침) 게이트웨이 1,100개 테스트: 서버 도배 제한(429)에 걸려 메시지가 줄에 묶였던 것 → 테스트 서버 설정에서 보내기 제한을 올림.
+- 주의: 여러 작업 폴더가 같은 `target`을 쓰면 서로의 크레이트를 덮어써서 테스트가 엉뚱한 코드를 돌림 → 작업 폴더마다 자기 `CARGO_TARGET_DIR`.
 
 **배경화면(2026-11-29, 정원 요청 "텔레그램 배경 전부, 프리미엄이면 상대에게도"):** 사양 `docs/WALLPAPER_PREMIUM_SPEC.md` A, 상태 `docs/PARITY_SCREENS.md` 4.2.
 - 화면 `apps/ui/.../Wallpapers.kt`: 대화 배경 목록·색 고르기·미리보기, 4색 움직이는 그라데이션(`image.cpp` 계산법), 우리 무늬 4개. 모델 `apps/shared/.../Wallpaper.kt`(기준 앱 색 값 전부), 전역은 `Look.wpDay/wpNight`, 대화별은 엔진 `crates/tree-client/src/wallpaper.rs`(나만 / 프리미엄이면 상대에게도, `Payload::Wallpaper`), 테스트 `tests/wallpaper.rs`.

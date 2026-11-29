@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tree.shared.AppModel
+import app.tree.shared.stickerLists
 import app.tree.shared.Chat
 import app.tree.shared.Looks
 import app.tree.shared.RichState
@@ -163,7 +164,8 @@ internal fun Composer(
     fun setText(v: String) { field = TextFieldValue(v, TextRange(v.length)) }
     var linking by remember { mutableStateOf<TextRange?>(null) }
     var attach by remember { mutableStateOf(false) }
-    var panel by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf(nav.panelOpen) }
+    var packSheet by remember { mutableStateOf<String?>(null) }
     var scheduling by remember(chat.id) { mutableStateOf<String?>(null) }
     var silentChannel by remember(chat.id) { mutableStateOf(false) }
     // Recording (spec §5): since when, how far slid left/up, locked.
@@ -231,6 +233,11 @@ internal fun Composer(
                 ext != null -> TopPanel(g, Icons.AutoMirrored.Rounded.Forward, t("${ext.name}에게 답장", "Reply to ${ext.name}") + (ext.chat?.let { " · $it" } ?: ""), ext.text) { nav.extReply = null }
             }
             if (chat.others > 1) mentionQuery(text)?.let { q -> MentionBar(state, q) { name -> setText(text.substring(0, text.lastIndexOf('@')) + "@" + name + " ") } }
+            // Suggest stickers by emoji (StickersActivity SuggestStickers): the text is one emoji.
+            StickerSuggestions(model, platform, media, text) { pack, index ->
+                setText("")
+                scope.launch { model.stickerLists.send(chat.id, pack, index); model.saveDraft(chat.id, "") }
+            }
             val formatting = state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
             if (formatting && !field.selection.collapsed) FormatBar(
                 onWrap = { open, close -> field = wrapSelection(field, open, close) },
@@ -337,8 +344,18 @@ internal fun Composer(
         }
         // Emoji/sticker panel and attach sheet: their own glass below the island (spec §1.4).
         if (panel) Box(Modifier.fillMaxWidth().padding(top = 6.dp).glassIsland(g, RoundedCornerShape(topStart = 29.dp, topEnd = 29.dp, bottomStart = 22.dp, bottomEnd = 22.dp))) {
-            StickerPanel(model, platform, media, chat, onBotFather) { e -> setText(text + e) }
+            // The reference panel (EmojiView): emoji at the cursor, backspace, GIFs and stickers (EmojiPanel.kt).
+            EmojiPanel(
+                model, platform, media, chat,
+                gifAllowed = model.rich.gifAvailable(state), stickersAllowed = model.rich.allowed(state, "chat.stickers"),
+                onEmoji = { e -> field = insertAtCursor(field, e) },
+                onBackspace = { field = backspace(field) },
+                onSettings = { nav.push(Route.Stickers()) },
+                onPack = { packSheet = it },
+                onBotFather = onBotFather,
+            )
         }
+        packSheet?.let { id -> StickerPackSheet(model, platform, id) { packSheet = null } }
         if (attach) Box(Modifier.fillMaxWidth().padding(top = 6.dp).glassIsland(g)) {
             AttachSheet(model, platform, state, chat, onEdit = onEdit) { attach = false }
         }

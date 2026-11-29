@@ -110,6 +110,8 @@ pub struct StickerPack {
     /// The link that shares it.
     pub link: String,
     pub manifest: Manifest,
+    /// Archived (`sticker_lists::archive_sticker_pack`): kept, but off the panel.
+    pub archived: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -178,7 +180,7 @@ impl Session {
             self.client.set_app_data(&format!("stickerimg/{}/{n}", pack.id), Some(&i.bytes))?;
         }
         self.keep_pack(&pack, &raw, &manifest, true)?;
-        Ok(StickerPack { id: pack.id.clone(), link: pack_link(&pack), manifest })
+        Ok(StickerPack { id: pack.id.clone(), link: pack_link(&pack), manifest, archived: false })
     }
 
     /// Keeps a pack whose manifest (`raw`) opened with `pack`: that
@@ -255,10 +257,14 @@ impl Session {
         // The user chose this link: its reference is the pack's from now on.
         let raw = self.client.app_data(&manifest_key(&pack))?.unwrap_or_default();
         self.keep_pack(&pack, &raw, &manifest, true)?;
+        // Adding an archived pack again brings it back to the panel.
+        if self.archived_sticker_packs()?.contains(&pack.id) {
+            self.archive_sticker_pack(&pack.id, false)?;
+        }
         for n in 0..manifest.items.len() {
             self.sticker_image(&pack.id, n as u32)?;
         }
-        Ok(StickerPack { id: pack.id.clone(), link: pack_link(&pack), manifest })
+        Ok(StickerPack { id: pack.id.clone(), link: pack_link(&pack), manifest, archived: false })
     }
 
     /// Removes an installed pack and its cached images from this device.
@@ -268,17 +274,24 @@ impl Session {
         for k in self.client.app_data_keys(&format!("stickerimg/{id}/"))? {
             self.client.set_app_data(&k, None)?;
         }
-        Ok(())
+        self.forget_pack(id)
     }
 
-    /// The packs installed on this device.
+    /// The packs installed on this device, in the user's order (packs not
+    /// placed yet first, newest first), archived ones flagged
+    /// (`sticker_lists`).
     pub fn sticker_packs(&self) -> Result<Vec<StickerPack>, Error> {
         let mut out = Vec::new();
+        let archived = self.archived_sticker_packs()?;
         for k in self.client.app_data_keys("stickerpack/")? {
             if let Some(i) = self.app_get::<Installed>(&k)? {
-                out.push(StickerPack { id: i.pack.id.clone(), link: pack_link(&i.pack), manifest: i.manifest });
+                let archived = archived.contains(&i.pack.id);
+                out.push(StickerPack { id: i.pack.id.clone(), link: pack_link(&i.pack), manifest: i.manifest, archived });
             }
         }
+        let order = self.pack_order()?;
+        // Stable: unplaced packs keep their key order, before the placed ones.
+        out.sort_by_key(|p| order.iter().position(|o| *o == p.id).map(|n| n + 1).unwrap_or(0));
         Ok(out)
     }
 
@@ -303,12 +316,22 @@ impl Session {
         Ok(self.client.message(gid, id)?.as_ref().and_then(sticker_of))
     }
 
-    /// The pack reference and item of a sticker this device can send.
+    /// The pack reference and item of a sticker this device can send: from
+    /// an installed pack, or (a favourite or recent sticker of a pack seen
+    /// in a message, as the reference sends any sticker it holds) from a
+    /// pack whose manifest this device opened before.
     fn own_item(&self, pack_id: &str, index: u32) -> Result<(BlobRef, PackItem), Error> {
-        let i: Installed =
-            self.app_get(&format!("stickerpack/{pack_id}"))?.ok_or_else(|| Error::Usage("install the pack first".into()))?;
-        let item = i.manifest.items.get(index as usize).cloned().ok_or_else(|| Error::Usage("no such sticker in the pack".into()))?;
-        Ok((i.pack, item))
+        let (pack, manifest) = match self.app_get::<Installed>(&format!("stickerpack/{pack_id}"))? {
+            Some(i) => (i.pack, i.manifest),
+            None => {
+                let r: BlobRef =
+                    self.app_get(&format!("stickerref/{pack_id}"))?.ok_or_else(|| Error::Usage("install the pack first".into()))?;
+                let m = self.manifest(&r)?;
+                (r, m)
+            }
+        };
+        let item = manifest.items.get(index as usize).cloned().ok_or_else(|| Error::Usage("no such sticker in the pack".into()))?;
+        Ok((pack, item))
     }
 
     /// Sends item `index` of an installed pack (`chat.stickers`); returns
@@ -323,6 +346,7 @@ impl Session {
         let data = serde_json::to_vec(&serde_json::json!({ "pack": pack.id, "index": index })).expect("JSON");
         let p = Payload::Sticker { id: id.clone(), pack, index, emoji: item.emoji.clone() };
         self.queue_payload(gid, &p, Some(&id), |s| s.store(gid, &id, &me, "sticker", Some(item.emoji), Some(data), None).map(|_| ()))?;
+        self.note_sticker_sent(pack_id, index)?;
         Ok(id)
     }
 

@@ -116,7 +116,7 @@
 | `AutoNightTheme` "Auto-Night Mode" → 밤 모드 화면(5장) | | 🟡 "기기 설정" 테마만 | `LookPage` |
 | `InappBrowser` "In-App Browser" | | 🔴 | |
 | `LiteMode` "Animations" / `LiteModeInfo` (60dp) → 절전 화면 | | 🟡 | `PowerPage` |
-| `StickersName` "Stickers" / `StickersNameInfo2` "Manage stickers, emoji and reactions" → `StickersActivity` | | 🔴 (정원사 안내만) | `ChatScreen.kt` `StickerPanel` "+" 탭 |
+| `StickersName` "Stickers" / `StickersNameInfo2` "Manage stickers, emoji and reactions" → `StickersActivity` | | ✅ (B3) | `LookPage` → `StickersScreen.kt` |
 | 머리 `MediaAndSoundSettings`: `NextMediaTap` "Show next media on Tap", `RaiseToListen`, `RaiseToSpeak`, `PauseMusicOnRecord`, `PauseMusicOnMedia`, `MicrophoneForVoiceMessages` (Headset/Built-In) | | 🔴 | |
 | 머리 `OtherSettings`: `DirectShare` "Direct Share", `ShowSensitiveContent` "Show 18+ Content", `SendByEnter` "Send by Enter", `DistanceUnits` "Distance Units" | | 🟡 Enter로 보내기(PC만) ✅, 나머지 🔴 | `ChatHandlingCard` |
 | (우리만) 촘촘하게 보기, 이모지 크게 보기, 밀어서 답장 | 기준 앱: 이모지 크게 = `StickersActivity` `LargeEmoji`, 밀어서 답장은 항상 켜짐 | ✅ | `LookPage`, `ChatHandlingCard` |
@@ -379,17 +379,17 @@
 
 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
-| `FeaturedStickers` "Trending Stickers" (수) | msg2_trending | 🔴 | |
-| `ArchivedStickers` "Archived Stickers" (수) | msg2_archived_stickers | 🔴 | |
-| `Emoji` "Emoji" (이모지 팩 수) → 이모지 팩 화면(`SuggestAnimatedEmoji` "Suggest Animated Emoji", `ChooseStickerMyEmojiPacks`, `FeaturedEmojiPacks`, `ShowMoreEmojiPacks`, `ArchivedEmojiPacks`) | msg2_smile_status | 🔴 (엔진에 이모지 팩 `emoji_pack` 있음, 화면은 숨김) | `ChatScreen.kt` `StickerPanel` (`!it.emojiPack` 거름) |
+| `FeaturedStickers` "Trending Stickers" (수) | msg2_trending | 🔴 서버에 추천 팩 목록이 없음(우리 팩은 링크로만 퍼짐) | |
+| `ArchivedStickers` "Archived Stickers" (수) | msg2_archived_stickers | ✅ 보관한 팩이 있을 때만(기준 그대로), 보관 화면 "Add"·빈 화면·`ArchivedStickersInfo` | `StickersScreen.kt` (`archived`), 엔진 `sticker_lists.rs` `archive_sticker_pack` |
+| `Emoji` "Emoji" (이모지 팩 수) → 이모지 팩 화면(`SuggestAnimatedEmoji` "Suggest Animated Emoji", `ChooseStickerMyEmojiPacks`, `FeaturedEmojiPacks`, `ShowMoreEmojiPacks`, `ArchivedEmojiPacks`) | msg2_smile_status | 🟡 행·수·"My emoji packs" 목록(보관·링크 복사·순서·삭제)·보관한 이모지 팩·`EmojiBotInfo` ✅ / `SuggestAnimatedEmoji`·추천 팩 🔴 (커스텀 이모지를 글에 넣는 기능이 엔진에 없음 — 반응에만 씀) | `StickersScreen.kt` (`emoji`) |
 | `DoubleTapSetting` "Quick Reactions" → 빠른 반응 고르기 (`DoubleTapPreviewRational`) | msg2_reactions2 | 🔴 (두 번 누르면 답장) | `MessageBubble` `onDoubleClick = onReply` |
-| `StickersBotInfo` "Artists are welcome to add their own sticker sets using our @stickers bot." | | ✅ BotFather(/newpack)로 | `StickerPanel` "+" |
-| 머리 `StickersSettings` "Settings": `SuggestStickers` "Suggest stickers by emoji" (All/Installed/None) | | 🔴 | |
-| `LargeEmoji` "Large Emoji" | | ✅ | `LookPage` "이모지 크게 보기" |
-| `DynamicPackOrder` "Dynamic Pack Order" + `DynamicPackOrderInfo` | | 🔴 | |
-| `ChooseStickerMyStickerSets` "My sticker sets": 팩 행(미리보기·이름·개수, 끌어서 순서, 메뉴 `StickersHide` "Archive", `StickersReorder`, 공유, 링크 복사, 삭제) | | 🟡 패널 탭으로만 보임, 관리 화면 🔴 | `StickerPanel` |
+| `StickersBotInfo` "Artists are welcome to add their own sticker sets using our @stickers bot." | | ✅ BotFather(/newpack)로 | `StickersScreen.kt`, 팩이 없을 때 스티커 탭 안내 |
+| 머리 `StickersSettings` "Settings": `SuggestStickers` "Suggest stickers by emoji" (All/Installed/None) | | 🟡 고르기 ✅, 글이 이모지 하나면 입력창 위에 그 이모지 스티커 줄 ✅ / "All Sets"는 기준 앱 서버 팩 검색이라 이 기기 팩만(= My Sets) | `StickersScreen.kt`, `PanelInput.kt` `StickerSuggestions`, `Look.suggestStickers` |
+| `LargeEmoji` "Large Emoji" | | ✅ | `StickersScreen.kt`, `LookPage` "이모지 크게 보기" (같은 `Look.bigEmoji`) |
+| `DynamicPackOrder` "Dynamic Pack Order" + `DynamicPackOrderInfo` | | ✅ 기본 켬(SharedConfig 기본값), 보낸 팩이 앞으로 | `Look.dynamicPackOrder`, `StickerLists.send`, 엔진 `move_sticker_pack_to_front` |
+| `ChooseStickerMyStickerSets` "My sticker sets": 팩 행(미리보기·이름·개수, 끌어서 순서, 메뉴 `StickersHide` "Archive", `StickersReorder`, 공유, 링크 복사, 삭제) | | 🟡 행 58dp(StickerSetCell)·메뉴 Archive/Copy link/Reorder(끌기)/Remove ✅, 머리글은 기준처럼 추천 팩이 있을 때만이라 안 보임 / Share 🔴 (공유 시트 플랫폼 함수 없음) | `StickersScreen.kt` `ReorderablePacks`, 엔진 `reorder_sticker_packs` |
 | 마스크 `ArchivedMasks`, `MasksInfo` | | 🔴 | |
-| 한도 `ArchivedStickersInfo` "You can add up to 200 sticker sets." | | 🔴 | |
+| 한도 `ArchivedStickersInfo` "You can add up to 200 sticker sets." | | 🟡 문구 ✅ / 200개 넘을 때 자동 보관 🔴 | `StickersScreen.kt` |
 
 ---
 
@@ -658,20 +658,21 @@
 
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| 이모지 탭: 최근(`RecentlyUsed`, 최대 48개 `MAX_RECENT_EMOJI_COUNT`) + 8묶음 `Emoji1` "Smileys and people", `Emoji2` "Animals and nature", `Emoji3` "Food and drink", `Emoji4` "Activity", `Emoji5` "Travel and places", `Emoji6` "Objects", `Emoji7` "Symbols", `Emoji8` "Flags" | 🟡 최근(24개) + 9묶음(표정·손사람·하트·자연·음식·활동·여행·사물·기호), 국기 🔴 | `Emoji.kt` `EMOJI_GROUPS`, `EmojiGrid` |
-| 피부색 고르기(길게 누르면 `EmojiColorPickerWindow`, 5색 + 두 사람 이모지는 각각 `CompoundEmoji`) | 🔴 | |
-| 이모지 검색(키워드, `EmojiSuggestions`) | 🔴 | |
-| 커스텀 이모지 팩 줄(설치한 팩·추천 `FeaturedEmojiPacks`), 프리미엄 잠금 | 🔴 화면 (엔진 `emoji_pack` ✅) | |
-| GIF 탭: 저장한 GIF(최근), `FeaturedGifs` "Trending GIFs", 이모지 분류 칩(`gifSearchEmojies`), 검색(기준 앱은 @gif 인라인 봇), `NoGIFsFound` | 🟡 검색 ✅(서버 중계), 저장한 GIF·추천·분류 🔴 | `ChatScreen.kt` `GifTab` |
-| 스티커 탭: `FavoriteStickersShort` "Favorites", `RecentStickersShort` "Recent"(`ClearRecentStickersAlertTitle`), `PremiumStickersShort`, `FeaturedStickersShort` "Trending", `CurrentGroupStickers` "Group Stickers", 설치한 팩마다 탭, 설정 단추, 검색 `NoStickersFound` | 🟡 설치한 팩 탭 ✅, 즐겨찾기·최근·추천·그룹 스티커·검색 🔴 | `StickerPanel` |
+| 이모지 탭: 최근(`RecentlyUsed`, 최대 48개 `MAX_RECENT_EMOJI_COUNT`) + 8묶음 `Emoji1` "Smileys and people", `Emoji2` "Animals and nature", `Emoji3` "Food and drink", `Emoji4` "Activity", `Emoji5` "Travel and places", `Emoji6` "Objects", `Emoji7` "Symbols", `Emoji8` "Flags" | ✅ (B3) 기준 `EmojiData.dataColored` 8묶음·순서 그대로(국기 포함, 1,873개), 한 줄로 이어진 격자(칸 45dp, 이모지 32dp, 묶음 제목 27dp), 위 36dp 묶음 아이콘 줄(Material 대용), 최근 = 쓴 횟수 순 48개·기본 34개(`DEFAULT_RECENT`)·길게 눌러 지우기, 시스템 이모지 글꼴 | `EmojiPanel.kt` `EmojiPage`, `EmojiData.kt`, `Look.addRecentEmoji` |
+| 피부색 고르기(길게 누르면 `EmojiColorPickerWindow`, 5색 + 두 사람 이모지는 각각 `CompoundEmoji`) | ✅ 한 사람 6칸(없음+5색, 고르면 보냄·기억), 두 사람 = 기준 앱처럼 악수(🤝/🫱‍🫲)만 손마다 2줄. 커플 이모지는 기준 앱도 고르기 없음 / 끌어서 고르기 대신 누르기 | `EmojiPanel.kt` `SkinTonePicker`, `addColorToCode`, `Look.emojiColor` |
+| 이모지 검색(키워드, `EmojiSuggestions`) | ✅ 키워드 앞부분 일치·최근 먼저·짧은 키워드 먼저(기준 정렬), 키워드는 Unicode CLDR(ko·en, 국기 나라 이름 포함, 기기 안에 넣음), `NoEmojiFound` / 기준 앱 서버 키워드·검색칸 안 이모지 분류(서버 이모지 그룹) 🔴 | `EmojiKeywords.kt`, `resources/emoji/keywords-*.tsv` |
+| 커스텀 이모지 팩 줄(설치한 팩·추천 `FeaturedEmojiPacks`), 프리미엄 잠금 | 🔴 엔진은 이모지 팩을 반응에만 씀(글 안 커스텀 이모지 없음) → 이모지 탭에 안 넣음. 관리는 설정 "Emoji" | |
+| GIF 탭: 저장한 GIF(최근), `FeaturedGifs` "Trending GIFs", 이모지 분류 칩(`gifSearchEmojies`), 검색(기준 앱은 @gif 인라인 봇), `NoGIFsFound` | ✅ (B3) 보낸 GIF 저장(200개, 프리미엄 400, 기기에 사본 → 중계 없이 다시 보냄)·인기 = 빈 검색(서버 중계 `q=`)·검색칸 안 최근/인기/10개 이모지 칩·100dp 줄 배치·`NoGIFsFound` / 움직이는 미리보기 🟡(첫 장면) | `StickerPages.kt` `GifPage`, 엔진 `sticker_lists.rs`, 서버 `relay.rs` |
+| 스티커 탭: `FavoriteStickersShort` "Favorites", `RecentStickersShort` "Recent"(`ClearRecentStickersAlertTitle`), `PremiumStickersShort`, `FeaturedStickersShort` "Trending", `CurrentGroupStickers` "Group Stickers", 설치한 팩마다 탭, 설정 단추, 검색 `NoStickersFound` | 🟡 즐겨찾기(5개, 프리미엄 200, 넘으면 오래된 것 교체)·최근(30개, 즐겨찾기 빼고, X로 지우기)·팩마다 제목(누르면 팩 시트)·위 36dp 줄(33dp 칸, 팩 그림 26dp)·설정 단추·검색(이모지 키워드+팩 이름)·`NoStickersFound` ✅ / 추천·프리미엄 스티커·그룹 스티커 🔴 (서버 목록·그룹 팩 없음). 목록은 이 기기에만(기준 앱은 서버 동기화) | `StickerPages.kt` `StickersPage`, `StickerLists.kt`, 엔진 `sticker_lists.rs` |
 | 제한 안내 `AttachStickersRestricted`, `AttachGifRestricted` | 🟡 GIF 단추 숨김 | `RichChats.gifAvailable` |
-| 패널 펼치기(전체 높이) `AccDescrExpandPanel` | 🔴 (300dp 고정) | |
-| 스티커 미리보기(길게 누르면 크게 `ContentPreviewViewer`, 보내기/즐겨찾기/조용히 보내기) | 🔴 | |
+| 패널 펼치기(전체 높이) `AccDescrExpandPanel` | 🔴 (300dp 고정 — 기준은 키보드 높이, 기본 200dp) | |
+| 아래 막대 48dp: 검색(왼쪽)·이모지/GIF/스티커 아이콘(가운데, 3dp 표시)·지우기 또는 스티커 설정(오른쪽), 마지막 탭 기억 | ✅ (B3) | `EmojiPanel.kt` |
+| 스티커 미리보기(길게 누르면 크게 `ContentPreviewViewer`, 보내기/즐겨찾기/조용히 보내기) | 🟡 어둡게(0x71·180), 크기 짧은 변/1.8(GIF는 −40dp), 위에 이모지, 메뉴 Send Sticker / Add to·Delete from Favorites / View Pack / Delete from Recent, GIF는 Send GIF / Delete·Save to GIFs ✅ / `SendWithoutSound`·`Schedule` 🔴 (엔진에 소리 없는·예약 스티커/GIF 없음), 끌어서 다른 스티커 보기 🔴 | `StickerPages.kt` `ContentPreview` |
 
 ### 26.10 스티커 팩 시트 `StickersAlert` / 이모지 팩 시트 `EmojiPacksAlert` / 추천 `TrendingStickersAlert`
 | 항목 | 우리 상태 |
 |---|---|
-| 팩 격자, 추가 `AddStickersCount`/제거 `StickersRemove`, 메뉴 `StickersShare`, `CopyLink`, 내 팩이면 `StickersReorder`, `EditName`, `Delete` → `StickersDeleteForEveryone`/`StickersRemoveForMe`, `EditStickers` | 🟡 링크로 설치는 정원사(`install_sticker_pack`), 시트 🔴 |
+| 팩 격자, 추가 `AddStickersCount`/제거 `StickersRemove`, 메뉴 `StickersShare`, `CopyLink`, 내 팩이면 `StickersReorder`, `EditName`, `Delete` → `StickersDeleteForEveryone`/`StickersRemoveForMe`, `EditStickers` | 🟡 시트(제목·5칸 82dp 격자·아래 "Remove N stickers" 빨강 / 보관한 팩이면 "Add N stickers")·Copy Link ✅ (`StickersScreen.kt` `StickerPackSheet`) / Share·내 팩 편집(이름·지우기·모두에게서 지우기) 🔴, 링크로 설치는 BotFather(`install_sticker_pack`) |
 | 스티커 팩 가져오기 `ImportStickers*` | 🔴 (정원사 /newpack ✅) |
 
 ### 26.11 반응

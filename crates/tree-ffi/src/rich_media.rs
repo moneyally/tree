@@ -27,6 +27,8 @@ pub struct Pack {
     pub title: String,
     pub emoji_pack: bool,
     pub items: Vec<StickerItem>,
+    /// Archived: kept on the device, off the panel (`archive_sticker_pack`).
+    pub archived: bool,
 }
 
 impl From<StickerPack> for Pack {
@@ -37,6 +39,7 @@ impl From<StickerPack> for Pack {
             title: p.manifest.title,
             emoji_pack: p.manifest.emoji_pack,
             items: p.manifest.items.into_iter().map(|i| StickerItem { name: i.name, emoji: i.emoji }).collect(),
+            archived: p.archived,
         }
     }
 }

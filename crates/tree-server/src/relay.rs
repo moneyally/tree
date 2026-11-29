@@ -330,15 +330,18 @@ struct ProviderReply {
 
 /// `POST /v1/relay/gif/search` — `{"q": words, "limit": n}`. The server
 /// asks the provider `GET <GIF_PROVIDER_URL>?q=<words>&limit=<n>` and
-/// answers with titles, sizes and opaque media ids.
+/// answers with titles, sizes and opaque media ids. Empty words: trending.
 pub async fn gif_search(State(state): State<AppState>, req: Signed<SearchReq>) -> ApiResult<Json<Value>> {
     if !gif_on(&state).await? {
         return Err(unavailable("GIF"));
     }
     state.rate_device(&req.device.device_id, 1.0)?;
+    // An empty search asks for what is trending (the reference's GIF tab
+    // sends an empty inline query for its "Trending GIFs"): the provider
+    // gets `q=` and answers with its featured list.
     let q = req.body.q.trim();
-    if q.is_empty() || q.chars().count() > MAX_QUERY {
-        return Err(ApiError::bad_request(format!("a search is 1 to {MAX_QUERY} characters")));
+    if q.chars().count() > MAX_QUERY {
+        return Err(ApiError::bad_request(format!("a search is at most {MAX_QUERY} characters")));
     }
     let limit = req.body.limit.unwrap_or(20).clamp(1, MAX_RESULTS);
     let base = state.cfg.gif_provider_url.as_deref().unwrap_or_default();

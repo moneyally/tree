@@ -65,6 +65,9 @@ internal fun LookPage(nav: TreeNav? = null) {
         SwitchRow(t("촘촘하게 보기", "Compact"), t("한 화면에 더 많은 메시지", "More messages on screen"), look.compact, Icons.Rounded.ViewAgenda, TreeColors.TileIndigo) { on -> Looks.update { it.copy(compact = on) } }
         RowDivider()
         SwitchRow(t("이모지 크게 보기", "Large emoji"), t("이모지만 보내면 크게", "Emoji alone show large"), look.bigEmoji, Icons.Rounded.EmojiEmotions, TreeColors.TileAmber) { on -> Looks.update { it.copy(bigEmoji = on) } }
+        RowDivider()
+        // Reference: Chat Settings → StickersName / StickersNameInfo2 → StickersActivity.
+        SettingsRow(t("스티커와 이모지", "Stickers"), t("스티커, 이모지 관리", "Manage stickers, emoji and reactions"), Icons.Rounded.EmojiEmotions, TreeColors.TileOrange, onClick = { nav?.push(Route.Stickers()) })
     }
     Caption(t("화면 설정은 이 기기에만 저장돼요.", "These are saved on this device only."))
 }

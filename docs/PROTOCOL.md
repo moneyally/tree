@@ -1772,7 +1772,7 @@ exist.
 | Receivers of a GIF | the GIF, from the encrypted attachment | — |
 
 Rules: only signed requests of registered devices are relayed, each costs
-rate tokens; a search is 1 to 100 characters and returns at most 50 results;
+rate tokens; a search is at most 100 characters (empty: the provider's trending list, `q=`) and returns at most 50 results;
 only URLs the provider itself returned are fetched, through opaque ids kept
 in memory for an hour (at most 1,000 per device, whose own oldest go first,
 and 50,000 in all, oldest first: F-032); https only, no credentials in URLs,

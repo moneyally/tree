@@ -43,6 +43,7 @@ pub mod schedule;
 pub mod self_sync;
 pub mod settings;
 pub mod stickers;
+pub mod sticker_lists;
 pub mod storage_clean;
 pub mod topics;
 pub mod username;

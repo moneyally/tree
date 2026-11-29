@@ -77,7 +77,7 @@
 
 서버에 없는 봇 정보 칸: 표시 이름(name), 짧은 소개(about), 프로필 사진, 소개 그림, 언어별 문구, 명령 범위(scope), 메뉴 버튼, 미니앱, 도메인, 인라인 자리표시 글·위치·피드백, 주인 넘기기.
 
-### 1.3 텔레그램식 Bot API로 지금 되는 메서드: **39 / 194** (2026-11-29 W-botapi, 전에는 8)
+### 1.3 텔레그램식 Bot API로 지금 되는 메서드: **110 / 194** (2026-11-29 W-bots; W-botapi 39, 전에는 8)
 
 `crates/tree-bot-gateway/src/lib.rs`·`myself.rs`·`messages.rs` (`/bot<token>/<method>` 또는 `/v1/<method>` + Bearer; JSON·폼·multipart):
 - 처음 8개: `getUpdates`, `setWebhook`, `deleteWebhook`, `getWebhookInfo`, `getMe`(이제 BotFullInfo 전부), `sendMessage`(text, reply_to_message_id·reply_parameters, `inline_keyboard`의 `callback_data` 버튼만), `answerCallbackQuery`, `leaveChat`.
@@ -85,7 +85,8 @@
 - 대화 관리 2: `setChatMenuButton`·`getChatMenuButton`(기본 버튼 + 1:1 대화별; 사람 앱은 `GET /v1/bots/{id}/chats/{chat}`로 읽음).
 - 연결 2: `logOut`, `close`(게이트웨이를 멈춤, close는 시작 후 10분 안엔 429).
 - 메시지 13: `editMessageText`, `deleteMessage`, `deleteMessages`, `sendChatAction`(typing), `pinChatMessage`, `unpinChatMessage`, `unpinAllChatMessages`, `sendPoll`, `stopPoll`, `sendLocation`, `editMessageLiveLocation`, `stopMessageLiveLocation`, `setMessageReaction`.
-`docs/PARITY.md` 13절의 ✅ 표시와 같고, 기준과 다른 점(엔진 한도)도 거기 적었다. 미니앱 메서드(`answerWebAppQuery`, `savePreparedInlineMessage`, `savePreparedKeyboardButton`, `sendChatJoinRequestWebApp`, `answerChatJoinRequestQuery`)는 아직 없다. 버튼도 `callback_data`만 되고 `web_app`/`url`/`switch_inline_query` 버튼은 없다(엔진 `Button`이 글+데이터뿐).
+- W-bots 71개 더(2026-11-29): 파일 보내기 8(사진·문서·영상·GIF·음성·음악·영상 메시지·앨범)·getFile(+`/file/bot<token>/…`)·전달/복사 4·sendVenue·sendContact(전화번호 대신 계정 카드)·sendDice(서버 서명)·sendSticker·getUserProfilePhotos·editMessageCaption·editMessageReplyMarkup, answerInlineQuery, 대화 관리 20(getChat·멤버·차단/해제·제한·관리자 지정·제목·설명·사진·권한·초대 링크·가입 요청), 주제 12 + getForumTopicIconStickers, 스티커 세트 14, 게임 3(sendGame·setGameScore·getGameHighScores). `reply_markup` 종류 전부(인라인 버튼 9종, 답장 키보드·제거·ForceReply), `parse_mode`(HTML·MarkdownV2·Markdown)·entities. 코드: 엔진 `crates/tree-client/src/bot_kit.rs`, 게이트웨이 `rich.rs`·`markup.rs`·`parse.rs`·`inline.rs`·`chats.rs`·`stickersets.rs`, 서버 `dice.rs`.
+`docs/PARITY.md` 13절의 ✅ 표시와 같고, 기준과 다른 점(엔진 한도)도 거기 적었다. 미니앱 메서드(`answerWebAppQuery`, `savePreparedInlineMessage`, `savePreparedKeyboardButton`, `sendChatJoinRequestWebApp`, `answerChatJoinRequestQuery`)는 아직 없다. 버튼은 종류 전부 된다(`callback_data`·`url`·`login_url`·`switch_inline_query*`·`copy_text`·`callback_game`·`web_app`; `web_app` 화면은 미니앱 작업).
 
 ---
 
@@ -655,16 +656,16 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 | `/setcommands` | ✅ | `명령 - 설명`과 `/명령 설명` 둘 다, `/empty` 비우기. 범위(scope 7종)·언어별 🔴 |
 | `/deletebot` | ✅ | 확인 문장 그대로 치기 ("네, 정말 확실해요." / "Yes, I am totally sure.") |
 | `/setdomain` | 🟡 | 저장 ✅ (서버 `domain`). 로그인 위젯 자체는 없음 |
-| `/setinline` | 🟡 | 자리표시 글 → 켜기, `/empty` → 끄기 ✅. 인라인 질의·`answerInlineQuery` 자체가 없음 |
-| `/setinlinegeo` | 🟡 | 저장 ✅ (`inline_geo`). 인라인 질의가 없어 아직 쓰이지 않음 |
-| `/setinlinefeedback` | 🟡 | 저장 ✅ (0/1/10/100/1000). 같은 이유 |
+| `/setinline` | ✅ | 자리표시 글 → 켜기, `/empty` → 끄기. 입력창에 "@봇 " 치면 자리표시 글이 이어서 보이고, 질의는 봇에게만 끝단 암호화로 감(`bot_kit.rs` `inline_query`), 결과는 입력창 위 목록(`BotKeyboards.kt` `InlineResultsPanel`) |
+| `/setinlinegeo` | ✅ | 켠 봇에는 사람이 허락한 위치가 질의와 함께 감(`inline_query` location) |
+| `/setinlinefeedback` | ✅ | 0/1/10/100/1000 = N번에 1번 `chosen_inline_result` |
 | `/setjoingroups` | ✅ | 켜기/끄기 버튼 + 지금 상태 |
 | `/setprivacy` | ✅ | 켜기/끄기 버튼 + 지금 상태 |
 | `/setmenubutton` | 🟡 | URL → 버튼 글 저장 ✅ (`menu_button`, Bot API MenuButton 형). 미니앱 화면이 없어 아직 열리지 않음 |
 | `/setattach` | 🔴 | "아직 준비 중" 안내 (첨부 메뉴 봇 없음) |
 | `/newapp` `/myapps` `/listapps` `/editapp` `/deleteapp` | 🟡 | 제목 → 설명 → 사진 → GIF(`/empty`) → URL → 짧은 이름(3–30) → 직접 링크 `tree://app/<봇>/<짧은이름>` ✅, 고치기 메뉴·지우기 ✅. 링크를 여는 미니앱 화면 🔴 |
 | 메인 미니앱·스플래시 화면 | 🟡 | Configure Mini App 메뉴: URL·열림 모드(전체/반/전체 화면) 저장 ✅. 스플래시 아이콘·색은 서버만 ✅(화면 없음) |
-| `/newgame` `/mygames` `/listgames` `/editgame` `/deletegame` | 🟡 | 만들기·고치기·지우기 ✅. `sendGame`·점수판 🔴 |
+| `/newgame` `/mygames` `/listgames` `/editgame` `/deletegame` | ✅ | 만들기·고치기·지우기, `sendGame`·Play 버튼(→ `answerCallbackQuery url`, 미니앱 화면 전까지 시스템 브라우저)·점수(`setGameScore`, "X님이 게임에서 N점" 줄)·`getGameHighScores` |
 | `/cancel` `/help` `/start` | ✅ | `/help`는 기준 순서 묶음(봇 / 봇 고치기 / 봇 설정 / 미니앱 / 게임) + 우리 것 맨 아래. `/cancel`은 하던 명령 이름을 말함 |
 | Transfer Ownership | ✅ | 이 봇과 대화한 사람만(서버 확인), 확인 문장, 토큰 끊김 (`POST /v1/bots/{id}/transfer`) |
 | Group/Channel Admin Rights (기본 관리자 권한) | 🟡 | 메뉴에서 권한 켜고 끄기 ✅ 저장 (`admin_rights_groups/channels`). 봇을 관리자로 넣을 때 미리 채우기 🔴 |
@@ -693,8 +694,21 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 
 ### 5.3 Bot API 전체 (`docs/PARITY.md` 13절과 같은 묶음)
 
-| 묶음 | 우리 / 텔레그램 | 우리 것 |
+| 묶음 | 우리 / 텔레그램 | 메모 |
 |---|---|---|
+| 메시지·미디어 (업데이트 받기 포함) | 39 / 56 | W-botapi 20 + 파일 8·getFile·전달/복사 4·sendVenue·sendContact·sendDice·getUserProfilePhotos·editMessageCaption·editMessageReplyMarkup. 남은 것: sendLivePhoto, sendMessageDraft·ephemeral 5·rich 2(10.x), editMessageMedia, deleteMessageReaction 2, getUserProfileAudios, setUserEmojiStatus, getUserPersonalChatMessages; sendChecklist·editMessageChecklist는 비즈니스(⛔) |
+| 연결 | 2 / 2 | logOut, close |
+| 인라인·미니앱 | 1 / 11 | answerInlineQuery. 나머지는 미니앱 작업 |
+| 대화 관리 (메뉴 버튼 포함) | 23 / 28 | 남은 것: setChatMemberTag, ban/unbanChatSenderChat, answerChatJoinRequestQuery, getChatShareThemeBackdrops |
+| 스티커 | 16 / 19 | 남은 것: setChatStickerSet, deleteChatStickerSet; setStickerMaskPosition은 거절(마스크 없음) |
+| 주제 | 12 / 12 | |
+| 봇 자신 | 14 / 18 | 관리 봇 4개는 안 만듦(사람만 봇을 만듦) |
+| 스토리 | 0 / 4 | |
+| 게임 | 3 / 3 | sendGame, setGameScore, getGameHighScores (전에는 💰 묶음에 있었음 — 돈 아님) |
+| 💰/범위 밖 (결제·선물·비즈니스·인증·패스포트) | ⛔ 0 / 41 | |
+| **합계** | **110 / 194** | |
+
+---|---|---|
 | 메시지·미디어 (업데이트 받기 포함) | 20 / 56 | getUpdates, setWebhook, deleteWebhook, getWebhookInfo, getMe, sendMessage(일부 인자), answerCallbackQuery, editMessageText, deleteMessage, deleteMessages, sendChatAction, pinChatMessage, unpinChatMessage, unpinAllChatMessages, sendPoll, stopPoll, sendLocation, editMessageLiveLocation, stopMessageLiveLocation, setMessageReaction |
 | 연결 | 2 / 2 | logOut, close |
 | 인라인·미니앱 | 0 / 11 | |

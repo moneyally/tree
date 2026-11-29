@@ -59,6 +59,9 @@ pub enum Payload {
         /// show the plain text.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         ents: Vec<crate::entities::Entity>,
+        /// A bot's reply keyboard, or a text sent "via @bot" (`bot_kit.rs`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bx: Option<crate::bot_kit::BotExtra>,
     },
     /// The sender replaces the text of its own message `id` (chat.edit),
     /// with the new text's entities (`ents`; formatting kept on edit).
@@ -67,6 +70,10 @@ pub enum Payload {
         text: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         ents: Vec<crate::entities::Entity>,
+        /// A bot's new inline buttons (`editMessageReplyMarkup`, buttons on
+        /// edits): `None` keeps them, an empty list removes them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kb: Option<Vec<Vec<Button>>>,
     },
     /// The sender deletes its own message `id` for everyone
     /// (chat.delete_for_all), or, as an admin or with a role that may
@@ -175,6 +182,9 @@ pub enum Payload {
         pack: BlobRef,
         index: u32,
         emoji: String,
+        /// A bot's buttons, or "via @bot" (`bot_kit.rs`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bx: Option<crate::bot_kit::BotExtra>,
     },
     /// A place, or the start of a live location (`chat.location`).
     Location(LocationInfo),
@@ -265,7 +275,16 @@ pub enum Payload {
     /// The sender pressed button `data` under the bot's message `msg`
     /// (APP_PROTOCOL.md 11). Sent only to the devices of bot member `bot`
     /// (hex); `id` (random hex) names this press for the bot's answer.
-    Callback { id: String, msg: String, data: String, bot: String },
+    Callback {
+        id: String,
+        msg: String,
+        data: String,
+        bot: String,
+        /// A press of the game button (`callback_game`): the bot answers
+        /// with the game's URL.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        game: bool,
+    },
     /// The bot's answer to press `id`, sent only to the devices of member
     /// `to` (hex), who pressed: a short text the app shows (`alert`: as a
     /// dialog) or nothing (the press was received).
@@ -276,6 +295,69 @@ pub enum Payload {
         text: Option<String>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         alert: bool,
+        /// A URL the presser's app opens (a game, answerCallbackQuery `url`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+    },
+    /// A die thrown (`sendDice`, reference "Dice"): `emoji` one of
+    /// [`crate::bot_kit::DICE`], `value` its face, signed by the server
+    /// so that no sender picks it (`bot_kit.rs`).
+    Dice {
+        id: String,
+        emoji: String,
+        value: u32,
+        sig: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bx: Option<crate::bot_kit::BotExtra>,
+    },
+    /// A bot's game (`sendGame`, a BotFather game).
+    Game(crate::bot_kit::GameInfo),
+    /// The bot set `user`'s (member hex) score in game message `id`
+    /// (`setGameScore`); shown as a service line.
+    GameScore { id: String, user: String, score: i64 },
+    /// An inline query ("@bot query" in the input), sent only to the
+    /// devices of bot member `bot` (hex): in a chat the bot is in, else in
+    /// the person's 1:1 chat with it. `ct`: the type of the chat it is
+    /// for (`sender`, `private`, `group`, `supergroup`, `channel`).
+    InlineQuery {
+        id: String,
+        bot: String,
+        q: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        off: String,
+        #[serde(default)]
+        ct: String,
+        /// Latitude and longitude ×10^7, for bots asking for it (`/setinlinegeo`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        loc: Option<(i64, i64)>,
+    },
+    /// The bot's answer to inline query `id`, sent only to member `to`.
+    InlineResults {
+        id: String,
+        to: String,
+        res: Vec<crate::bot_kit::InlineResult>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        btn: Option<crate::bot_kit::InlineButton>,
+        /// Seconds the asker's app may reuse the answer (`cache_time`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cache: Option<u32>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        personal: bool,
+    },
+    /// The person chose result `res` of query `id` (`q`) of bot member
+    /// `bot` (`chosen_inline_result`, as often as `/setinlinefeedback` says).
+    InlineChosen { id: String, bot: String, res: String, q: String },
+    /// Users or a chat the person picked for a reply keyboard button
+    /// (`request_users`, `request_chat`), for the bot's message `msg`.
+    Shared {
+        req: i64,
+        msg: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        users: Vec<crate::bot_kit::SharedUser>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<crate::bot_kit::SharedChat>,
     },
     /// No content. Sent only to bots' devices, which privacy mode keeps
     /// from most messages, so that the sender's MLS ratchet never runs
@@ -289,7 +371,59 @@ pub enum Payload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Button {
     pub text: String,
+    /// `callback_data`; empty for the other kinds. Always written, so
+    /// that older apps (which need it) still read the message.
+    #[serde(default)]
     pub data: String,
+    /// `url` (and `login_url`, opened as a link: `login`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub login: bool,
+    /// `switch_inline_query`, `_current_chat`, `_chosen_chat`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sw: Option<crate::bot_kit::SwitchInline>,
+    /// `copy_text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// `callback_game`: the game's Play button.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub game: bool,
+    /// `web_app`: the mini app's URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_app: Option<String>,
+    /// `style`: "danger", "success" or "primary".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+}
+
+impl Button {
+    /// A callback button (`callback_data`).
+    pub fn callback(text: &str, data: &str) -> Self {
+        Button { text: text.into(), data: data.into(), ..Self::link(text, "") }
+    }
+
+    /// A URL button.
+    pub fn link(text: &str, url: &str) -> Self {
+        Button { text: text.into(), data: String::new(), url: (!url.is_empty()).then(|| url.into()), login: false, sw: None, copy: None, game: false, web_app: None, style: None }
+    }
+
+    /// What pressing it does: "callback", "url", "switch", "copy", "game", "web_app".
+    pub fn kind(&self) -> &'static str {
+        if self.game {
+            "game"
+        } else if self.url.is_some() {
+            "url"
+        } else if self.sw.is_some() {
+            "switch"
+        } else if self.copy.is_some() {
+            "copy"
+        } else if self.web_app.is_some() {
+            "web_app"
+        } else {
+            "callback"
+        }
+    }
 }
 
 /// A topic as a `topics` list carries it.
@@ -386,6 +520,9 @@ pub struct PollDef {
     /// Members may add options (not for quizzes or anonymous polls).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub addopt: bool,
+    /// A bot's buttons (`sendPoll` reply_markup).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bx: Option<crate::bot_kit::BotExtra>,
 }
 
 /// Lowercase hex SHA-256, as in `pt_sha256` fields.
@@ -436,6 +573,7 @@ impl BlobRef {
             cents: vec![],
             album: None,
             spoiler: false,
+            bx: None,
         }
     }
 }
@@ -462,6 +600,12 @@ pub struct LocationInfo {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live_secs: Option<u32>,
+    /// A venue (`sendVenue`, reference "venue"): `label` is its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venue: Option<crate::bot_kit::Venue>,
+    /// A bot's buttons, or "via @bot".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bx: Option<crate::bot_kit::BotExtra>,
 }
 
 /// An event: title (at most 200 characters), start and optional end (unix
@@ -567,6 +711,9 @@ pub struct FileInfo {
     /// Covered until tapped (reference "Hide with spoiler").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spoiler: bool,
+    /// A bot's buttons, or "via @bot" (`bot_kit.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bx: Option<crate::bot_kit::BotExtra>,
 }
 
 /// Longest caption, in characters (reference: 1024).
@@ -621,6 +768,8 @@ impl Payload {
                 | Payload::Sticker { .. }
                 | Payload::Location(_)
                 | Payload::ChatEvent(_)
+                | Payload::Dice { .. }
+                | Payload::Game(_)
         )
     }
 
@@ -635,10 +784,10 @@ mod tests {
 
     #[test]
     fn round_trip_and_format() {
-        let t = Payload::Text { id: "01".into(), text: "안녕".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![], q: None, xr: None, ents: vec![] };
+        let t = Payload::Text { id: "01".into(), text: "안녕".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![], q: None, xr: None, ents: vec![], bx: None };
         assert_eq!(String::from_utf8(t.encode()).unwrap(), r#"{"t":"text","id":"01","text":"안녕"}"#);
         for p in [
-            Payload::Edit { id: "01".into(), text: "x".into(), ents: vec![] },
+            Payload::Edit { id: "01".into(), text: "x".into(), ents: vec![], kb: None },
             Payload::Delete { id: "01".into() },
             Payload::React { id: "01".into(), emoji: "👍".into(), remove: true, sticker: None },
         ] {
@@ -665,7 +814,7 @@ mod tests {
         let q = Payload::Leave { quiet: true };
         assert_eq!(q.encode(), br#"{"t":"leave","quiet":true}"#.to_vec());
         assert_eq!(Payload::decode(&q.encode()), Some(q));
-        let s = Payload::Text { id: "02".into(), text: "shh".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: true, fwd: false, topic: None, re: None, kb: vec![], q: None, xr: None, ents: vec![] };
+        let s = Payload::Text { id: "02".into(), text: "shh".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: true, fwd: false, topic: None, re: None, kb: vec![], q: None, xr: None, ents: vec![], bx: None };
         assert_eq!(String::from_utf8(s.encode()).unwrap(), r#"{"t":"text","id":"02","text":"shh","silent":true}"#);
         assert_eq!(Payload::decode(&s.encode()), Some(s));
         let r = Payload::RemoveDevice { members: vec!["ab".into()] };
@@ -687,8 +836,8 @@ mod tests {
     #[test]
     fn rich_payloads_round_trip() {
         let all = [
-            Payload::Sticker { id: "01".into(), pack: blob(), index: 2, emoji: "😀".into() },
-            Payload::Location(LocationInfo { id: "02".into(), lat_e7: 375_665_000, lon_e7: 1_269_780_000, accuracy_m: Some(5), label: Some("시청".into()), live_secs: Some(900) }),
+            Payload::Sticker { id: "01".into(), pack: blob(), index: 2, emoji: "😀".into(), bx: None },
+            Payload::Location(LocationInfo { id: "02".into(), lat_e7: 375_665_000, lon_e7: 1_269_780_000, accuracy_m: Some(5), label: Some("시청".into()), live_secs: Some(900), venue: None, bx: None }),
             Payload::LiveLocation { id: "02".into(), lat_e7: 1, lon_e7: -2, accuracy_m: None, stop: true },
             Payload::ChatEvent(EventInfo { id: "03".into(), title: "회의".into(), starts_at: 1_800_000_000, ends_at: None, place: None, description: Some("d".into()) }),
             Payload::EventEdit { event: EventInfo { id: "03".into(), title: "t".into(), starts_at: 1, ends_at: Some(2), place: Some("p".into()), description: None }, cancelled: true },
@@ -708,7 +857,7 @@ mod tests {
         assert!(v.get("gif").is_none() && v.get("video_note").is_none(), "flags only when set");
         let g = FileInfo { gif: true, video_note: true, ..f };
         assert_eq!(Payload::decode(&Payload::File(g.clone()).encode()), Some(Payload::File(g)));
-        assert!(Payload::Sticker { id: "1".into(), pack: blob(), index: 0, emoji: "x".into() }.is_franked_kind());
+        assert!(Payload::Sticker { id: "1".into(), pack: blob(), index: 0, emoji: "x".into(), bx: None }.is_franked_kind());
         assert!(!Payload::Rsvp { id: "1".into(), answer: "going".into() }.is_franked_kind());
         assert!(!Payload::LiveLocation { id: "1".into(), lat_e7: 0, lon_e7: 0, accuracy_m: None, stop: false }.is_franked_kind());
     }
@@ -722,7 +871,7 @@ mod group_tests {
     /// when unused, so older apps read texts and files unchanged.
     #[test]
     fn wave3_payloads() {
-        let t = Payload::Text { id: "01".into(), text: "hi".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: Some("t1".into()), re: None, kb: vec![], q: None, xr: None, ents: vec![] };
+        let t = Payload::Text { id: "01".into(), text: "hi".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: Some("t1".into()), re: None, kb: vec![], q: None, xr: None, ents: vec![], bx: None };
         assert_eq!(String::from_utf8(t.encode()).unwrap(), r#"{"t":"text","id":"01","text":"hi","topic":"t1"}"#);
         let all = [
             t,
@@ -761,7 +910,7 @@ mod rich_tests {
         assert_eq!(String::from_utf8(pin.encode()).unwrap(), r#"{"t":"pin","id":"01","ttl":86400}"#);
         let unpin = Payload::Pin { id: "01".into(), ttl: None, remove: true };
         assert_eq!(String::from_utf8(unpin.encode()).unwrap(), r#"{"t":"pin","id":"01","remove":true}"#);
-        let poll = Payload::Poll(PollDef { id: "02".into(), q: "Lunch?".into(), opts: vec!["a".into(), "b".into()], multi: true, anon: false, close_in: None, correct: None, expl: None, hide: false, norevote: false, shuffle: false, addopt: false });
+        let poll = Payload::Poll(PollDef { id: "02".into(), q: "Lunch?".into(), opts: vec!["a".into(), "b".into()], multi: true, anon: false, close_in: None, correct: None, expl: None, hide: false, norevote: false, shuffle: false, addopt: false, bx: None });
         assert_eq!(String::from_utf8(poll.encode()).unwrap(), r#"{"t":"poll","id":"02","q":"Lunch?","opts":["a","b"],"multi":true}"#);
         assert!(poll.is_franked_kind(), "a poll is content a member can report");
         let vote = Payload::Vote { id: "02".into(), choices: vec![1] };
@@ -773,7 +922,7 @@ mod rich_tests {
             assert_eq!(Payload::decode(&p.encode()), Some(p.clone()));
             assert!(!matches!(p, Payload::Vote { .. } | Payload::Pin { .. } | Payload::PollClose { .. }) || !p.is_franked_kind());
         }
-        let f = Payload::Text { id: "03".into(), text: "hi".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: true, topic: None, re: None, kb: vec![], q: None, xr: None, ents: vec![] };
+        let f = Payload::Text { id: "03".into(), text: "hi".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: true, topic: None, re: None, kb: vec![], q: None, xr: None, ents: vec![], bx: None };
         assert_eq!(String::from_utf8(f.encode()).unwrap(), r#"{"t":"text","id":"03","text":"hi","fwd":true}"#);
         assert_eq!(Payload::decode(&f.encode()), Some(f));
         // A file reference without `fwd` (older apps) reads as not forwarded.

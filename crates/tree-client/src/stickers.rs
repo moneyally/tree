@@ -249,6 +249,35 @@ impl Session {
         Err(last)
     }
 
+    /// The reference that opens pack `id`, if this device knows one.
+    pub fn sticker_pack_ref(&self, id: &str) -> Result<Option<BlobRef>, Error> {
+        Ok(self.pack_ref(id).ok().map(|(r, _)| r))
+    }
+
+    /// The manifest of a pack by its reference (fetched and checked).
+    pub fn sticker_manifest(&self, pack: &BlobRef) -> Result<Manifest, Error> {
+        self.note_pack_ref(pack)?;
+        self.manifest(pack)
+    }
+
+    /// The image of item `index` of the pack `pack` names.
+    pub fn sticker_image_by_ref(&self, pack: &BlobRef, index: u32) -> Result<Vec<u8>, Error> {
+        self.note_pack_ref(pack)?;
+        self.manifest(pack)?;
+        self.sticker_image(&pack.id, index)
+    }
+
+    /// Publishes a new pack from items already uploaded (a bot's sticker
+    /// set changing: a new manifest each time, the images stay).
+    pub fn publish_sticker_manifest(&mut self, title: &str, items: Vec<PackItem>, emoji_pack: bool) -> Result<StickerPack, Error> {
+        let manifest = Manifest { v: 1, title: title.trim().to_string(), emoji_pack, items };
+        manifest.check().map_err(|e| Error::Usage(e.to_string()))?;
+        let raw = serde_json::to_vec(&manifest).expect("JSON");
+        let pack = self.upload_blob(&raw)?;
+        self.keep_pack(&pack, &raw, &manifest, true)?;
+        Ok(StickerPack { id: pack.id.clone(), link: pack_link(&pack), manifest, archived: false })
+    }
+
     /// Opens a pack link: fetches the manifest and every image (so the pack
     /// works later without the server) and installs it.
     pub fn install_sticker_pack(&mut self, link: &str) -> Result<StickerPack, Error> {
@@ -344,7 +373,7 @@ impl Session {
         let id = crate::messages::new_id();
         let me = self.member_id();
         let data = serde_json::to_vec(&serde_json::json!({ "pack": pack.id, "index": index })).expect("JSON");
-        let p = Payload::Sticker { id: id.clone(), pack, index, emoji: item.emoji.clone() };
+        let p = Payload::Sticker { id: id.clone(), pack, index, emoji: item.emoji.clone(), bx: None };
         self.queue_payload(gid, &p, Some(&id), |s| s.store(gid, &id, &me, "sticker", Some(item.emoji), Some(data), None).map(|_| ()))?;
         self.note_sticker_sent(pack_id, index)?;
         Ok(id)

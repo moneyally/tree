@@ -211,8 +211,7 @@ impl Session {
             hide: o.hide_results,
             norevote: o.no_revote && o.correct.is_none(),
             shuffle: o.shuffle,
-            addopt: o.add_options,
-        };
+            addopt: o.add_options, bx: None };
         if !valid_def(&def) {
             return Err(Error::Usage(format!(
                 "a poll has a question (at most {MAX_QUESTION} characters), {MIN_OPTIONS} to {MAX_OPTIONS} options (at most {MAX_OPTION} each) and closes within 30 days"
@@ -505,7 +504,7 @@ mod tests {
     use super::*;
 
     fn def(multi: bool) -> PollDef {
-        PollDef { id: "01".into(), q: "Where?".into(), opts: vec!["a".into(), "b".into(), "c".into()], multi, anon: false, close_in: None, correct: None, expl: None, hide: false, norevote: false, shuffle: false, addopt: false }
+        PollDef { id: "01".into(), q: "Where?".into(), opts: vec!["a".into(), "b".into(), "c".into()], multi, anon: false, close_in: None, correct: None, expl: None, hide: false, norevote: false, shuffle: false, addopt: false, bx: None }
     }
 
     #[test]

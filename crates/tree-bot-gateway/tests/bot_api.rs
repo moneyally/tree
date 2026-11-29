@@ -300,7 +300,11 @@ fn message_methods_map_onto_engine_calls() {
     let ev = until(&mut alice, "the edit", |e| matches!(e, Event::Edited { .. }));
     assert!(matches!(ev, Event::Edited { text, .. } if text == "first, edited"));
     assert_eq!(alice.buttons(&gid, &id).unwrap().len(), 1, "the buttons stay");
-    assert_eq!(call(&g, &token, "editMessageText", json!({ "chat_id": chat, "message_id": id, "text": "x", "reply_markup": { "inline_keyboard": [[{ "text": "B", "callback_data": "b" }]] } })).0, 400);
+    // Buttons on edits (the engine's Edit carries them now).
+    let e = ok(&g, &token, "editMessageText", json!({ "chat_id": chat, "message_id": id, "text": "x", "reply_markup": { "inline_keyboard": [[{ "text": "B", "callback_data": "b" }]] } }));
+    assert_eq!(e["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "b");
+    until(&mut alice, "the second edit", |e| matches!(e, Event::Edited { .. }));
+    assert_eq!(alice.buttons(&gid, &id).unwrap()[0][0].data, "b");
     assert_eq!(call(&g, &token, "editMessageText", json!({ "inline_message_id": "x", "text": "x" })).0, 400);
 
     // sendChatAction typing.
@@ -393,9 +397,9 @@ fn message_methods_map_onto_engine_calls() {
     let (st, v) = call(&g, &token, "deleteMessage", json!({ "chat_id": chat, "message_id": hi }));
     assert_eq!((st, v["description"].as_str()), (403, Some("NOT_ADMIN")));
 
-    // No engine payload yet: not offered.
-    for m in ["editMessageReplyMarkup", "sendDice", "sendContact", "sendVenue"] {
-        assert_eq!(call(&g, &token, m, json!({ "chat_id": chat })).0, 404, "{m}");
+    // Now carried by the engine (tests/bot_kit.rs): offered, and these calls lack parameters.
+    for m in ["editMessageReplyMarkup", "sendContact", "sendVenue"] {
+        assert_eq!(call(&g, &token, m, json!({ "chat_id": chat })).0, 400, "{m}");
     }
     g.stop();
 }

@@ -27,6 +27,8 @@ data class BotsUi(
     val found: List<Bot> = emptyList(),
     /** The latest answer of a bot to a button press. */
     val answer: String? = null,
+    /** A game's URL the bot answered a Play press with: the app opens it, then [urlOpened]. */
+    val openUrl: String? = null,
 )
 
 /** The "bot" label text. */
@@ -106,10 +108,18 @@ suspend fun AppModel.pressButton(group: String, msgId: String, data: String): Bo
 suspend fun AppModel.blockBot(account: String): Boolean = (call { it.blockBot(account) } != null).also { refresh() }
 
 /** A bot answered a button press of this device. */
-internal fun AppModel.onBotAnswer(text: String?) {
+internal fun AppModel.onBotAnswer(text: String?, url: String? = null) {
+    if (url != null) {
+        // A game: the URL opens (in the system browser until the mini app view exists); a text still shows.
+        _state.update { it.copy(bots = it.bots.copy(answer = text, openUrl = url), notice = text ?: it.notice) }
+        return
+    }
     val t = text ?: Strings.t("bot_answer_empty")
     _state.update { it.copy(bots = it.bots.copy(answer = t), notice = t) }
 }
+
+/** The app opened the game URL. */
+fun AppModel.urlOpened() = _state.update { it.copy(bots = it.bots.copy(openUrl = null)) }
 
 // --- BotFather's profile, settings, apps and games (docs/BOTFATHER_SPEC.md 2, 6.2) ---
 

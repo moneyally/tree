@@ -58,6 +58,8 @@ pub struct TextOptions {
     pub reply_to: Option<String>,
     /// The part of `reply_to` quoted (at most [`MAX_QUOTE`] characters).
     pub quote: Option<String>,
+    /// A message of another chat this answers (copied; see [`crate::payload::ExtReply`]).
+    pub ext_reply: Option<crate::payload::ExtReply>,
 }
 
 /// Longest quote of an answered message, in characters.
@@ -84,6 +86,14 @@ impl Session {
             None => true,
         })
     }
+}
+
+/// A reply from another chat goes into the stored message's data (`xr`).
+pub(crate) fn with_ext_reply(data: Option<Vec<u8>>, x: Option<&crate::payload::ExtReply>) -> Option<Vec<u8>> {
+    let Some(x) = x else { return data };
+    let mut v: serde_json::Value = data.as_deref().and_then(|d| serde_json::from_slice(d).ok()).unwrap_or_else(|| serde_json::json!({}));
+    v["xr"] = serde_json::to_value(x).expect("JSON");
+    Some(serde_json::to_vec(&v).expect("JSON"))
 }
 
 pub(crate) fn now() -> i64 {
@@ -251,8 +261,11 @@ impl Session {
         let id = new_id();
         let mentions = o.mentions.iter().map(|m| m.to_hex()).collect();
         let data = crate::channel::with_re(text_data_in(fmt, preview.as_ref(), o.silent, o.topic.as_deref()), o.reply_to.as_deref());
-        let data = with_quote(crate::bots::with_kb(data, &kb), o.quote.as_deref());
-        let p = Payload::Text { id: id.clone(), text: text.to_string(), fmt, mentions, all: o.all, preview, silent: o.silent, fwd: false, topic: o.topic.clone(), re: o.reply_to.clone(), kb, q: o.quote.clone() };
+        if o.ext_reply.as_ref().is_some_and(|x| !x.is_valid()) {
+            return Err(Error::Usage("a reply from another chat has a name (64) and text (1024)".into()));
+        }
+        let data = with_ext_reply(with_quote(crate::bots::with_kb(data, &kb), o.quote.as_deref()), o.ext_reply.as_ref());
+        let p = Payload::Text { id: id.clone(), text: text.to_string(), fmt, mentions, all: o.all, preview, silent: o.silent, fwd: false, topic: o.topic.clone(), re: o.reply_to.clone(), kb, q: o.quote.clone(), xr: o.ext_reply.clone() };
         // Stored in the history with the outbox item, before it goes out.
         self.queue_payload(gid, &p, Some(&id), |s| s.store(gid, &id, &me, "text", Some(text.to_string()), data, None).map(|_| ()))?;
         self.set_draft(gid, "")?;
@@ -385,7 +398,7 @@ impl Session {
         let request = matches!(self.group_status(gid)?, GroupStatus::Request { .. });
         let name = self.names(gid)?.get(&from.to_hex()).cloned();
         match p {
-            Payload::Text { id, text, fmt, mentions, all, preview, silent, fwd, topic, re, kb, q } => {
+            Payload::Text { id, text, fmt, mentions, all, preview, silent, fwd, topic, re, kb, q, xr } => {
                 let topic = match self.receive_topic(gid, &from, topic)? {
                     Ok(t) => t,
                     Err(why) => {
@@ -418,7 +431,7 @@ impl Session {
                     (Some(q), Some(r)) if self.quote_fits(gid, r, &q)? => Some(q),
                     _ => None,
                 };
-                let data = with_quote(data, q.as_deref());
+                let data = with_ext_reply(with_quote(data, q.as_deref()), xr.as_ref().filter(|x| x.is_valid()));
                 // Buttons count only on a bot's message, within the limits.
                 let bot_account = self.bot_member(gid, &from)?;
                 let bot = bot_account.is_some();

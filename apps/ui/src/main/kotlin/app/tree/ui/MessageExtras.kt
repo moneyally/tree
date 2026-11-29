@@ -1,6 +1,9 @@
 package app.tree.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -299,3 +302,39 @@ internal fun ContactContent(model: AppModel, m: Message, textColor: Color, accen
 /** Quiz mode in the poll dialog: pick the right answer with the radio next to each option. */
 @Composable
 internal fun QuizRadio(selected: Boolean, onClick: () -> Unit) = RadioButton(selected, onClick)
+
+/** Pick a chat to answer this message in (reference "Reply in Another Chat"). */
+@Composable
+internal fun ChatPickDialog(state: UiState, title: String, except: String, onClose: () -> Unit, onPick: (Chat) -> Unit) {
+    val targets = state.chats.filter { it.status == "accepted" && it.id != except }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                targets.forEach { c ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(c) }.padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(c.title, c.peer ?: c.id, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(c.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onClose) { Text(t("취소", "Cancel")) } },
+    )
+}
+
+/** A reply to a message of another chat: name (and chat), and the copied text, above the answer. */
+@Composable
+internal fun ExtReplyQuote(x: uniffi.tree_ffi.ExtReplyInfo, mine: Boolean) {
+    val accent = if (mine) extra.replyMineLine else MaterialTheme.colorScheme.primary
+    Row(Modifier.padding(top = 2.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.14f)).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(accent))
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(x.name + (x.chat?.let { " · $it" } ?: ""), color = if (mine) extra.replyMineName else accent, style = TgText.messageSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(x.text, style = TgText.messageSmall.copy(fontWeight = FontWeight.Normal), maxLines = 3, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
+        }
+    }
+}

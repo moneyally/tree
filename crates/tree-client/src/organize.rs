@@ -161,6 +161,8 @@ pub struct MessageMeta {
     pub formatted: bool,
     /// The quoted part of the answered message.
     pub quote: Option<String>,
+    /// A message of another chat it answers (copied by the sender).
+    pub ext_reply: Option<crate::payload::ExtReply>,
 }
 
 /// Reads [`MessageMeta`] from a stored message.
@@ -169,7 +171,13 @@ pub fn message_meta(m: &StoredMessage) -> MessageMeta {
         return MessageMeta::default();
     }
     let v: serde_json::Value = m.data.as_deref().and_then(|d| serde_json::from_slice(d).ok()).unwrap_or_default();
-    MessageMeta { silent: v["silent"] == true, name: v["name"].as_str().map(str::to_string), formatted: v["fmt"] == true, quote: v["quote"].as_str().map(str::to_string) }
+    MessageMeta {
+        silent: v["silent"] == true,
+        name: v["name"].as_str().map(str::to_string),
+        formatted: v["fmt"] == true,
+        quote: v["quote"].as_str().map(str::to_string),
+        ext_reply: serde_json::from_value(v["xr"].clone()).ok(),
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -262,7 +270,8 @@ impl Session {
         }
         let mut seen: BTreeMap<String, i64> = self.json(&seen_key(gid))?;
         seen.insert(from.to_hex(), now());
-        self.put_json(&seen_key(gid), &seen)
+        self.put_json(&seen_key(gid), &seen)?;
+        self.release_when_online(gid)
     }
 
     /// When this device last heard `member` was online (its own clock), if

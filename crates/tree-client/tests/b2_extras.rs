@@ -197,3 +197,31 @@ fn album_with_captions_and_spoiler() {
     let o = SendOptions { caption: Some("가".repeat(1025)), ..Default::default() };
     assert!(alice.send_media(&g, Source::Bytes(b"x"), "x.jpg", "image/jpeg", &o).is_err());
 }
+
+#[test]
+fn reply_from_another_chat_and_send_when_online() {
+    use tree_client::payload::ExtReply;
+    let env = Env::new("b2xr");
+    let (mut alice, mut bob, mut carol, g) = trio(&env);
+    // Alice answers, in the group, a message she saw elsewhere.
+    let x = ExtReply { name: "민준".into(), text: "토요일 9시 출발".into(), chat: Some("산악회".into()) };
+    let id = alice.send_text_with(&g, "그 시간 좋아요", &TextOptions { ext_reply: Some(x.clone()), ..Default::default() }).unwrap();
+    bob.sync(0).unwrap();
+    assert_eq!(message_meta(&find(&bob, &g, &id)).ext_reply, Some(x));
+    let bad = ExtReply { name: "".into(), text: "t".into(), chat: None };
+    assert!(alice.send_text_with(&g, "x", &TextOptions { ext_reply: Some(bad), ..Default::default() }).is_err());
+
+    // Send when online: waits until another member is seen.
+    for s in [&mut alice, &mut bob, &mut carol] {
+        s.apply_feature("user.last_seen", None).unwrap();
+    }
+    let sid = alice.schedule_when_online(&g, "일어나면 봐요", false).unwrap();
+    alice.sync(0).unwrap();
+    assert_eq!(alice.scheduled(Some(&g)).unwrap().len(), 1, "nobody online yet");
+    bob.announce_seen(&g).unwrap();
+    alice.sync(0).unwrap();
+    assert!(alice.scheduled(Some(&g)).unwrap().is_empty(), "sent once Bob was seen");
+    carol.sync(0).unwrap();
+    assert!(carol.history(&g, 50).unwrap().iter().any(|m| m.text.as_deref() == Some("일어나면 봐요")));
+    let _ = sid;
+}

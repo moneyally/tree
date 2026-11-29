@@ -1572,6 +1572,10 @@ impl Session {
             Some(Payload::Read { ids }) => self.on_read(gid, from, ids, events)?,
             Some(Payload::Seen) => self.on_seen(gid, from)?,
             Some(Payload::Typing { on }) => {
+                // Typing means online: "when online" messages for this chat go out.
+                if on && self.is_applied("user.last_seen")? {
+                    self.release_when_online(gid)?;
+                }
                 if self.is_applied("user.typing")? {
                     events.push(Event::Typing { group: gid.to_vec(), from, on });
                 }

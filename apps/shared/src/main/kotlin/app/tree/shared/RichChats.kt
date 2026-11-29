@@ -126,6 +126,10 @@ suspend fun AppModel.closePoll(group: String, poll: String): Boolean =
  * Sends `text` at `at` (unix seconds) from this device. The server never
  * holds it: the app must be running then, or the next sync sends it.
  */
+/** Sends `text` when the other person is next seen online (needs last seen on both sides). */
+suspend fun AppModel.sendWhenOnline(group: String, text: String, silent: Boolean = false): String? =
+    call { it.scheduleWhenOnline(group, text, silent) }.also { refresh() }
+
 suspend fun AppModel.schedule(group: String, text: String, at: Long, silent: Boolean = false): String? =
     call { it.scheduleText(group, text, at, silent) }.also { refresh() }
 

@@ -536,6 +536,16 @@ pub struct Message {
     pub quote: Option<String>,
     /// A contact card's account id (`kind` "contact"; `text` is the name).
     pub contact_account: Option<String>,
+    /// A message of another chat this answers, as the sender copied it.
+    pub ext_reply: Option<ExtReplyInfo>,
+}
+
+/// The message of another chat a text answers (copied by its sender, not checked).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ExtReplyInfo {
+    pub name: String,
+    pub text: String,
+    pub chat: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -566,6 +576,7 @@ impl From<tree_client::StoredMessage> for Message {
             silent: meta.silent,
             formatted: meta.formatted,
             quote: meta.quote,
+            ext_reply: meta.ext_reply.map(|x| ExtReplyInfo { name: x.name, text: x.text, chat: x.chat }),
             who: meta.name,
             file,
             group: hex::encode(&m.group_id),
@@ -1079,8 +1090,10 @@ impl TreeSession {
         silent: bool,
         reply_to: Option<String>,
         quote: Option<String>,
+        ext_reply: Option<ExtReplyInfo>,
     ) -> R<String> {
         let o = TextOptions {
+            ext_reply: ext_reply.map(|x| tree_client::payload::ExtReply { name: x.name, text: x.text, chat: x.chat }),
             formatted,
             mentions: mentions.iter().map(|m| member(m)).collect::<R<_>>()?,
             all,
@@ -1113,6 +1126,7 @@ impl TreeSession {
             topic: None,
             reply_to: None,
             quote: None,
+            ext_reply: None,
         };
         Ok(self.s().send_text_with(&unhex(&group, "group")?, &text, &o)?)
     }

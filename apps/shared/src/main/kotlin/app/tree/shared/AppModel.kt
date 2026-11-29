@@ -745,9 +745,10 @@ class AppModel(
     suspend fun send(
         group: String, text: String, silent: Boolean = false, formatted: Boolean = false,
         mentions: List<String> = emptyList(), all: Boolean = false, replyTo: String? = null, quote: String? = null,
+        extReply: uniffi.tree_ffi.ExtReplyInfo? = null,
     ): Boolean {
         if (text.isBlank()) return false
-        return (call { it.sendMessage(group, text, formatted, mentions, all, silent, replyTo, quote?.takeIf { q -> q.isNotBlank() && replyTo != null }) } != null).also { refresh() }
+        return (call { it.sendMessage(group, text, formatted, mentions, all, silent, replyTo, quote?.takeIf { q -> q.isNotBlank() && replyTo != null }, extReply) } != null).also { refresh() }
     }
 
     /** A text answering message [replyTo] (quoted above it). */

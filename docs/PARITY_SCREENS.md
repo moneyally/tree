@@ -584,7 +584,7 @@
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
 | 입력창 위 답장 줄(이름·글, 닫기) | ✅ | `Composer` replyTo |
-| 답장 줄 누르면 시트: `MessageOptionsReplyTitle` "Reply to Message", `QuoteSelectedPart`/`SelectSpecificQuote`, `ClearQuote`, `ReplyToAnotherChat` "Reply in Another Chat", `DoNotReply`/`DoNotQuote`, `ApplyChanges` | 🟡 인용 답장 ✅(입력창 답장 줄에 인용 표시, 취소 = 인용도 취소), 시트·다른 대화에 답장 🔴 | `Composer` |
+| 답장 줄 누르면 시트: `MessageOptionsReplyTitle` "Reply to Message", `QuoteSelectedPart`/`SelectSpecificQuote`, `ClearQuote`, `ReplyToAnotherChat` "Reply in Another Chat", `DoNotReply`/`DoNotQuote`, `ApplyChanges` | 🟡 인용 답장 ✅, 다른 대화에 답장 ✅(원문 이름·글·대화 이름을 보낸 사람이 복사해 같이 보냄 — 받는 쪽은 확인 못 함, 표시만), 답장 옵션 시트 자체 🔴 | `Composer`, `ExtReplyQuote`, `ChatPickDialog` |
 | 인용 표시(말풍선 안 `QuoteSpan`, 세로 줄 + 따옴표 아이콘) | 🟡 `> ` 인용 서식 + 답장 인용(세로 줄·따옴표 아이콘·3줄) ✅ | `ChatExtras.kt` `messageText`, `ReplyQuote` |
 | 답장 미리보기 줄 `ReplyMessageLine` (색 막대, 이름 색, 무늬 이모지) | 🟡 단색 막대 | `ReplyQuote` |
 | 전달 시트: `ShowSendersName`/`HideSendersName`, `ShowSenderNames`/`HideSenderNames`, `ShowCaption`/`HideCaption`, `ChangeRecipient`, `DoNotForward` | 🔴 | |
@@ -598,7 +598,7 @@
 | 입력란 18sp, 안내 `TypeMessage` "Message", 채널 `ChannelBroadcast` "Broadcast"/`ChannelSilentBroadcast`, 주제 `TypeMessageIn`, 댓글 `Comment`, 캡션 `Caption` | 18sp | 🟡 16sp, "메시지"만 | `Composer` BasicTextField |
 | 첨부 단추 `AccDescrAttachButton` | | ✅ | |
 | 마이크/동그란 영상 전환 단추 `AccDescrVoiceMessage`/`AccDescrVideoMessage` (눌러서 바꿈, 길게 녹음, 위로 밀어 고정, 왼쪽 밀어 취소, 일시정지·자르기 `VoicePauseHint`, 한 번 듣기 `AccActionOnceActivate`) | | 🟡 눌러서 녹음·보내기·취소 ✅, 영상 모드·밀기·고정·한 번 듣기 🔴 | `Voice.kt` `RecordingBar` |
-| 보내기 단추 길게: `SendWithoutSound` "Send without sound", `ScheduleMessage` "Schedule message"/`SetReminder` (저장한 메시지), `SendWhenOnline` "Send When Online" | | 🟡 조용히·예약 ✅, 접속하면 보내기 🔴 | `Composer` sendMenu |
+| 보내기 단추 길게: `SendWithoutSound` "Send without sound", `ScheduleMessage` "Schedule message"/`SetReminder` (저장한 메시지), `SendWhenOnline` "Send When Online" | | ✅ 조용히·예약·접속하면 보내기(1:1, 상대 마지막 접속이 보이고 지금 오프라인일 때; 상대의 접속 알림·입력 중이 오면 이 기기에서 보냄) | `Composer` sendMenu, `schedule.rs` |
 | 보내기 전 미리보기 + 메시지 효과 `MessageSendPreview` | | 🔴 | |
 | 채널 알림 끄고 보내기 종 단추 `notifyButton` (`AccDescrChanSilentOn/Off`) | | 🔴 | |
 | 예약 메시지 단추 `ScheduledMessages` (시계) | | 🟡 막대로 | `ScheduledBar` |

@@ -88,6 +88,8 @@ class TreeNav {
     var tab by mutableStateOf(Tab.CHATS)
     /** A message to scroll to when its chat shows next (from search). */
     var focusMessage by mutableStateOf<String?>(null)
+    /** A message of another chat to answer in the chat opened next ("Reply in Another Chat"). */
+    var extReply by mutableStateOf<uniffi.tree_ffi.ExtReplyInfo?>(null)
     val top: Route get() = stack.last()
     val canPop: Boolean get() = stack.size > 1
     fun push(r: Route) { stack.add(r) }

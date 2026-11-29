@@ -115,7 +115,7 @@ fn forged_presses_and_answers_are_dropped() {
     // Buttons from a person are not shown, and cannot be pressed.
     let kb = vec![vec![Button { text: "Claim prize".into(), data: "x".into() }]];
     let id = crate::messages::new_id();
-    let p = Payload::Text { id: id.clone(), text: "free coins".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb, q: None };
+    let p = Payload::Text { id: id.clone(), text: "free coins".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb, q: None, xr: None };
     mallory.send_payload(&gid, &p).unwrap();
     let ev = alice.sync(0).unwrap();
     assert!(ev.iter().any(|e| matches!(e, Event::Text { bot: false, buttons, .. } if buttons.is_empty())), "{ev:?}");

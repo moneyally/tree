@@ -239,9 +239,11 @@ class ScreenshotTest {
         val todo = bob.state.value.messages.last { it.kind == "todo" }
         assertTrue(bob.markTodo(dm, todo.id, 1, true))
         assertTrue(bob.sendContact(dm, carol.state.value.account, "캐롤"))
+        assertTrue(bob.send(dm, "그 시간이면 딱이에요", extReply = uniffi.tree_ffi.ExtReplyInfo("정원", "10시에 구파발역 2번 출구에서 만나요", "주말 등산 모임 🌲")))
         alice.syncNow(); alice.openChat(dm)
         val r = alice.state.value.messages.last { it.text == "좋아요! 저도 처음이에요" }
         assertTrue(r.quote == "초보도 갈 만해요")
+        assertTrue(alice.state.value.messages.last().extReply?.chat == "주말 등산 모임 🌲")
         assertTrue(alice.state.value.rich.todos.values.single().tasks[1].doneBy != null)
         shot("43-chat-extras-dark", alice, pa, TreeNav().apply { push(Route.Chat(dm)) }, dark = true)
         bob.clearMessages()

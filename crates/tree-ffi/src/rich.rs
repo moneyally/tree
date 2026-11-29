@@ -118,11 +118,13 @@ pub struct ScheduledMessage {
     pub text: String,
     pub at: i64,
     pub silent: bool,
+    /// Goes out when the other person is next online (`at` is only the latest time).
+    pub when_online: bool,
 }
 
 impl From<tree_client::schedule::Scheduled> for ScheduledMessage {
     fn from(s: tree_client::schedule::Scheduled) -> Self {
-        ScheduledMessage { id: s.id, group: s.group, text: s.text, at: s.at, silent: s.silent }
+        ScheduledMessage { id: s.id, group: s.group, text: s.text, at: s.at, silent: s.silent, when_online: s.when_online }
     }
 }
 
@@ -276,6 +278,11 @@ impl TreeSession {
     /// running then, or the next sync sends it.
     pub fn schedule_text(&self, group: String, text: String, at: i64, silent: bool) -> R<String> {
         Ok(self.s().schedule_text(&unhex(&group, "group")?, &text, at, silent)?)
+    }
+
+    /// Sends `text` when the other person is next seen online ("Send When Online").
+    pub fn schedule_when_online(&self, group: String, text: String, silent: bool) -> R<String> {
+        Ok(self.s().schedule_when_online(&unhex(&group, "group")?, &text, silent)?)
     }
 
     pub fn scheduled(&self, group: Option<String>) -> R<Vec<ScheduledMessage>> {

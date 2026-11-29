@@ -39,6 +39,10 @@ pub struct Scheduled {
     #[serde(default)]
     pub silent: bool,
     pub created_at: i64,
+    /// Goes out when the other person is next seen online (reference "Send
+    /// When Online"); `at` is then only the latest time (a year).
+    #[serde(default)]
+    pub when_online: bool,
 }
 
 /// A reminder about a message.
@@ -95,9 +99,35 @@ impl Session {
         if !self.group(gid)?.is_member() {
             return Err(Error::Usage("this device is not a member of the group".into()));
         }
-        let s = Scheduled { id: new_id(), group: hex::encode(gid), text: text.to_string(), at, silent, created_at: now() };
+        let s = Scheduled { id: new_id(), group: hex::encode(gid), text: text.to_string(), at, silent, created_at: now(), when_online: false };
         self.put(&format!("sched/{}", s.id), &s)?;
         Ok(s.id)
+    }
+
+    /// Sends `text` when another member of the chat is next seen online
+    /// (their `seen` or typing arrives; both sides need `user.last_seen`).
+    /// Until then it waits on this device like any scheduled message.
+    pub fn schedule_when_online(&mut self, gid: &[u8], text: &str, silent: bool) -> Result<String, Error> {
+        check_text(text)?;
+        if !self.is_applied("user.last_seen")? {
+            return Err(Error::Feature("user.last_seen".into()));
+        }
+        if !self.group(gid)?.is_member() {
+            return Err(Error::Usage("this device is not a member of the group".into()));
+        }
+        let s = Scheduled { id: new_id(), group: hex::encode(gid), text: text.to_string(), at: now() + MAX_AHEAD, silent, created_at: now(), when_online: true };
+        self.put(&format!("sched/{}", s.id), &s)?;
+        Ok(s.id)
+    }
+
+    /// Someone in `gid` is online now: its "when online" messages are due.
+    pub(crate) fn release_when_online(&self, gid: &[u8]) -> Result<(), Error> {
+        let t = now();
+        for mut s in self.scheduled(Some(gid))?.into_iter().filter(|s| s.when_online) {
+            s.at = t;
+            self.put(&format!("sched/{}", s.id), &s)?;
+        }
+        Ok(())
     }
 
     /// Scheduled messages (of one chat, or all), soonest first.

@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import app.tree.shared.deleteForMe
+import app.tree.shared.sendWhenOnline
 import app.tree.shared.addPollOption
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -248,7 +249,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                         onForward = { forwarding = listOf(m.id) },
                         look = look, highlighted = flash == m.id, onJump = ::jumpTo,
                         onSaveToNotes = notes?.let { n -> { scope.launch { if (model.forward(chat.id, m.id, n) != null) model.notice(t("내 메모에 저장했어요", "Saved to your notes")) } } },
-                        album = album,
+                        album = album, nav = nav,
                     )
                     if (m.buttons.isNotEmpty() && state.members.any { it.id == m.sender && it.bot != null }) BotButtons(model, chat.id, m)
                     if (state.channel.isChannel && !isSystem(m)) CommentsLink(state, nav, chat, m, m.sender == me)
@@ -331,7 +332,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                     .let { if (platform.isPhone) it.navigationBarsPadding().imePadding() else it }
                     .onSizeChanged { footerPx = it.height },
             ) {
-                Composer(model, platform, state, media, chat, replyTo, quote, byId, onEdit = { once ->
+                Composer(model, platform, nav, state, media, chat, replyTo, quote, byId, onEdit = { once ->
                     // View once: one picture through the editor. Otherwise several, then the send sheet.
                     if (once) platform.pickPhotoToEdit { r, n -> editing = Triple(r, n, once) }
                     else platform.pickPhotos { picked = it }
@@ -510,7 +511,7 @@ private fun MessageBubble(
     mine: Boolean, group: Boolean, firstOfRun: Boolean, lastOfRun: Boolean, onReply: () -> Unit, onQuote: (String) -> Unit = {},
     selecting: Boolean = false, isSelected: Boolean = false, onSelect: () -> Unit = {}, onForward: () -> Unit = {},
     look: Look = Look(), highlighted: Boolean = false, onJump: (String) -> Unit = {}, onSaveToNotes: (() -> Unit)? = null,
-    album: List<Message>? = null,
+    album: List<Message>? = null, nav: TreeNav? = null,
 ) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -525,6 +526,7 @@ private fun MessageBubble(
     var reporting by remember { mutableStateOf(false) }
     var seenBy by remember { mutableStateOf(false) }
     var openingLink by remember { mutableStateOf<String?>(null) }
+    var replyElsewhere by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     openingLink?.let { url -> OpenLinkDialog(url, onClose = { openingLink = null }) { openingLink = null; runCatching { uriHandler.openUri(url) } } }
     val sticker = if (m.kind == "sticker" && !m.deleted) media.stickers[m.id] else null
@@ -601,6 +603,7 @@ private fun MessageBubble(
                     }
                     if (m.forwarded) Text(t("전달된 메시지", "Forwarded"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta)
                     m.sharedBy?.let { Text(t("$it 님이 공유", "Shared by $it"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta) }
+                    m.extReply?.let { x -> ExtReplyQuote(x, mine) }
                     m.replyTo?.let { id -> ReplyQuote(byId[id], state, mine, m.quote, model.session?.memberId()) { if (!selecting) onJump(id) } }
                     when {
                         // Ghost mode: what someone else deleted, faded, with a bin mark.
@@ -666,6 +669,7 @@ private fun MessageBubble(
                 if (!m.deleted && onSaveToNotes != null) DropdownMenuItem({ Text(t("내 메모에 저장", "Save to notes")) }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, onClick = { menu = false; onSaveToNotes() })
                 if (!m.deleted && chat.status != "request") DropdownMenuItem({ Text(t("답장", "Reply")) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Reply, null) }, onClick = { menu = false; onReply() })
                 if (!m.deleted && chat.status != "request" && m.kind == "text" && !m.text.isNullOrBlank()) DropdownMenuItem({ Text(t("인용", "Quote")) }, leadingIcon = { Icon(Icons.Rounded.FormatQuote, null) }, onClick = { menu = false; quoting = true })
+                if (!m.deleted && m.kind == "text" && !m.text.isNullOrBlank() && state.rich.forwardingAllowed) DropdownMenuItem({ Text(t("다른 대화에 답장", "Reply in Another Chat")) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Reply, null) }, onClick = { menu = false; replyElsewhere = true })
                 if (!m.deleted && state.rich.forwardingAllowed) DropdownMenuItem({ Text(t("전달", "Forward")) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Forward, null) }, onClick = { menu = false; onForward() })
                 DropdownMenuItem({ Text(t("선택", "Select")) }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { menu = false; onSelect() })
                 if (!m.deleted) DropdownMenuItem({ Text(t("나중에 알림", "Remind me")) }, leadingIcon = { Icon(Icons.Rounded.Alarm, null) }, onClick = { menu = false; reminding = true })
@@ -708,6 +712,12 @@ private fun MessageBubble(
         scope.launch { if (model.report(chat.id, listOf(m.id), reason) != null) model.notice(t("신고했어요. 운영팀이 확인해요.", "Reported. The team will review it.")) }
     }
     if (seenBy) ReadByDialog(model, state, chat.id, m.id) { seenBy = false }
+    if (replyElsewhere) ChatPickDialog(state, t("어느 대화에 답장할까요?", "Reply in…"), chat.id, onClose = { replyElsewhere = false }) { target ->
+        replyElsewhere = false
+        val who = if (mine) state.name else state.names[m.sender]?.takeIf { it.isNotBlank() } ?: m.sender.take(6)
+        nav?.extReply = uniffi.tree_ffi.ExtReplyInfo(who.take(64), Format.stripMarkup(m.text ?: "").take(1024), chat.title.take(128))
+        nav?.push(Route.Chat(target.id))
+    }
     if (m.reactions.isNotEmpty()) {
         Row(
             Modifier.fillMaxWidth().padding(top = 3.dp, start = if (group && !mine) 44.dp else 0.dp),
@@ -884,7 +894,7 @@ private fun StickerImage(model: AppModel, platform: TreePlatform, pack: String, 
 /** The floating composer: emoji and stickers, the field, attach, send. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, media: RichState, chat: Chat, replyTo: Message?, quote: String?, byId: Map<String, Message>, onEdit: (Boolean) -> Unit, onGardener: () -> Unit, clearReply: () -> Unit) {
+private fun Composer(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, media: RichState, chat: Chat, replyTo: Message?, quote: String?, byId: Map<String, Message>, onEdit: (Boolean) -> Unit, onGardener: () -> Unit, clearReply: () -> Unit) {
     val scope = rememberCoroutineScope()
     // The field keeps the selection: selecting text shows the format bar (reference FormatSelection menu).
     var field by remember(chat.id) { mutableStateOf(TextFieldValue(chat.draft ?: "")) }
@@ -903,6 +913,16 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
         Column(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(extra.floating)) {
+            val ext = nav.extReply
+            if (ext != null && replyTo == null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Rounded.Reply, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t("${ext.name}에게 답장", "Reply to ${ext.name}") + (ext.chat?.let { " · $it" } ?: ""), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Text(ext.text, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { nav.extReply = null }) { Icon(Icons.Rounded.Close, t("답장 취소", "Cancel reply"), tint = extra.muted) }
+            }
             replyTo?.let { r ->
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.AutoMirrored.Rounded.Reply, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -922,6 +942,8 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                 if (v.isEmpty()) return
                 val r = replyTo
                 val q = quote
+                val x = if (r == null) nav.extReply else null
+                nav.extReply = null
                 setText("")
                 clearReply()
                 // Markup only where the chat allows it; mentions by the names shown here.
@@ -929,7 +951,7 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                 val (mentions, all) = if (chat.others > 1) mentionsIn(v, state.names) else emptyList<String>() to false
                 scope.launch {
                     if (state.groups.topic != null) model.sendInTopic(chat.id, v)
-                    else model.send(chat.id, v, silent = silent, formatted = formatted, mentions = mentions, all = all, replyTo = r?.id, quote = q)
+                    else model.send(chat.id, v, silent = silent, formatted = formatted, mentions = mentions, all = all, replyTo = r?.id, quote = q, extReply = x)
                     model.typing(chat.id, false)
                     model.saveDraft(chat.id, "")
                 }
@@ -1008,6 +1030,14 @@ private fun Composer(model: AppModel, platform: TreePlatform, state: UiState, me
                     DropdownMenu(sendMenu, { sendMenu = false }) {
                         DropdownMenuItem({ Text(t("조용히 보내기", "Send without sound")) }, leadingIcon = { Icon(Icons.Rounded.NotificationsOff, null) }, onClick = { sendMenu = false; send(true) })
                         DropdownMenuItem({ Text(t("예약 보내기", "Schedule")) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) }, onClick = { sendMenu = false; scheduling = text.trim() })
+                        // Reference: in a 1:1 chat whose person is offline and shares last seen.
+                        val peerSeen = state.seen.values.singleOrNull()?.takeIf { it.exact }
+                        if (chat.others == 1 && peerSeen != null && !Format.online(peerSeen)) DropdownMenuItem({ Text(t("접속하면 보내기", "Send When Online")) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) }, onClick = {
+                            sendMenu = false
+                            val v = text.trim()
+                            setText("")
+                            scope.launch { if (model.sendWhenOnline(chat.id, v) != null) model.notice(t("상대가 접속하면 보내요", "Will send when they're online")); model.saveDraft(chat.id, "") }
+                        })
                     }
                 }
             }

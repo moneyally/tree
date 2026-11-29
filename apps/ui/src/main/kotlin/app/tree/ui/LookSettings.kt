@@ -57,6 +57,9 @@ internal fun LookPage(nav: TreeNav? = null) {
         // Reference: Chat Settings → "Change Chat Background" (ThemeActivity.java:2784).
         SettingsRow(t("대화 배경 바꾸기", "Change Chat Background"), null, Icons.Rounded.Wallpaper, TreeColors.TileTeal, onClick = { nav?.push(Route.Wallpapers()) })
         RowDivider()
+        // Then "Change Your Color" (ThemeActivity.java:766, changeUserColor after backgroundRow).
+        ChangeColorRow(nav)
+        RowDivider()
         SwitchRow(t("배경 무늬", "Background pattern"), t("끄면 단색 배경이에요", "Off: a plain background"), look.wallpaper, Icons.Rounded.Wallpaper, TreeColors.TileTeal) { on -> Looks.update { it.copy(wallpaper = on) } }
         RowDivider()
         SwitchRow(t("촘촘하게 보기", "Compact"), t("한 화면에 더 많은 메시지", "More messages on screen"), look.compact, Icons.Rounded.ViewAgenda, TreeColors.TileIndigo) { on -> Looks.update { it.copy(compact = on) } }

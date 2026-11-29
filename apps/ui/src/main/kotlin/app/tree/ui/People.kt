@@ -104,14 +104,22 @@ fun ProfileScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: 
         confirmButton = { TextButton(onClick = { removingPhoto = false; scope.launch { model.rich.removePhoto() } }) { Text(t("지우기", "Remove"), color = extra.danger, fontWeight = FontWeight.Medium) } },
         dismissButton = { TextButton(onClick = { removingPhoto = false }) { Text(t("취소", "Cancel")) } },
     )
-    LaunchedEffect(Unit) { model.loadUsernameLink() }
+    LaunchedEffect(Unit) { model.loadUsernameLink(); model.refreshPremium() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
             androidx.compose.material3.IconButton(onClick = { nav.push(Route.Scan(CodeKind.USERNAME)) }) { Icon(Icons.Rounded.QrCodeScanner, t("QR 찍기", "Scan QR")) }
         }
         Avatar(state.name, state.account, 112.dp, image = rememberPhoto(platform, "me", model.rich.state.collectAsState().value.myPhoto?.bytes, 384))
         Spacer(Modifier.height(14.dp))
-        Text(state.name, style = MaterialTheme.typography.headlineMedium)
+        // A premium member's own star / emoji status: tapping it sets the emoji status (reference ProfileActivity).
+        var status by remember { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(state.name, style = MaterialTheme.typography.headlineMedium)
+            if (state.premium?.active == true) Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { status = true }) {
+                Row { PremiumMark(state.myLook ?: uniffi.tree_ffi.PremiumLook(null, null, null, null), 22.dp) }
+            }
+        }
+        if (status) EmojiStatusDialog(model, state) { status = false }
         Text(username?.let { "@$it" } ?: t("아이디 없음", "No username yet"), color = extra.muted, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

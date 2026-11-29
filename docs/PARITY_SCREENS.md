@@ -395,37 +395,53 @@
 
 ## 24. 프리미엄 `PremiumPreviewFragment` (+ `PremiumFeatureBottomSheet`, `LimitReachedBottomSheet`, `DoubledLimitsBottomSheet`)
 
-전부 💰(정원 결정, 변호사 확인 필요). 다만 "무엇을 열어 주는지"는 우리 무료 기능 설계에 쓸모 있어 모두 적는다.
+화면은 기준 그대로 만듦(2026-11-29, `apps/ui/.../PremiumScreen.kt`, 이름은 "Secretgram Premium"). 실제 결제(스토어/PG)는 ⛔ 정원 결정 필요 + 변호사 확인 필요 — 구독 버튼은 기존 경로(“결제는 아직 준비 중이에요”, 서버 `POST /v1/premium/purchase` = 501)만.
 
-| 기능 (키 = English / 설명 키) | 우리에서 같은 기능 | 상태 |
+| 화면 부분 | 우리 | 상태 |
 |---|---|---|
-| `PremiumPreviewLimits` "Doubled limits" — 채널 500→1000, 폴더 10→20, 폴더 안 대화 100→200, 고정 5→10, 공개 링크 10→20, 저장 GIF 200→400, 즐겨찾기 스티커 5→200, 캡션 1024→4096자, 소개 70→140자, 폴더 초대 링크 3→20, 가입 폴더 2→20, 저장 메시지 고정 4→6, 반응 1→3개 | 한도 자체가 거의 없음 | 🟡 |
-| `PremiumPreviewStories` "Upgraded Stories" (우선 순서, 몰래 보기 `StealthModeTitle`, 조회 기록 영구, 만료 시간 고르기, 갤러리 저장, 링크·서식, 긴 캡션 2048) | 스토리 없음 | 🔴 |
-| `PremiumPreviewUploads` "4Gb Upload Size" | 2 GiB(`attachment.rs` MAX_FILE) | 🟡 |
-| `PremiumPreviewDownloadSpeed` | 해당 없음 | ⛔ |
-| `PremiumPreviewVoiceToText` "Voice-to-Text Conversion" | 기기 안에서만 | 🔴 |
-| `PremiumPreviewNoAds` | 광고 없음 | ✅ |
-| `PremiumPreviewReactions2` "Infinite Reactions" (모든 이모지, 메시지당 3개) | 아무 이모지 반응 ✅ (메시지당 개수 제한 확인 필요) | ✅ |
-| `PremiumPreviewStickers` "Premium Stickers" (전체 화면 효과) | | 🔴 |
-| `PremiumPreviewEmoji` "Animated Emoji" (커스텀 이모지를 글에 넣기) | 엔진 이모지 팩만 | 🟡 |
-| `PremiumPreviewAdvancedChatManagement` (기본 폴더, 자동 보관, 모르는 사람 숨기기) | 메시지 요청함 | 🟡 |
-| `PremiumPreviewProfileBadge` "Profile Badge" | | 🔴 |
-| `PremiumPreviewPaidMessages` | | 💰 |
-| `PremiumPreviewAnimatedProfiles` "Animated Profile Pictures" | | 🔴 |
-| `PremiumPreviewTags2` "Tags in Saved Messages" | | 🔴 |
-| `PremiumPreviewAppIcon` "Premium App Icon" | | 🔴 |
-| `PremiumPreviewEmojiStatus` "Emoji Status" (이름 옆 이모지) | | 🔴 |
-| `PremiumPreviewTranslations` "Real-Time Translation" | | 🔴 |
-| `PremiumPreviewWallpaper` "Wallpaper for Both Sides" | | 🔴 |
-| `PremiumPreviewProfileColor` "Name and Profile Colors" (색 + 답장·프로필 무늬 이모지) | | 🔴 |
-| `PremiumPreviewLastSeen` "Last Seen Times" (숨겨도 남의 것 보기) | 고스트 모드가 비대칭(내 것 숨기고 남의 것 봄) | ✅ |
-| `TelegramBusiness` (위치, 영업시간, 빠른 답장, 인사 메시지, 부재 메시지, 챗봇, 대화 링크, 소개) | 봇 게이트웨이 일부 | 💰 |
-| `PremiumPreviewEffects` "Message Effects" | | 🔴 |
-| `PremiumPreviewTodo` "Checklists" | | 🔴 |
-| `PremiumPreviewSharingDisable` "Disable Sharing" (1:1에서 캡처·저장·전달 막기) | `chat.screenshot_block`, `chat.forwarding` | ✅ |
-| `PremiumPreviewAIEditor` "AI Tools" / `PremiumPreviewRichEditor` "Rich Formatting" (머리글·표·목록) | | 🔴 |
-| 폴더 태그 `PremiumPreviewFolderTags` | | 🔴 |
-| 한도 시트 `LimitReached*` (폴더·폴더 안 대화·고정·공개 링크·가입 그룹) | | 🔴 |
+| 설정 행 (제목만, 별 타일 #B659FF→#617CFF, `SettingsActivity.java:815-817`) | `Settings.kt` | ✅ |
+| 배경: 4색 움직이는 그라데이션 #55A5FF/#A767FF/#DB5C9D/#F38926 (밤 #03080F/#020207/#000/#000), 0/.5/.78/1, 기준 행렬 그대로, 1↔3 왕복 | `PremiumGradients.drifting`, `rememberPremiumDrift` | ✅ |
+| 머리: 190 별(우리가 그린 별, 기준 3D 모델은 안 씀) + 별 가루(100개, 140 원, 4dp/660ms, 수명 2~3초), 제목 22, 부제 14(두 줄 균등), 스크롤 시 별 축소·흐려짐·제목이 바로 감 | `PremiumStar`, `StarParticles` | 🟡 (3D 회전·끌어 돌리기·가루 흐림/회전 없음) |
+| 요금제 카드(연간/6개월/월간, r16, 라디오 28) | `TierCard` | 🟡 가격은 스토어 값이라 없음(⛔), 할인 배지 없음 |
+| 기능 목록 26행, 기준 순서·문구, 타일 28 r10 목록 전체 그라데이션, 밤 테두리, 화살표, 구분선 62 | `FeatureCard` | ✅ (서버 `premium_promo_order` 정렬은 없음 — 기본 순서) |
+| 상태 줄(서버 status_text 자리, 흰 75%) | 우리 문구 + 이용 기한 | 🟡 |
+| 아래 버튼 64(유리 r28, 버튼 r8 그라데이션) "Subscribe" | `PremiumBottomButton` | 🟡 반짝임(shimmer)·흐림 없음 |
+| 기능 시트: 넘기기, 위 그라데이션 #5B9DE7/#AB87DD/#E794BE r24, 닫기 52, 점 11·n×5, 제목 20·설명 15, 버튼 48 | `PremiumFeatureSheet` | 🟡 기준의 영상(서버)은 없어 휴대폰 틀 + 기호, 스토리·비즈니스 하위 목록 페이지 없음 |
+| 한도 2배 페이지(11개 한도, 무료/프리미엄 막대) | `LimitsPage` | 🟡 수치는 기준 기본값, 우리 서버는 아직 이 한도를 안 씀 |
+| 이름·프로필 색 `PeerColorActivity`: 프로필/이름 탭, 미리보기 말풍선(답장·링크 미리보기), 7색 격자(기준 공식), 답장 아이콘, 안내, "Apply Style"(잠금), 저장 안 함 대화상자 | `PeerColor.kt`, 대화 설정 → "내 색 바꾸기" | 🟡 프로필 색·8열 격자는 서버 값이라 준비 중, 선물 색 ⛔ |
+| 프리미엄 별 #33A8E6(밤 #46AAF7), 내 프로필에서 눌러 이모지 상태 | `Premium.kt`, `People.kt` | ✅ |
+
+기능 행별 (시트에 "준비 중" 표시 여부):
+
+| 기능 (English) | 우리에서 같은 기능 | 상태 |
+|---|---|---|
+| Doubled limits | 한도 자체가 거의 없음 | 🟡 준비 중 |
+| Upgraded Stories | 스토리 없음 | 🔴 준비 중 |
+| 4Gb Upload Size | 2 GiB (`config.rs` DEFAULT_MAX_ATTACHMENT) | 🟡 준비 중 |
+| Faster Download Speed | 해당 없음 | 🔴 준비 중 |
+| Voice-to-Text Conversion | | 🔴 준비 중 |
+| No Ads | 광고 없음 | ✅ |
+| Infinite Reactions | 아무 이모지 반응 | ✅ |
+| Premium Stickers | | 🔴 준비 중 |
+| Animated Emoji | | 🔴 준비 중 |
+| Advanced Chat Management | 기본 폴더·보관함·메시지 요청함(무료) | ✅ |
+| Profile Badge | 프리미엄 별 | ✅ |
+| Paid Messages | | ⛔ 돈 — 준비 중 표시 |
+| Animated Profile Pictures | | 🔴 준비 중 |
+| Tags in Saved Messages | | 🔴 준비 중 |
+| Premium App Icon | | 🔴 준비 중 |
+| Emoji Status | 프로필에서 설정 | ✅ |
+| Real-Time Translation | | 🔴 준비 중 |
+| Wallpaper for Both Sides | `Wallpapers.kt`, `wallpaper.rs` | ✅ |
+| Name and Profile Colors | 이름 색·답장 아이콘 ✅, 프로필 색 준비 중 | 🟡 |
+| Last Seen Times | 고스트 모드 | ✅ |
+| Secretgram Business | 봇 게이트웨이 일부 | 🔴 준비 중 |
+| Message Effects | | 🔴 준비 중 |
+| Checklists | 체크리스트(무료) | ✅ |
+| Disable Sharing | `chat.screenshot_block`, `chat.forwarding` | ✅ |
+| AI Tools | | 🔴 준비 중 |
+| Rich Formatting | | 🔴 준비 중 |
+| 한도 도달 시트 `LimitReached*` | | 🔴 |
 
 ---
 

@@ -617,6 +617,13 @@ class AppModel(
 
     suspend fun movePin(group: String, to: Int): Boolean = (call { it.movePinnedChat(group, to.toUInt()) } != null).also { refresh() }
 
+    /** Marks a chat read from the list (a receipt if user.read_receipts is applied, as opening it does). */
+    suspend fun markChatRead(group: String): Boolean {
+        val me = session?.memberId()
+        val ids = (call { it.history(group, 100u) } ?: emptyList()).filter { it.sender != me }.map { it.id }
+        return (call { it.markRead(group, ids) } != null).also { call { it.markUnread(group, false) }; refresh() }
+    }
+
     suspend fun markUnread(group: String, on: Boolean): Boolean = (call { it.markUnread(group, on) } != null).also { refresh() }
 
     /** Keeps the unsent text of a chat (restored when it opens; cleared on send). */
@@ -714,6 +721,17 @@ class AppModel(
     suspend fun fileChat(folder: String, group: String, add: Boolean = true): Boolean = (call { it.fileChat(folder, group, add) } != null).also { refresh() }
 
     suspend fun deleteFolder(name: String): Boolean = (call { it.deleteFolder(name) } != null).also { refresh() }
+
+    suspend fun folderRules(name: String): uniffi.tree_ffi.FolderRules? = call { it.folderRules(name) }
+    suspend fun setFolderRules(name: String, r: uniffi.tree_ffi.FolderRules): Boolean = (call { it.setFolderRules(name, r) } != null).also { refresh() }
+    suspend fun renameFolder(name: String, to: String): Boolean = (call { it.renameFolder(name, to) } != null).also { refresh() }
+    suspend fun setFolderOrder(names: List<String>): Boolean = (call { it.setFolderOrder(names) } != null).also { refresh() }
+
+    /** Clears a chat's history here, or (1:1) for both sides. */
+    suspend fun clearHistory(group: String, forEveryone: Boolean): Boolean = (call { it.clearHistory(group, forEveryone) } != null).also { refresh() }
+
+    /** Deletes a chat: clears it, leaves quietly, hides it from the list. */
+    suspend fun deleteChat(group: String, forEveryone: Boolean): Boolean = (call { it.deleteChat(group, forEveryone) } != null).also { refresh() }
 
     suspend fun newChat(): String? = call { it.createGroup() }?.also { refresh(); openChat(it) }
 

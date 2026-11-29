@@ -190,6 +190,10 @@ pub enum Payload {
     /// In a community root group: the sender asks to be added to chat
     /// `chat` (group id, hex) as account `account` (`community.rs`).
     JoinChat { chat: String, account: String },
+    /// The sender cleared this chat's history for everyone (1:1 chats only,
+    /// `chat.delete_for_all`): receivers delete every message they hold
+    /// that arrived before this one.
+    ClearHistory,
     /// The sender's Secretgram Premium look (premium.rs): the server's
     /// signed status (`until`, `sig`) and the look; `until` 0: none.
     Premium {

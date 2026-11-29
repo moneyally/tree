@@ -285,6 +285,8 @@ pub enum TreeEvent {
     Rsvp { group: String, id: String, from: String, answer: String },
     /// A member's photo changed (`member_photo`).
     ProfilePhoto { group: String, member: String, removed: bool },
+    /// The other side cleared this 1:1 chat's history for both.
+    HistoryCleared { group: String, by: String },
     /// A member's premium look changed (`member_premium`).
     Premium { group: String, member: String },
     /// Another device of this account changed these settings: reload them.
@@ -386,6 +388,7 @@ impl From<Event> for TreeEvent {
             }
             Event::Rsvp { group, id, from, answer } => TreeEvent::Rsvp { group: h(group), id, from: from.to_hex(), answer },
             Event::ProfilePhoto { group, member, removed } => TreeEvent::ProfilePhoto { group: h(group), member: member.to_hex(), removed },
+            Event::HistoryCleared { group, by } => TreeEvent::HistoryCleared { group: h(group), by: by.to_hex() },
             Event::Premium { group, member } => TreeEvent::Premium { group: h(group), member: member.to_hex() },
             Event::SettingsSynced { keys } => TreeEvent::SettingsSynced { keys },
             Event::Welcome { group, text } => TreeEvent::Welcome { group: h(group), text },
@@ -398,6 +401,21 @@ impl From<Event> for TreeEvent {
             }
         }
     }
+}
+
+/// A user folder's rules (kinds in, exclusions, chats left out).
+#[derive(Debug, Clone, Default, uniffi::Record)]
+pub struct FolderRules {
+    pub contacts: bool,
+    pub non_contacts: bool,
+    pub groups: bool,
+    pub channels: bool,
+    pub bots: bool,
+    pub exclude_muted: bool,
+    pub exclude_read: bool,
+    pub exclude_archived: bool,
+    /// Group ids (hex).
+    pub excluded: Vec<String>,
 }
 
 /// Secretgram Premium look (`tree_client::premium::PremiumLook`).
@@ -1055,6 +1073,16 @@ impl TreeSession {
         Ok(self.s().edit(&unhex(&group, "group")?, &id, &text)?)
     }
 
+    /// Clears the chat's history here; `for_everyone`: also on the other side (1:1 only).
+    pub fn clear_history(&self, group: String, for_everyone: bool) -> R<u32> {
+        Ok(self.s().clear_history(&unhex(&group, "group")?, for_everyone)? as u32)
+    }
+
+    /// Deletes a chat: clears it (for both sides if asked, 1:1), leaves quietly, hides it.
+    pub fn delete_chat(&self, group: String, for_everyone: bool) -> R<()> {
+        Ok(self.s().delete_chat(&unhex(&group, "group")?, for_everyone)?)
+    }
+
     pub fn delete_for_all(&self, group: String, id: String) -> R<()> {
         Ok(self.s().delete_for_all(&unhex(&group, "group")?, &id)?)
     }
@@ -1207,6 +1235,31 @@ impl TreeSession {
 
     pub fn delete_folder(&self, name: String) -> R<()> {
         Ok(self.s().delete_folder(&name)?)
+    }
+
+    pub fn folder_rules(&self, name: String) -> R<FolderRules> {
+        let r = self.s().folder_rules(&name)?;
+        Ok(FolderRules {
+            contacts: r.contacts, non_contacts: r.non_contacts, groups: r.groups, channels: r.channels, bots: r.bots,
+            exclude_muted: r.exclude_muted, exclude_read: r.exclude_read, exclude_archived: r.exclude_archived,
+            excluded: r.excluded.into_iter().collect(),
+        })
+    }
+
+    pub fn set_folder_rules(&self, name: String, r: FolderRules) -> R<()> {
+        Ok(self.s().set_folder_rules(&name, &tree_client::organize::FolderRules {
+            contacts: r.contacts, non_contacts: r.non_contacts, groups: r.groups, channels: r.channels, bots: r.bots,
+            exclude_muted: r.exclude_muted, exclude_read: r.exclude_read, exclude_archived: r.exclude_archived,
+            excluded: r.excluded.into_iter().collect(),
+        })?)
+    }
+
+    pub fn rename_folder(&self, name: String, to: String) -> R<()> {
+        Ok(self.s().rename_folder(&name, &to)?)
+    }
+
+    pub fn set_folder_order(&self, names: Vec<String>) -> R<()> {
+        Ok(self.s().set_folder_order(&names)?)
     }
 
     pub fn file_chat(&self, folder: String, group: String, add: bool) -> R<()> {

@@ -72,6 +72,7 @@ sealed class Route {
     data object Public : Route()
     data class PublicSpace(val id: String) : Route()
     data object Gardener : Route()
+    data class FolderEdit(val name: String) : Route()
 }
 
 enum class Tab(val ko: String, val en: String, val on: ImageVector, val off: ImageVector) {
@@ -167,6 +168,7 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
         is Route.Public -> PublicScreen(model, nav, state)
         is Route.PublicSpace -> PublicSpaceScreen(model, nav, state, top.id)
         is Route.Gardener -> GardenerScreen(model, platform, nav)
+        is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
         is Route.NewGroup -> NewGroupScreen(model, nav, state)
         is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let { GroupAdminScreen(model, nav, state, it, top.page) }
             ?: LaunchedEffect(top) { nav.pop() }

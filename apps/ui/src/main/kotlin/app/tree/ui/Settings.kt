@@ -54,6 +54,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Palette
@@ -130,6 +132,8 @@ private val META = mapOf(
     "user.ghost_offline" to Meta("오프라인으로 보이기", "Appear offline", "앱을 켜도 접속 중으로 보이지 않아요", "You never show as online", Icons.Rounded.VisibilityOff, TreeColors.TileIndigo),
     "user.ghost_keep_deleted" to Meta("지운 메시지 보기", "Keep deleted messages", "상대가 지운 메시지를 흐리게 남겨요 (이 기기에만)", "What others delete stays, faded (this device only)", Icons.Rounded.Delete, TreeColors.TileRed),
     "user.ghost_keep_edits" to Meta("수정 기록 보기", "Keep edit history", "수정 전 글을 남겨요. ‘수정됨’을 누르면 보여요", "Earlier versions; tap \u2018edited\u2019", Icons.Rounded.Edit, TreeColors.TileAmber),
+    "user.unarchive_on_message" to Meta("새 메시지 오면 꺼내기", "Unarchive on new message", "끄면 알림 켠 대화도 보관함에 그대로", "Off: chats stay archived", Icons.Rounded.Unarchive, TreeColors.TileBlue),
+    "user.archive_non_contacts" to Meta("모르는 사람 대화 자동 보관", "Archive non-contacts", "연락처가 아닌 사람의 새 대화는 보관함으로", "New chats from non-contacts go to the archive", Icons.Rounded.Archive, TreeColors.TileGrey),
     "user.note_to_self" to Meta("나에게 메모", "Note to self", "나만 보는 대화방", "A chat only you see", Icons.Rounded.Edit, TreeColors.TileGreen),
 )
 
@@ -140,6 +144,7 @@ private val PAGES = mapOf(
     "chats" to listOf("user.link_preview", "user.drafts", "user.peek", "user.note_to_self", "user.search_index"),
     "data" to listOf("user.auto_download", "user.storage_clean"),
     "ghost" to listOf("user.ghost_no_read", "user.ghost_no_typing", "user.ghost_offline", "user.ghost_keep_deleted", "user.ghost_keep_edits"),
+    "archive" to listOf("user.unarchive_on_message", "user.archive_non_contacts"),
     "folders" to listOf("user.folders", "user.default_folders", "user.quiet_folder"),
 )
 
@@ -155,6 +160,7 @@ private fun title(p: String) = when (p) {
     "language" -> t("언어", "Language")
     "look" -> t("화면", "Appearance")
     "power" -> t("절전", "Power Saving")
+    "archive" -> t("보관함 설정", "Archive Settings")
     "faq" -> t("자주 묻는 질문", "FAQ")
     "features" -> t("Secretgram 기능", "Secretgram Features")
     "policy" -> t("개인정보 처리방침", "Privacy Policy")
@@ -239,6 +245,7 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                 }
                 "chats" -> {
                     LookPage()
+                    SwipeSettingCard()
                     CardGroup(title = t("대화", "Chats")) { PAGES.getValue("chats").forEach { k -> state.features.firstOrNull { it.key == k }?.let { FeatureRow(model, it) } } }
                 }
                 "power" -> PowerPage()

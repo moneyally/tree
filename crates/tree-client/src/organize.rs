@@ -46,6 +46,8 @@ pub const MUTE_CHOICES: &[(&str, Option<i64>)] =
 
 const K_NOTE: &str = "note/self";
 const K_FOLDERS: &str = "folders";
+const K_FOLDER_RULES: &str = "folderrules";
+const K_FOLDER_ORDER: &str = "folderorder";
 const K_MUTED: &str = "muted";
 const K_ARCHIVED: &str = "archived";
 const K_PINNED: &str = "pinned";
@@ -62,6 +64,10 @@ fn seen_key(gid: &[u8]) -> String {
 
 fn unread_key(gid: &[u8]) -> String {
     format!("unread/{}", hex::encode(gid))
+}
+
+fn hidden_key(gid: &[u8]) -> String {
+    format!("deletedchat/{}", hex::encode(gid))
 }
 
 fn marked_key(gid: &[u8]) -> String {
@@ -88,6 +94,32 @@ pub struct StrangerLabels {
 }
 
 /// A folder and the chats in it (group ids, hex).
+/// A user folder's rules, as the reference app's folder editor
+/// (FilterCreateActivity): kinds of chats it takes in, what it leaves out,
+/// and chats left out by hand. Chats put in by hand always count.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderRules {
+    #[serde(default)]
+    pub contacts: bool,
+    #[serde(default)]
+    pub non_contacts: bool,
+    #[serde(default)]
+    pub groups: bool,
+    #[serde(default)]
+    pub channels: bool,
+    #[serde(default)]
+    pub bots: bool,
+    #[serde(default)]
+    pub exclude_muted: bool,
+    #[serde(default)]
+    pub exclude_read: bool,
+    #[serde(default)]
+    pub exclude_archived: bool,
+    /// Chats (group hex) left out whatever the kinds say.
+    #[serde(default)]
+    pub excluded: BTreeSet<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
     pub name: String,
@@ -339,7 +371,82 @@ impl Session {
     pub fn delete_folder(&self, name: &str) -> Result<(), Error> {
         let mut f: Folders = self.json(K_FOLDERS)?;
         f.0.remove(name);
-        self.put_json(K_FOLDERS, &f)
+        self.put_json(K_FOLDERS, &f)?;
+        let mut r: BTreeMap<String, FolderRules> = self.json(K_FOLDER_RULES)?;
+        r.remove(name);
+        self.put_json(K_FOLDER_RULES, &r)?;
+        let mut o: Vec<String> = self.json(K_FOLDER_ORDER)?;
+        o.retain(|n| n != name);
+        self.put_json(K_FOLDER_ORDER, &o)
+    }
+
+    /// A user folder's rules (empty: only chats put in by hand).
+    pub fn folder_rules(&self, name: &str) -> Result<FolderRules, Error> {
+        Ok(self.json::<BTreeMap<String, FolderRules>>(K_FOLDER_RULES)?.remove(name).unwrap_or_default())
+    }
+
+    pub fn set_folder_rules(&self, name: &str, rules: &FolderRules) -> Result<(), Error> {
+        if !self.json::<Folders>(K_FOLDERS)?.0.contains_key(name) {
+            return Err(Error::Usage("no such folder".into()));
+        }
+        let mut r: BTreeMap<String, FolderRules> = self.json(K_FOLDER_RULES)?;
+        r.insert(name.to_string(), rules.clone());
+        self.put_json(K_FOLDER_RULES, &r)
+    }
+
+    /// Renames a user folder, keeping its chats, rules and place.
+    pub fn rename_folder(&self, name: &str, to: &str) -> Result<(), Error> {
+        let to = to.trim();
+        if to.is_empty() || to.chars().count() > 64 {
+            return Err(Error::Usage("folder names have 1 to 64 characters".into()));
+        }
+        let mut f: Folders = self.json(K_FOLDERS)?;
+        let chats = f.0.remove(name).ok_or_else(|| Error::Usage("no such folder".into()))?;
+        f.0.insert(to.to_string(), chats);
+        self.put_json(K_FOLDERS, &f)?;
+        let mut r: BTreeMap<String, FolderRules> = self.json(K_FOLDER_RULES)?;
+        if let Some(x) = r.remove(name) {
+            r.insert(to.to_string(), x);
+        }
+        self.put_json(K_FOLDER_RULES, &r)?;
+        let mut o: Vec<String> = self.json(K_FOLDER_ORDER)?;
+        for n in o.iter_mut().filter(|n| *n == name) {
+            *n = to.to_string();
+        }
+        self.put_json(K_FOLDER_ORDER, &o)
+    }
+
+    /// The order of the user folders in the tabs (names; others follow by name).
+    pub fn set_folder_order(&self, names: &[String]) -> Result<(), Error> {
+        self.put_json(K_FOLDER_ORDER, &names.to_vec())
+    }
+
+    /// Whether a chat fits a folder's kinds and exclusions.
+    fn fits(&mut self, gid: &[u8], r: &FolderRules) -> Result<bool, Error> {
+        let h = hex::encode(gid);
+        if r.excluded.contains(&h) {
+            return Ok(false);
+        }
+        let st = self.chat_state(gid)?;
+        if (r.exclude_muted && st.muted) || (r.exclude_archived && st.archived) || (r.exclude_read && st.unread == 0 && !st.marked_unread) {
+            return Ok(false);
+        }
+        let members = self.members(gid)?;
+        let me = self.member_id();
+        let others: Vec<_> = members.iter().filter(|m| m.id != me).collect();
+        let kind_ok = if self.is_channel(gid)? {
+            r.channels
+        } else if others.len() == 1 {
+            if others[0].bot.is_some() {
+                r.bots
+            } else {
+                let contact = others[0].account.as_deref().map(|a| self.contact(a)).transpose()?.flatten().is_some_and(|c| c.accepted);
+                if contact { r.contacts } else { r.non_contacts }
+            }
+        } else {
+            r.groups
+        };
+        Ok(kind_ok)
     }
 
     /// Puts a chat into a user folder (`add`) or takes it out.
@@ -520,6 +627,60 @@ impl Session {
         })
     }
 
+    // --- clearing and deleting chats ---
+
+    /// Deletes this chat's history on this device; with `for_everyone`
+    /// (1:1 chats only, while `chat.delete_for_all` is applied) the other
+    /// side's devices delete theirs too (as the reference app's "also clear
+    /// for ..."). Ghost mode keeps nothing of one's own clearing.
+    pub fn clear_history(&mut self, gid: &[u8], for_everyone: bool) -> Result<usize, Error> {
+        if for_everyone {
+            if self.members(gid)?.len() != 2 {
+                return Err(Error::Usage("history can be cleared for both sides only in 1:1 chats".into()));
+            }
+            if !self.chat_allows(gid, "chat.delete_for_all")? {
+                return Err(Error::Usage("deleting for everyone is released in this chat (chat.delete_for_all)".into()));
+            }
+            self.send_payload(gid, &Payload::ClearHistory)?;
+        }
+        self.client.set_app_data(&unread_key(gid), None)?;
+        Ok(self.client.forget_messages(gid)?)
+    }
+
+    pub(crate) fn on_clear_history(&mut self, gid: &[u8], from: MemberId, events: &mut Vec<Event>) -> Result<(), Error> {
+        if self.members(gid)?.len() != 2 || !self.chat_allows(gid, "chat.delete_for_all")? {
+            events.push(Event::Dropped { reason: "history can be cleared for both sides only in 1:1 chats (chat.delete_for_all)".into() });
+            return Ok(());
+        }
+        if self.is_applied("user.ghost_keep_deleted")? {
+            for m in self.client.messages(gid, u32::MAX, None)? {
+                if m.sender != self.member_id().to_hex() {
+                    self.client.ghost_keep(gid, &m.id, "deleted", now())?;
+                }
+            }
+        }
+        self.client.forget_messages(gid)?;
+        self.client.set_app_data(&unread_key(gid), None)?;
+        events.push(Event::HistoryCleared { group: gid.to_vec(), by: from });
+        Ok(())
+    }
+
+    /// Deletes a chat: clears its history (here, or for both sides in a
+    /// 1:1 chat), leaves it quietly and hides it from the list.
+    pub fn delete_chat(&mut self, gid: &[u8], for_everyone: bool) -> Result<(), Error> {
+        self.clear_history(gid, for_everyone)?;
+        if self.group(gid)?.is_member() && self.members(gid)?.len() > 1 {
+            // A refused send stays in the outbox; the chat is hidden either way.
+            let _ = self.leave_quietly(gid);
+        }
+        self.client.set_app_data(&hidden_key(gid), Some(b"1"))?;
+        Ok(())
+    }
+
+    pub fn is_deleted_chat(&self, gid: &[u8]) -> Result<bool, Error> {
+        Ok(self.client.app_data(&hidden_key(gid))?.is_some())
+    }
+
     /// Every chat in list order: pinned chats first in their order, then
     /// the others by last activity (newest first). Archived chats are in
     /// the list too (`archived`): apps show them in their own section.
@@ -528,7 +689,7 @@ impl Session {
         let mut rest = Vec::new();
         let own = self.self_group()?;
         for g in self.group_ids()? {
-            if !pins.contains(&g) && own.as_ref() != Some(&g) {
+            if !pins.contains(&g) && own.as_ref() != Some(&g) && !self.is_deleted_chat(&g)? {
                 rest.push(self.chat_state(&g)?);
             }
         }
@@ -582,7 +743,19 @@ impl Session {
         let gids: Vec<Vec<u8>> = self.group_ids()?.into_iter().filter(|g| own.as_ref() != Some(g)).collect();
         let alive: BTreeSet<String> = gids.iter().map(hex::encode).collect();
         if self.is_applied("user.folders")? {
-            for (name, chats) in self.json::<Folders>(K_FOLDERS)?.0 {
+            let rules: BTreeMap<String, FolderRules> = self.json(K_FOLDER_RULES)?;
+            let order: Vec<String> = self.json(K_FOLDER_ORDER)?;
+            let mut user: Vec<(String, BTreeSet<String>)> = self.json::<Folders>(K_FOLDERS)?.0.into_iter().collect();
+            user.sort_by_key(|(n, _)| order.iter().position(|o| o == n).unwrap_or(usize::MAX));
+            for (name, mut chats) in user {
+                if let Some(r) = rules.get(&name) {
+                    for g in &gids {
+                        if self.fits(g, r)? {
+                            chats.insert(hex::encode(g));
+                        }
+                    }
+                    chats.retain(|c| !r.excluded.contains(c));
+                }
                 out.push(Folder { name, kind: "user".into(), chats: chats.into_iter().filter(|c| alive.contains(c)).collect() });
             }
         }

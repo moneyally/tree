@@ -223,6 +223,8 @@ pub enum Event {
     ChatEventChanged { group: Vec<u8>, id: String, from: MemberId, cancelled: bool },
     /// A member answered event `id` (`going`, `maybe` or `not`).
     Rsvp { group: Vec<u8>, id: String, from: MemberId, answer: String },
+    /// The other side of a 1:1 chat cleared its history for both sides.
+    HistoryCleared { group: Vec<u8>, by: MemberId },
     /// A member's premium look changed in this group ([`Session::member_premium`]).
     Premium { group: Vec<u8>, member: MemberId },
     /// A member set (or `removed`) its profile photo in this group;
@@ -1520,6 +1522,12 @@ impl Session {
                     self.decide_request(gid, &adder, &from, vouched, link.as_deref(), events)?;
                 }
                 events.push(Event::RosterUpdated { group: gid.to_vec() });
+            }
+            Some(Payload::ClearHistory) => {
+                if self.blocked_sender(gid, &from)? {
+                    return Ok(());
+                }
+                self.on_clear_history(gid, from, events)?
             }
             Some(Payload::Premium { until, sig, look }) => self.on_premium(gid, from, until, sig, look, events)?,
             Some(Payload::Profile { name, chat }) => {

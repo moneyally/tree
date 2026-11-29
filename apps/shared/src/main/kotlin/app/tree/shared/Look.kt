@@ -26,6 +26,8 @@ data class Look(
     val enterSends: Boolean = true,
     /** "ko" or "en"; null: the system's. */
     val lang: String? = null,
+    /** What swiping a chat to the left does (reference SwipeGestureSettingsView): archive, pin, read, mute, delete, folders. */
+    val swipeAction: String = "archive",
     /** 절전: fewer animations (typing dots stand still, jumps instead of smooth scrolls). */
     val reduceMotion: Boolean = false,
     /** Emoji used lately, newest first, for the emoji panel and reactions. */
@@ -37,6 +39,7 @@ data class Look(
         const val MAX_RECENT = 24
         val SCALES = listOf(0.85f, 1f, 1.15f, 1.3f, 1.4f)
         val THEMES = listOf("system", "dark", "light")
+        val SWIPES = listOf("archive", "pin", "read", "mute", "delete", "folders")
 
         /** One `key=value` per line; unknown or bad lines keep the default. */
         fun parse(text: String): Look {
@@ -52,6 +55,7 @@ data class Look(
                 swipeReply = bool("swipeReply", d.swipeReply),
                 enterSends = bool("enterSends", d.enterSends),
                 reduceMotion = bool("reduceMotion", d.reduceMotion),
+                swipeAction = kv["swipeAction"]?.takeIf { it in SWIPES } ?: d.swipeAction,
                 lang = kv["lang"]?.takeIf { it == "ko" || it == "en" },
                 recentEmoji = kv["recentEmoji"]?.split(' ')?.filter { it.isNotBlank() && it.length <= 16 }?.distinct()?.take(MAX_RECENT) ?: emptyList(),
             )
@@ -66,6 +70,7 @@ data class Look(
             appendLine("swipeReply=${l.swipeReply}")
             appendLine("enterSends=${l.enterSends}")
             appendLine("reduceMotion=${l.reduceMotion}")
+            appendLine("swipeAction=${l.swipeAction}")
             l.lang?.let { appendLine("lang=$it") }
             appendLine("recentEmoji=${l.recentEmoji.joinToString(" ")}")
         }

@@ -218,6 +218,11 @@ impl Session {
         }
         // A bot this person never chose (the server's label, PROTOCOL.md
         // 8.16): always a request, whatever `user.message_requests` says.
+        // New chats from non-contacts go to the archive (reference archive
+        // settings "Automatically archive", `user.archive_non_contacts`).
+        if self.is_applied("user.archive_non_contacts")? {
+            self.archive_chat(gid, true)?;
+        }
         if self.is_applied("user.message_requests")? || self.bot_member(gid, adder_member)?.is_some() {
             self.set_group_status(gid, &GroupStatus::Request { from: Some(adder.to_string()) })?;
             events.push(Event::Request { group: gid.to_vec(), from: adder.to_string(), direct });

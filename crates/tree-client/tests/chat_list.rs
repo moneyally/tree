@@ -374,3 +374,111 @@ fn username_link_and_reset() {
     assert_eq!(alice.feature("user.username_link").unwrap().state, State::Released);
     assert!(bob.find_by_link("tree://join/AAAAAAAAAAAAAAAAAAAAAA").is_err());
 }
+
+/// Clear history here, or for both sides in a 1:1 chat; refused in groups
+/// and while chat.delete_for_all is released; deleting a chat hides it.
+#[test]
+fn clear_history_and_delete_chat() {
+    let env = Env::new("clear");
+    let (mut alice, mut bob, g) = pair(&env);
+    alice.send_text(&g, "one").unwrap();
+    alice.send_text(&g, "two").unwrap();
+    bob.sync(0).unwrap();
+    assert_eq!(bob.history(&g, 10).unwrap().len(), 2);
+
+    // Just me.
+    bob.clear_history(&g, false).unwrap();
+    assert!(bob.history(&g, 10).unwrap().is_empty());
+    assert_eq!(alice.history(&g, 10).unwrap().len(), 2);
+
+    // Both sides.
+    bob.send_text(&g, "three").unwrap();
+    alice.sync(0).unwrap();
+    bob.clear_history(&g, true).unwrap();
+    let ev = alice.sync(0).unwrap();
+    assert!(ev.iter().any(|e| matches!(e, Event::HistoryCleared { .. })), "{ev:?}");
+    assert!(alice.history(&g, 10).unwrap().is_empty());
+
+    // Not in a group of three.
+    let mut carol = env.device("carol");
+    carol.confirm_contact(alice.account_id()).unwrap();
+    let g3 = alice.create_group().unwrap();
+    alice.invite(&g3, bob.account_id()).unwrap();
+    alice.invite(&g3, carol.account_id()).unwrap();
+    bob.sync(0).unwrap();
+    carol.sync(0).unwrap();
+    alice.sync(0).unwrap();
+    assert!(alice.clear_history(&g3, true).is_err());
+
+    // Deleting a chat hides it from the list and empties it.
+    assert!(alice.chat_list().unwrap().iter().any(|c| c.group == g));
+    alice.delete_chat(&g, false).unwrap();
+    assert!(!alice.chat_list().unwrap().iter().any(|c| c.group == g));
+    assert!(alice.history(&g, 10).unwrap().is_empty());
+}
+
+/// Folder rules: kinds taken in, exclusions, chats left out by hand, rename and order.
+#[test]
+fn folder_rules() {
+    let env = Env::new("frules");
+    let (mut alice, mut bob, dm) = pair(&env);
+    let mut carol = env.device("carol");
+    carol.confirm_contact(alice.account_id()).unwrap();
+    let g3 = alice.create_group().unwrap();
+    alice.invite(&g3, bob.account_id()).unwrap();
+    alice.invite(&g3, carol.account_id()).unwrap();
+    bob.sync(0).unwrap();
+    carol.sync(0).unwrap();
+    alice.sync(0).unwrap();
+
+    let chats = |s: &mut tree_client::Session, name: &str| s.folders().unwrap().into_iter().find(|f| f.name == name).unwrap().chats;
+    alice.create_folder("Work").unwrap();
+    assert!(chats(&mut alice, "Work").is_empty());
+    let mut r = tree_client::organize::FolderRules { groups: true, ..Default::default() };
+    alice.set_folder_rules("Work", &r).unwrap();
+    assert_eq!(chats(&mut alice, "Work"), vec![hex::encode(&g3)]);
+    r.non_contacts = true;
+    r.contacts = true;
+    alice.set_folder_rules("Work", &r).unwrap();
+    assert_eq!(chats(&mut alice, "Work").len(), 2);
+    r.excluded.insert(hex::encode(&dm));
+    alice.set_folder_rules("Work", &r).unwrap();
+    assert_eq!(chats(&mut alice, "Work"), vec![hex::encode(&g3)]);
+    // Read chats left out.
+    r.exclude_read = true;
+    alice.set_folder_rules("Work", &r).unwrap();
+    assert!(chats(&mut alice, "Work").is_empty());
+    bob.send_text(&g3, "hi").unwrap();
+    alice.sync(0).unwrap();
+    assert_eq!(chats(&mut alice, "Work"), vec![hex::encode(&g3)]);
+
+    alice.create_folder("Home").unwrap();
+    alice.rename_folder("Work", "Office").unwrap();
+    assert_eq!(alice.folder_rules("Office").unwrap(), r);
+    alice.set_folder_order(&["Office".into(), "Home".into()]).unwrap();
+    let names: Vec<String> = alice.folders().unwrap().into_iter().filter(|f| f.kind == "user").map(|f| f.name).collect();
+    assert_eq!(names, vec!["Office", "Home"]);
+    alice.set_folder_order(&["Home".into(), "Office".into()]).unwrap();
+    let names: Vec<String> = alice.folders().unwrap().into_iter().filter(|f| f.kind == "user").map(|f| f.name).collect();
+    assert_eq!(names, vec!["Home", "Office"]);
+}
+
+/// New chats from strangers start archived while user.archive_non_contacts is applied.
+#[test]
+fn archive_non_contacts() {
+    let env = Env::new("archnc");
+    let mut alice = env.device("alice");
+    let mut bob = env.device("bob");
+    bob.apply_feature("user.archive_non_contacts", None).unwrap();
+    let g = alice.create_group().unwrap();
+    alice.invite(&g, bob.account_id()).unwrap();
+    bob.sync(0).unwrap();
+    assert!(bob.chat_list().unwrap().iter().find(|c| c.group == g).unwrap().archived);
+    // A contact's new chat is not archived.
+    let mut carol = env.device("carol");
+    bob.confirm_contact(carol.account_id()).unwrap();
+    let g2 = carol.create_group().unwrap();
+    carol.invite(&g2, bob.account_id()).unwrap();
+    bob.sync(0).unwrap();
+    assert!(!bob.chat_list().unwrap().iter().find(|c| c.group == g2).unwrap().archived);
+}

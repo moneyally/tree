@@ -133,7 +133,7 @@ impl Session {
             .collect())
     }
 
-    fn chat_allows(&mut self, gid: &[u8], key: &str) -> Result<bool, Error> {
+    pub(crate) fn chat_allows(&mut self, gid: &[u8], key: &str) -> Result<bool, Error> {
         Ok(self.chat_feature(gid, key)?.0)
     }
 

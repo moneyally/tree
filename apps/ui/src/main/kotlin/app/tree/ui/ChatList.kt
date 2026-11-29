@@ -2,6 +2,8 @@ package app.tree.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.Note
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
@@ -87,11 +90,40 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
     var channelDialog by remember { mutableStateOf(false) }
     val search by model.device.search.collectAsState()
     val requests = state.chats.filter { it.status == "request" }
-    val list = model.visibleChats(state).filter { it.status != "request" && it.status != "declined" }
+    // Chats waiting behind the undo bar are already out of the list.
+    var pending by remember { mutableStateOf<Pending?>(null) }
+    var hidden by remember { mutableStateOf(setOf<String>()) }
+    val list = model.visibleChats(state).filter { it.status != "request" && it.status != "declined" && it.id !in hidden }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var muteFor by remember { mutableStateOf<Chat?>(null) }
+    var folderFor by remember { mutableStateOf<List<Chat>>(emptyList()) }
+    var deleteFor by remember { mutableStateOf<Pair<List<Chat>, Boolean>?>(null) }
+    val pickedChats = state.chats.filter { it.id in picked }
+    fun closePick() { picked = emptySet() }
+    // Deleting or archiving waits behind the undo bar (reference UndoView).
+    fun later(text: String, ids: List<String>, commit: suspend () -> Unit) {
+        hidden = hidden + ids
+        pending = Pending(text, commit = { commit(); hidden = hidden - ids.toSet() }, undo = { hidden = hidden - ids.toSet() })
+    }
+    val swipe = app.tree.shared.Looks.state.collectAsState().value.swipeAction
+    fun swiped(c: Chat) {
+        when (swipe) {
+            "pin" -> scope.launch { model.pin(c.id, !c.pinned) }
+            "read" -> scope.launch { if (c.unread > 0 || c.markedUnread) model.markChatRead(c.id) else model.markUnread(c.id, true) }
+            "mute" -> if (c.muted) scope.launch { model.unmute(c.id) } else muteFor = c
+            "delete" -> deleteFor = listOf(c) to false
+            "folders" -> folderFor = listOf(c)
+            else -> if (c.archived) scope.launch { model.archive(c.id, false) } else later(t("보관했어요", "Archived"), listOf(c.id)) { model.archive(c.id, true) }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            if (searching) {
+            if (picked.isNotEmpty()) {
+                ChatSelectionBar(model, state, pickedChats, ::closePick,
+                    onMute = { muteFor = pickedChats.first() }, onDelete = { deleteFor = pickedChats to false },
+                    onClear = { deleteFor = pickedChats to true }, onFolder = { folderFor = pickedChats })
+            } else if (searching) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                     Box(Modifier.weight(1f)) {
                         SearchField(query, { query = it; scope.launch { model.device.search(it) } }, t("메시지 검색", "Search messages"))
@@ -103,7 +135,7 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     IconButton(onClick = { nav.push(Route.Scan(CodeKind.USERNAME)) }) { Icon(Icons.Rounded.QrCodeScanner, t("QR로 친구 추가", "Add friend by QR")) }
                     IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, t("검색", "Search")) }
                 }
-                FolderChips(model, state)
+                FolderChips(model, state) { nav.push(Route.FolderEdit(it)) }
             }
             if (searching && query.isNotBlank()) {
                 if (gardenerMatches(query)) GardenerRow(model) { nav.push(Route.Gardener) }
@@ -126,17 +158,38 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                     }
                 } else if (state.chats.any { it.archived }) {
                     item {
-                        Row(Modifier.fillMaxWidth().clickable { model.showArchived(true) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(54.dp).clip(CircleShape).background(extra.card), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Archive, null, tint = extra.muted) }
-                            Spacer(Modifier.width(14.dp))
-                            Text(t("보관된 대화", "Archived chats"), style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.weight(1f))
-                            Text(state.chats.count { it.archived }.toString(), color = extra.muted)
+                        // Reference archive row: same measures as a chat; hold for its menu.
+                        var archMenu by remember { mutableStateOf(false) }
+                        Box {
+                            Row(
+                                Modifier.fillMaxWidth().combinedClickable(onClick = { model.showArchived(true) }, onLongClick = { archMenu = true })
+                                    .height(Dims.dialogRow).padding(start = 11.dp, end = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(Dims.dialogAvatar).clip(CircleShape).background(extra.archive), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Archive, null, tint = Color.White) }
+                                Spacer(Modifier.width(13.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(t("보관된 대화", "Archived Chats"), style = TgText.dialogName)
+                                    Text(state.chats.filter { it.archived }.joinToString(", ") { it.title }, style = TgText.dialogMessage, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                val n = state.chats.count { it.archived && (it.unread > 0 || it.markedUnread) }
+                                if (n > 0) CountBadge(n, true)
+                            }
+                            HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = 72.dp), thickness = Dims.hairline, color = extra.divider)
+                            DropdownMenu(archMenu, { archMenu = false }) {
+                                DropdownMenuItem({ Text(t("보관함 설정", "Archive settings")) }, leadingIcon = { Icon(Icons.Rounded.Settings, null) }, onClick = { archMenu = false; nav.push(Route.Settings("archive")) })
+                            }
                         }
                     }
                 }
                 if (!state.showArchived && gardenerLines.isNotEmpty()) item(key = "gardener") { GardenerRow(model) { nav.push(Route.Gardener) } }
-                items(list, key = { it.id }) { c -> ChatRow(model, platform, nav, state, c) }
+                items(list, key = { it.id }) { c ->
+                    SwipeToAct(enabled = picked.isEmpty() && c.id != state.notes, onAct = { swiped(c) }) {
+                        ChatRow(model, platform, nav, state, c, selecting = picked.isNotEmpty(), selected = c.id in picked) {
+                            picked = if (c.id in picked) picked - c.id else picked + c.id
+                        }
+                    }
+                }
                 if (list.isEmpty() && requests.isEmpty()) {
                     item {
                         EmptyState(
@@ -165,6 +218,18 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             }
         }
     }
+    UndoBarHost(pending) { pending = null }
+    muteFor?.let { c -> MuteDialog(model, c) { val others = pickedChats.filter { it.id != c.id }; muteFor = null; scope.launch { others.forEach { o -> model.mute(o.id, null) } }; closePick() } }
+    folderFor.firstOrNull()?.let { c -> FolderPickDialog(model, state, c) { folderFor = emptyList(); closePick() } }
+    deleteFor?.let { (chats, clearOnly) ->
+        DeleteChatsDialog(chats, clearOnly, onDismiss = { deleteFor = null }) { both ->
+            deleteFor = null
+            closePick()
+            val ids = chats.map { it.id }
+            if (clearOnly) scope.launch { ids.forEach { model.clearHistory(it, both) } }
+            else later(if (ids.size == 1) t("대화를 삭제했어요", "Chat deleted") else t("대화 ${ids.size}개를 삭제했어요", "${ids.size} chats deleted"), ids) { ids.forEach { model.deleteChat(it, both) } }
+        }
+    }
     if (joinDialog) JoinDialog(model) { joinDialog = false }
     if (channelDialog) {
         var name by remember { mutableStateOf("") }
@@ -183,28 +248,52 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
     }
 }
 
+/** Folder tabs with unread counts; hold one for its menu (reference FilterTabsView). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderChips(model: AppModel, state: UiState) {
-    val folders = listOf<Pair<String?, String>>(null to t("전체", "All")) + state.folders.map { f ->
-        f.name to when (f.kind) {
+private fun FolderChips(model: AppModel, state: UiState, onEdit: (String) -> Unit) {
+    val folders = listOf<Triple<String?, String, List<String>>>(Triple(null, t("전체", "All"), state.chats.map { it.id })) + state.folders.map { f ->
+        Triple(f.name, when (f.kind) {
             "unread" -> t("안 읽음", "Unread")
             "direct" -> t("1:1", "1:1")
             "groups" -> t("그룹", "Groups")
             "quiet" -> t("조용한 대화", "Quiet")
             else -> f.name
-        }
+        }, f.chats)
     }
     if (folders.size <= 1) return
+    val unreadIn = { ids: List<String> -> state.chats.count { it.id in ids && !it.muted && !it.archived && (it.unread > 0 || it.markedUnread) } }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        folders.forEach { (key, label) ->
+        folders.forEach { (key, label, ids) ->
             val on = state.folder == key
-            Box(
-                Modifier.clip(RoundedCornerShape(18.dp))
-                    .background(if (on) MaterialTheme.colorScheme.primary else extra.card)
-                    .clickable { model.showFolder(key) }.padding(horizontal = 16.dp, vertical = 8.dp),
-            ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                Row(
+                    Modifier.clip(RoundedCornerShape(18.dp))
+                        .background(if (on) MaterialTheme.colorScheme.primary else extra.card)
+                        .combinedClickable(onClick = { model.showFolder(key) }, onLongClick = { if (key != null) menu = true })
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                    val n = unreadIn(ids)
+                    if (n > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp)) {
+                            Text(n.toString(), style = TgText.badge, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
+                }
+                if (key != null) FolderTabMenu(model, state, key, menu, { menu = false }) { onEdit(key) }
+            }
         }
     }
+}
+
+/** The undo bar above the tabs. */
+@Composable
+private fun UndoBarHost(pending: Pending?, onGone: () -> Unit) {
+    Box(Modifier.fillMaxSize()) { UndoBar(pending, onGone, Modifier.align(Alignment.BottomCenter)) }
 }
 
 @Composable
@@ -226,21 +315,16 @@ private fun RequestsBanner(count: Int, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, c: Chat) {
-    val scope = rememberCoroutineScope()
-    var menu by remember { mutableStateOf(false) }
-    var muting by remember { mutableStateOf(false) }
-    var folderPick by remember { mutableStateOf(false) }
-    if (muting) MuteDialog(model, c) { muting = false }
-    if (folderPick) FolderPickDialog(model, state, c) { folderPick = false }
+private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, c: Chat, selecting: Boolean = false, selected: Boolean = false, onSelect: () -> Unit = {}) {
     val me = model.session?.memberId()
     val last = c.last
     val isNotes = c.id == state.notes
     Box {
         Row(
             Modifier.fillMaxWidth()
-                .background(if (state.open == c.id) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else androidx.compose.ui.graphics.Color.Transparent)
-                .combinedClickable(onClick = { nav.push(Route.Chat(c.id)) }, onLongClick = { menu = true })
+                .background(if (selected || state.open == c.id) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else androidx.compose.ui.graphics.Color.Transparent)
+                // Hold to pick chats (reference action mode); while picking, a tap picks.
+                .combinedClickable(onClick = { if (selecting) onSelect() else nav.push(Route.Chat(c.id)) }, onLongClick = onSelect)
                 // Reference dialog row (two lines): 70 dp high, 52 dp photo 11 dp from the edge, text from 76 dp.
                 .height(Dims.dialogRow).padding(start = 11.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -301,24 +385,12 @@ private fun ChatRow(model: AppModel, platform: TreePlatform, nav: TreeNav, state
             }
         }
         HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = 72.dp), thickness = Dims.hairline, color = extra.divider)
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem({ Text(if (c.pinned) t("고정 해제", "Unpin") else t("위에 고정", "Pin to top")) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) }, onClick = { menu = false; scope.launch { model.pin(c.id, !c.pinned) } })
-            DropdownMenuItem({ Text(if (c.muted) t("알림 켜기", "Unmute") else t("알림 끄기", "Mute")) }, leadingIcon = { Icon(Icons.Rounded.NotificationsOff, null) }, onClick = {
-                menu = false
-                if (c.muted) scope.launch { model.unmute(c.id) } else muting = true
-            })
-            DropdownMenuItem({ Text(t("폴더에 넣기", "Add to folder")) }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { menu = false; folderPick = true })
-            if (c.pinned) {
-                val pinned = state.chats.filter { it.pinned }
-                val idx = pinned.indexOfFirst { it.id == c.id }
-                if (idx > 0) DropdownMenuItem({ Text(t("위로 올리기", "Move up")) }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = { menu = false; scope.launch { model.movePin(c.id, idx - 1) } })
-            }
-            DropdownMenuItem({ Text(if (c.archived) t("보관 해제", "Unarchive") else t("보관", "Archive")) }, leadingIcon = { Icon(Icons.Rounded.Archive, null) }, onClick = { menu = false; scope.launch { model.archive(c.id, !c.archived) } })
-            DropdownMenuItem({ Text(if (c.unread > 0 || c.markedUnread) t("읽음으로 표시", "Mark as read") else t("안 읽음으로 표시", "Mark as unread")) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Note, null) }, onClick = {
-                menu = false
-                scope.launch { model.markUnread(c.id, !(c.unread > 0 || c.markedUnread)) }
-            })
-        }
+        // The pick mark on the photo.
+        if (selected) Box(
+            Modifier.align(Alignment.CenterStart).padding(start = 11.dp + Dims.dialogAvatar - 20.dp, top = 30.dp).size(22.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.background).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
     }
 }
 

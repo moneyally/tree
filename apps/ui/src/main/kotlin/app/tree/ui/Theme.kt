@@ -117,6 +117,8 @@ data class TreeExtra(
     val replyTheirsText: Color = Color(0xFFFFFFFF),
     /** Sender name colours (7 slots). */
     val names: List<Color> = TreeColors.NamesNight,
+    /** The archive row's picture (avatar_backgroundArchived). */
+    val archive: Color = Color(0xFF3C3C3C),
 )
 
 private val DarkScheme: ColorScheme = darkColorScheme(
@@ -204,6 +206,7 @@ private val LightExtra = TreeExtra(
     replyMineText = Color(0xFF000000),
     replyTheirsText = Color(0xFF000000),
     names = TreeColors.NamesDay,
+    archive = Color(0xFFB8C2CC),
 )
 
 /**

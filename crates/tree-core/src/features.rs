@@ -750,6 +750,8 @@ pub fn standard_features() -> Vec<Feature> {
         // code) that finds the @username, resettable (PROTOCOL.md 8.4).
         feat("user.drafts", User, Applied, 1),
         feat("user.unarchive_on_message", User, Applied, 1),
+        // New chats from non-contacts start archived (reference archive settings).
+        feat("user.archive_non_contacts", User, Released, 3),
         feat("user.username_link", User, Released, 1),
         // Deletes downloaded media files older than the option on this
         // device (message texts stay).

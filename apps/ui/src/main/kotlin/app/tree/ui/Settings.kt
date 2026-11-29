@@ -200,8 +200,8 @@ fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
         }
         // The reference app's premium row comes next (SettingsActivity: 0xFFB659FF → 0xFF617CFF).
         CardGroup {
-            SettingsRow("Secretgram Premium", if (state.premium?.active == true) t("이용 중", "Active") else t("이름 색, 답장 꾸미기, 이모지 상태", "Name colour, reply style, emoji status"),
-                Icons.Rounded.Star, TreeColors.TilePink, onClick = { nav.push(Route.Settings("premium")) })
+            // Title only, star on 0xFFB659FF → 0xFF617CFF (SettingsActivity.java:815-817).
+            SettingsRow("Secretgram Premium", null, Icons.Rounded.Star, TreeColors.TilePink, onClick = { nav.push(Route.Settings("premium")) })
         }
         // Secretgram's own, added after the reference rows.
         CardGroup {
@@ -224,6 +224,9 @@ fun SettingsHome(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
 fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, page: String) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(page) { model.loadFeatures(); if (page == "devices") model.loadDevices() }
+    // Full-screen pages of their own (PremiumScreen.kt, PeerColor.kt): "premium", "premium:<feature key>", "peer_color".
+    if (page == "premium" || page.startsWith("premium:")) { PremiumScreen(model, nav, state, page.substringAfter(':', "").ifEmpty { null }); return }
+    if (page == "peer_color") { PeerColorScreen(model, platform, nav, state); return }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         BackHeader(title(page), { nav.pop() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
@@ -233,7 +236,6 @@ fun SettingsPage(model: AppModel, platform: TreePlatform, nav: TreeNav, state: U
                 "language" -> LanguagePage(model)
                 "look" -> LookPage()
                 "ghost" -> GhostPage(model, state)
-                "premium" -> PremiumPage(model, state)
                 "advanced" -> CardGroup {
                     state.features.filter { it.key.startsWith("user.") }.forEach { f -> FeatureRow(model, f) }
                 }

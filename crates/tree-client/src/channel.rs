@@ -48,12 +48,12 @@ fn valid_msg_id(id: &str) -> bool {
 /// Why a channel refuses `p` from `from` (`None`: allowed). Groups that
 /// are not channels allow everything here.
 pub(crate) fn refusal(s: &GroupSettings, from: &MemberId, p: &Payload) -> Option<(&'static str, &'static str)> {
-    if !s.channel || s.may_post(from) || !is_speech(p) {
+    if !(s.channel || s.broadcast) || s.may_post(from) || !is_speech(p) {
         return None;
     }
     match p {
-        Payload::Text { re: Some(_), .. } if s.may_comment(from) => None,
-        Payload::Text { re: Some(_), .. } => Some(("LOCKED_BY_CHAT", "comments are released in this channel (channel.comments)")),
+        Payload::Text { re: Some(_), .. } if s.channel && s.may_comment(from) => None,
+        Payload::Text { re: Some(_), .. } if s.channel => Some(("LOCKED_BY_CHAT", "comments are released in this channel (channel.comments)")),
         Payload::React { .. }
         | Payload::Vote { .. }
         | Payload::Rsvp { .. }
@@ -61,7 +61,8 @@ pub(crate) fn refusal(s: &GroupSettings, from: &MemberId, p: &Payload) -> Option
         | Payload::Delete { .. }
         | Payload::Pin { .. }
         | Payload::JoinChat { .. } => None,
-        _ => Some(("NOT_ADMIN", "only admins post in a channel")),
+        _ if s.channel => Some(("NOT_ADMIN", "only admins post in a channel")),
+        _ => Some(("NOT_ADMIN", "only admins send in a broadcast group")),
     }
 }
 
@@ -190,7 +191,7 @@ mod tests {
     #[test]
     fn who_may_send_what() {
         let (admin, member) = (MemberId([1; 32]), MemberId([2; 32]));
-        let mut s = GroupSettings { admins: vec![admin], channel: true, ..Default::default() };
+        let mut s = GroupSettings { admins: vec![admin], owner: Some(admin), channel: true, ..Default::default() };
         assert_eq!(refusal(&s, &admin, &text(None)), None);
         assert_eq!(refusal(&s, &member, &text(None)).map(|r| r.0), Some("NOT_ADMIN"));
         assert_eq!(refusal(&s, &member, &text(Some("ab"))).map(|r| r.0), Some("LOCKED_BY_CHAT"));

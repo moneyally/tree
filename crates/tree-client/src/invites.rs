@@ -99,6 +99,14 @@ pub struct InviteLink {
     pub group: String,
     pub expires_at: i64,
     pub max_uses: u32,
+    /// A name only this device's admin sees (reference "Link name").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The link itself, kept in this device's encrypted database to copy again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    #[serde(default)]
+    pub created_at: i64,
 }
 
 pub(crate) fn token_hash(token: &[u8]) -> [u8; 32] {
@@ -150,6 +158,14 @@ impl Session {
     /// Makes an invite link for a group this device administers. Applies
     /// `chat.invite_link` in the group settings if it was released.
     pub fn create_invite_link(&mut self, gid: &[u8], lifetime_secs: i64, max_uses: u32) -> Result<String, Error> {
+        self.create_named_invite_link(gid, lifetime_secs, max_uses, None)
+    }
+
+    /// [`Session::create_invite_link`] with a name (at most 32 characters) shown in the link list.
+    pub fn create_named_invite_link(&mut self, gid: &[u8], lifetime_secs: i64, max_uses: u32, name: Option<&str>) -> Result<String, Error> {
+        if name.is_some_and(|n| n.chars().count() > 32) {
+            return Err(Error::Usage("a link name is at most 32 characters".into()));
+        }
         let me = self.member_id();
         if !self.group(gid)?.is_admin(&me) {
             return Err(Error::Feature("NOT_ADMIN".into()));
@@ -166,10 +182,18 @@ impl Session {
         let h = token_hash(&tree_core::invite::proof(&token));
         let v = self.api.invite_create(&self.creds, &h, lifetime_secs, max_uses)?;
         let expires_at = v["expires_at"].as_i64().unwrap_or(now() + lifetime_secs);
-        let rec = InviteLink { group: hex::encode(gid), expires_at, max_uses };
+        let link = encode_link(&token, &me, self.account_id());
+        let rec = InviteLink {
+            group: hex::encode(gid),
+            expires_at,
+            max_uses,
+            name: name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()),
+            link: Some(link.clone()),
+            created_at: now(),
+        };
         self.client.set_app_data(&key(&h), Some(&serde_json::to_vec(&rec).expect("JSON")))?;
         self.client.set_app_data(&invite_key_key(&h), Some(&tree_core::invite::nonce_key(&token)[..]))?;
-        Ok(encode_link(&token, &me, self.account_id()))
+        Ok(link)
     }
 
     /// Links this device made for a group: (hash hex, link record).
@@ -183,6 +207,19 @@ impl Session {
             }
         }
         Ok(out)
+    }
+
+    /// Revokes one link this device made (`id`: the hash hex from [`Session::invite_links`]).
+    pub fn revoke_invite_link(&mut self, gid: &[u8], id: &str) -> Result<(), Error> {
+        let hash = hex::decode(id).map_err(|_| Error::Usage("bad link id".into()))?;
+        let rec: Option<InviteLink> = self.client.app_data(&key(&hash))?.and_then(|v| serde_json::from_slice(&v).ok());
+        if rec.is_none_or(|r| r.group != hex::encode(gid)) {
+            return Err(Error::Usage("no such link".into()));
+        }
+        self.api.invite_revoke(&self.creds, &hash)?;
+        self.client.set_app_data(&key(&hash), None)?;
+        self.client.set_app_data(&invite_key_key(&hash), None)?;
+        Ok(())
     }
 
     /// Revokes every link this device made for the group, and releases
@@ -345,6 +382,9 @@ impl Session {
         let me = self.member_id();
         if !self.group(gid)?.is_admin(&me) {
             return Err(Error::Feature("NOT_ADMIN".into()));
+        }
+        if self.is_banned(gid, account)? {
+            return Err(Error::Feature("BANNED".into()));
         }
         let k = join_key(gid, account);
         let r: JoinRequest = self.app_get(&k)?.ok_or_else(|| Error::Usage("no such join request".into()))?;

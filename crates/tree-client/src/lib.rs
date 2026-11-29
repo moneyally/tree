@@ -11,6 +11,7 @@ pub mod api;
 pub mod bots;
 pub mod channel;
 pub mod checklist;
+pub mod manage;
 pub mod chat_events;
 pub mod device;
 pub mod community;
@@ -226,6 +227,8 @@ pub enum Event {
     Rsvp { group: Vec<u8>, id: String, from: MemberId, answer: String },
     /// The other side of a 1:1 chat cleared its history for both sides.
     HistoryCleared { group: Vec<u8>, by: MemberId },
+    /// The owner deleted the group for everyone; this device hid it and left.
+    Dissolved { group: Vec<u8>, by: MemberId },
     /// A member's premium look changed in this group ([`Session::member_premium`]).
     Premium { group: Vec<u8>, member: MemberId },
     /// A member set (or `removed`) its profile photo in this group;
@@ -957,6 +960,10 @@ impl Session {
         if !self.may_add(gid)? {
             return Err(Error::Feature("NOT_ADMIN".into()));
         }
+        // A removed account stays out until an admin takes it off the list.
+        if self.is_banned(gid, account_id)? {
+            return Err(Error::Feature("BANNED".into()));
+        }
         // A bot needs `chat.bots` (and `bot.join_groups` for a group).
         self.check_bot_add(gid, account_id)?;
         let (claimed, is_bot) = self.api.claim_flagged(&self.creds, account_id)?;
@@ -1531,6 +1538,7 @@ impl Session {
                 }
                 self.on_checklist(gid, from, p, events)?
             }
+            Some(Payload::Dissolve) => self.on_dissolve(gid, from, events)?,
             Some(Payload::ClearHistory) => {
                 if self.blocked_sender(gid, &from)? {
                     return Ok(());

@@ -561,6 +561,28 @@ impl Group {
                 if after.channel != before.channel {
                     return Err(TreeError::Rejected("a group cannot become a channel or stop being one".into()));
                 }
+                // PROTOCOL.md 6.11.3: a broadcast group stays one.
+                if before.broadcast && !after.broadcast {
+                    return Err(TreeError::Rejected("a broadcast group cannot go back".into()));
+                }
+                // Ownership: only the owner (while a member) gives it away or
+                // stops being an admin; an ownerless group is claimed by an
+                // admin for itself.
+                let members_now: Vec<MemberId> = self.mls.members().map(|m| MemberId::of(&m.signature_key)).collect();
+                match before.owner_among(&members_now) {
+                    // Others keep the owner; when the owner goes (leaving is
+                    // carried out by an admin's removal) they may clear it.
+                    Some(o) if o != committer_id => {
+                        let gone = !new_members.contains(&o);
+                        if !(after.owner == Some(o) || (gone && after.owner.is_none())) {
+                            return Err(TreeError::Rejected("only the owner transfers ownership".into()));
+                        }
+                    }
+                    None if after.owner != before.owner && after.owner.is_some_and(|n| n != committer_id) => {
+                        return Err(TreeError::Rejected("an ownerless group is claimed by an admin for itself".into()));
+                    }
+                    _ => {}
+                }
                 let settings_changed = changes_settings;
                 let removed_leaves: Vec<LeafNodeIndex> =
                     staged.remove_proposals().map(|p| p.remove_proposal().removed()).collect();

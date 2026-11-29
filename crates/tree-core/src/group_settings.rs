@@ -40,6 +40,12 @@ pub const MAX_COMMUNITY_NAME: usize = 64;
 /// channel stays end-to-end encrypted, and its size is bounded so that
 /// commits and welcomes stay within the server's limits (BENCHMARKS.md).
 pub const MAX_CHANNEL_MEMBERS: usize = 1000;
+/// Longest group description, in characters (reference: 255).
+pub const MAX_ABOUT: usize = 255;
+/// Removed (banned) accounts per group.
+pub const MAX_BANNED: usize = 200;
+/// Reactions an admin may allow when not all are (reference "Some reactions").
+pub const MAX_REACTIONS: usize = 100;
 
 /// What a role may allow besides what every member may do. Admins may do
 /// all of it.
@@ -118,6 +124,29 @@ pub struct GroupSettings {
     /// group is created and never changed afterwards.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub channel: bool,
+    /// Wave 6 (PROTOCOL.md 6.11.3): the description under the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    /// The owner (creator, or whom ownership was transferred to). Only the
+    /// owner changes this; an owner who is no longer a member counts as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<MemberId>,
+    /// Accounts removed for good ("Removed Users"): not added again or let
+    /// in by a link until an admin takes them off this list. Account ids as
+    /// the server knows them; checked by the inviting and approving devices.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub banned: BTreeSet<String>,
+    /// Apps show the member list to admins only. It hides nothing from a
+    /// modified app: every member's device knows the MLS members.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_members: bool,
+    /// Only these reactions while `chat.reactions` is applied (`None`: all).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reactions: Option<Vec<String>>,
+    /// A broadcast group: only admins send (reference "Broadcast Group");
+    /// once set it stays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub broadcast: bool,
 }
 
 /// A valid role id.
@@ -228,6 +257,24 @@ impl GroupSettings {
         if assignments > MAX_ASSIGNMENTS {
             return bad(format!("at most {MAX_ASSIGNMENTS} role assignments"));
         }
+        if self.about.as_ref().is_some_and(|a| a.chars().count() > MAX_ABOUT) {
+            return bad(format!("a description is at most {MAX_ABOUT} characters"));
+        }
+        if self.owner.as_ref().is_some_and(|o| !self.admins.contains(o)) {
+            return bad("the owner is an admin".into());
+        }
+        if self.banned.len() > MAX_BANNED || self.banned.iter().any(|a| a.is_empty() || a.len() > 64 || !a.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) {
+            return bad(format!("at most {MAX_BANNED} removed accounts, each an account id"));
+        }
+        if let Some(r) = &self.reactions {
+            let mut seen = HashSet::new();
+            if r.len() > MAX_REACTIONS || r.iter().any(|e| e.is_empty() || e.len() > 32 || !seen.insert(e)) {
+                return bad(format!("at most {MAX_REACTIONS} allowed reactions, each listed once"));
+            }
+        }
+        if self.broadcast && self.channel {
+            return bad("a channel is not a broadcast group".into());
+        }
         if self.restricted.len() > MAX_RESTRICTED {
             return bad(format!("at most {MAX_RESTRICTED} restricted members"));
         }
@@ -287,7 +334,17 @@ impl GroupSettings {
     /// May `m` post in this group? Everyone, except in a channel, where
     /// only admins post (members comment, [`GroupSettings::may_comment`]).
     pub fn may_post(&self, m: &MemberId) -> bool {
-        !self.channel || self.is_admin(m)
+        (!self.channel && !self.broadcast) || self.is_admin(m)
+    }
+
+    /// The owner, if it is still a member.
+    pub fn owner_among(&self, members: &[MemberId]) -> Option<MemberId> {
+        self.owner.filter(|o| members.contains(o))
+    }
+
+    /// May reaction `emoji` be given here (the admins' list, if any)?
+    pub fn reaction_allowed(&self, emoji: &str) -> bool {
+        self.reactions.as_ref().is_none_or(|r| r.iter().any(|e| e == emoji))
     }
 
     /// May `m` comment on a post here: in a channel while

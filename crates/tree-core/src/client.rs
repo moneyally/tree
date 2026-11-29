@@ -300,7 +300,7 @@ impl<P: TreeProvider> Client<P> {
     }
 
     fn create_group_with(&self, channel: bool) -> Result<Group, TreeError> {
-        let settings = GroupSettings { admins: vec![self.member_id()], channel, ..Default::default() };
+        let settings = GroupSettings { admins: vec![self.member_id()], owner: Some(self.member_id()), channel, ..Default::default() };
         let config = MlsGroupCreateConfig::builder()
             .ciphersuite(self.ciphersuite)
             .capabilities(Self::capabilities())

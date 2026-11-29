@@ -337,6 +337,9 @@ impl Session {
         if m.deleted {
             return Err(Error::Usage("the message was deleted".into()));
         }
+        if !remove && !self.reaction_allowed(gid, emoji)? {
+            return Err(Error::Feature("LOCKED_BY_CHAT".into()));
+        }
         let me = self.member_id().to_hex();
         self.queue_payload(gid, &Payload::React { id: id.into(), emoji: emoji.into(), remove, sticker: None }, None, |s| {
             Ok(s.client.react(gid, id, &me, emoji, remove)?)
@@ -492,6 +495,10 @@ impl Session {
                 }
                 if emoji.is_empty() || emoji.chars().count() > 8 {
                     refuse(events, "malformed reaction");
+                    return Ok(());
+                }
+                if !remove && sticker.is_none() && !self.reaction_allowed(gid, &emoji)? {
+                    refuse(events, "that reaction is not allowed in this group");
                     return Ok(());
                 }
                 // A custom emoji counts as itself only while the chat

@@ -322,6 +322,8 @@ pub enum TreeEvent {
     ProfilePhoto { group: String, member: String, removed: bool },
     /// The other side cleared this 1:1 chat's history for both.
     HistoryCleared { group: String, by: String },
+    /// The owner deleted the group for everyone.
+    Dissolved { group: String, by: String },
     /// A member's premium look changed (`member_premium`).
     Premium { group: String, member: String },
     /// Another device of this account changed these settings: reload them.
@@ -424,6 +426,7 @@ impl From<Event> for TreeEvent {
             Event::Rsvp { group, id, from, answer } => TreeEvent::Rsvp { group: h(group), id, from: from.to_hex(), answer },
             Event::ProfilePhoto { group, member, removed } => TreeEvent::ProfilePhoto { group: h(group), member: member.to_hex(), removed },
             Event::HistoryCleared { group, by } => TreeEvent::HistoryCleared { group: h(group), by: by.to_hex() },
+            Event::Dissolved { group, by } => TreeEvent::Dissolved { group: h(group), by: by.to_hex() },
             Event::Premium { group, member } => TreeEvent::Premium { group: h(group), member: member.to_hex() },
             Event::SettingsSynced { keys } => TreeEvent::SettingsSynced { keys },
             Event::Welcome { group, text } => TreeEvent::Welcome { group: h(group), text },
@@ -538,6 +541,19 @@ pub struct Message {
     pub contact_account: Option<String>,
     /// A message of another chat this answers, as the sender copied it.
     pub ext_reply: Option<ExtReplyInfo>,
+}
+
+/// An invite link this device made.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct InviteLinkInfo {
+    /// Its id (to revoke it).
+    pub id: String,
+    pub name: Option<String>,
+    /// The link to copy (null for links made by older versions).
+    pub link: Option<String>,
+    pub expires_at: i64,
+    pub max_uses: u32,
+    pub created_at: i64,
 }
 
 /// The message of another chat a text answers (copied by its sender, not checked).
@@ -706,6 +722,18 @@ pub struct GroupInfo {
     pub request_from: Option<String>,
     /// A private channel: only admins post (end-to-end encrypted).
     pub channel: bool,
+    /// Description under the name.
+    pub about: Option<String>,
+    /// The owner (member id), if still a member.
+    pub owner: Option<String>,
+    /// Accounts removed for good.
+    pub banned: Vec<String>,
+    /// Apps show the member list to admins only.
+    pub hide_members: bool,
+    /// Only these reactions (null: all).
+    pub reactions: Option<Vec<String>>,
+    /// Broadcast group: only admins send.
+    pub broadcast: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -954,7 +982,47 @@ impl TreeSession {
             status: status.into(),
             request_from,
             channel: st.channel,
+            about: st.about.clone(),
+            owner: s.group_owner(&gid)?.map(|o| o.to_hex()),
+            banned: st.banned.iter().cloned().collect(),
+            hide_members: st.hide_members,
+            reactions: st.reactions.clone(),
+            broadcast: st.broadcast,
         })
+    }
+
+    // --- group management, wave 6 (tree_client::manage) ---
+
+    pub fn set_group_about(&self, group: String, about: Option<String>) -> R<()> {
+        Ok(self.s().set_group_about(&unhex(&group, "group")?, about.as_deref())?)
+    }
+
+    pub fn transfer_ownership(&self, group: String, to: String) -> R<()> {
+        Ok(self.s().transfer_ownership(&unhex(&group, "group")?, member(&to)?)?)
+    }
+
+    pub fn ban(&self, group: String, account: String) -> R<()> {
+        Ok(self.s().ban(&unhex(&group, "group")?, &account)?)
+    }
+
+    pub fn unban(&self, group: String, account: String) -> R<()> {
+        Ok(self.s().unban(&unhex(&group, "group")?, &account)?)
+    }
+
+    pub fn set_hide_members(&self, group: String, hide: bool) -> R<()> {
+        Ok(self.s().set_hide_members(&unhex(&group, "group")?, hide)?)
+    }
+
+    pub fn set_allowed_reactions(&self, group: String, allowed: Option<Vec<String>>) -> R<()> {
+        Ok(self.s().set_allowed_reactions(&unhex(&group, "group")?, allowed)?)
+    }
+
+    pub fn make_broadcast(&self, group: String) -> R<()> {
+        Ok(self.s().make_broadcast(&unhex(&group, "group")?)?)
+    }
+
+    pub fn dissolve_group(&self, group: String) -> R<()> {
+        Ok(self.s().dissolve_group(&unhex(&group, "group")?)?)
     }
 
     pub fn members(&self, group: String) -> R<Vec<Member>> {
@@ -1059,6 +1127,24 @@ impl TreeSession {
 
     pub fn create_invite_link(&self, group: String, lifetime_secs: i64, max_uses: u32) -> R<String> {
         Ok(self.s().create_invite_link(&unhex(&group, "group")?, lifetime_secs, max_uses)?)
+    }
+
+    /// A link with a name, a lifetime and a use limit (reference "Create a New Link").
+    pub fn create_named_invite_link(&self, group: String, lifetime_secs: i64, max_uses: u32, name: Option<String>) -> R<String> {
+        Ok(self.s().create_named_invite_link(&unhex(&group, "group")?, lifetime_secs, max_uses, name.as_deref())?)
+    }
+
+    /// Links this device made for the group, newest first.
+    pub fn invite_links(&self, group: String) -> R<Vec<InviteLinkInfo>> {
+        let mut v: Vec<InviteLinkInfo> = self.s().invite_links(&unhex(&group, "group")?)?.into_iter().map(|(id, l)| InviteLinkInfo {
+            id, name: l.name, link: l.link, expires_at: l.expires_at, max_uses: l.max_uses, created_at: l.created_at,
+        }).collect();
+        v.sort_by_key(|l| -l.created_at);
+        Ok(v)
+    }
+
+    pub fn revoke_invite_link(&self, group: String, id: String) -> R<()> {
+        Ok(self.s().revoke_invite_link(&unhex(&group, "group")?, &id)?)
     }
 
     pub fn revoke_invite_links(&self, group: String) -> R<()> {

@@ -147,6 +147,8 @@ pub enum Payload {
     },
     /// The poll's creator closes poll `id`.
     PollClose { id: String },
+    /// The owner deletes the group for everyone (manage.rs).
+    Dissolve,
     /// A member adds an option to poll `id` (only while the poll allows it).
     PollOption { id: String, opt: String },
     /// A sticker: item `index` of the pack whose manifest is `pack`

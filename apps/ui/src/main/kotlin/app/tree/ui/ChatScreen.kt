@@ -53,6 +53,9 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextRange
@@ -588,7 +591,10 @@ private fun MessageBubble(
                 }
             } else {
                 Column(
-                    Modifier.widthIn(min = 64.dp, max = 336.dp).clip(shape).background(bubble).then(click)
+                    Modifier.widthIn(min = 64.dp, max = 336.dp)
+                        // A reply panel spans the bubble's content width (QUOTE_SPEC §1), not the whole screen.
+                        .then(if (m.replyTo != null || m.extReply != null) Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier)
+                        .clip(shape).background(bubble).then(click)
                         .padding(start = 12.dp + if (mine) 0.dp else tail, end = 12.dp + if (mine) tail else 0.dp, top = if (look.compact) 5.dp else 7.dp, bottom = if (look.compact) 5.dp else 7.dp),
                 ) {
                     if (group && !mine && firstOfRun) {
@@ -605,7 +611,7 @@ private fun MessageBubble(
                     if (m.forwarded) Text(t("전달된 메시지", "Forwarded"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta)
                     m.sharedBy?.let { Text(t("$it 님이 공유", "Shared by $it"), style = MaterialTheme.typography.labelMedium, color = if (mine) extra.bubbleMineMeta else extra.bubbleMeta) }
                     m.extReply?.let { x -> ExtReplyQuote(x, mine) }
-                    m.replyTo?.let { id -> ReplyQuote(byId[id], state, mine, m.quote, model.session?.memberId()) { if (!selecting) onJump(id) } }
+                    m.replyTo?.let { id -> ReplyQuote(byId[id], state, mine, m.quote, model.session?.memberId(), platform) { if (!selecting) onJump(id) } }
                     when {
                         // Ghost mode: what someone else deleted, faded, with a bin mark.
                         m.deleted && state.ghosts[m.id]?.any { it.kind == "deleted" } == true -> {
@@ -651,7 +657,7 @@ private fun MessageBubble(
                                 link = if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary,
                                 onLink = { url, hidden -> if (hidden) openingLink = url else runCatching { uri.openUri(url) } },
                             )
-                            TextWithMeta(remember(m.text, formatted, revealed, ink) { messageText(m.text ?: Format.preview(m), formatted, ink, revealed) }, textColor, m, mine, state, replyCount)
+                            MessageBody(m, formatted, ink, revealed, textColor, mine, state, replyCount)
                         }
                     }
                 }
@@ -774,31 +780,104 @@ private fun WhoReactedDialog(state: UiState, m: Message, me: String?, onClose: (
     )
 }
 
-/** The answered message, quoted above the reply; tap to go to it. */
+/**
+ * The answered message above the reply (docs/QUOTE_SPEC.md §1): full bubble
+ * width, corners 5/4/4/5, a 3 dp line, background the line colour at 10 %
+ * (12 % in my bubble at night), name and text 14, a 31 dp thumbnail, a quote
+ * reply up to 5 lines with a 16 dp quote mark top-right, and the premium
+ * reply emoji pattern. A deleted original shows no panel at all.
+ */
 @Composable
-private fun ReplyQuote(original: Message?, state: UiState, mine: Boolean, quote: String? = null, me: String? = null, onClick: () -> Unit) {
+private fun ReplyQuote(original: Message?, state: UiState, mine: Boolean, quote: String? = null, me: String? = null, platform: TreePlatform? = null, onClick: () -> Unit) {
+    if (original?.deleted == true) return
     // As in the reference theme: in my bubble one fixed colour (chat_outReply*), in others' the sender's colour.
     val accent = if (mine) extra.replyMineLine else if (original != null) nameColor(original.sender) else extra.bubbleMeta
     val nameInk = if (mine) extra.replyMineName else accent
-    val quoted = original?.let { LocalLooks.current[it.sender] }
-    Box(
-        Modifier.padding(top = 2.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.14f))
-            .clickable(enabled = original != null, onClick = onClick),
-    ) {
-    QuotePattern(quoted?.replyEmoji, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
-    Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().heightIn(min = 40.dp).background(accent))
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(original?.let { o -> state.names[o.sender]?.takeIf { it.isNotBlank() } ?: if (o.sender == me) state.name else o.sender.take(6) } ?: t("메시지", "Message"), color = nameInk, style = TgText.messageSmall, maxLines = 1)
-            // A quote shows the quoted part (up to 3 lines, reference "quote" reply); else the message.
-            if (quote != null && original?.deleted != true) Row(verticalAlignment = Alignment.Top) {
-                Text(quote, style = TgText.messageSmall.copy(fontWeight = FontWeight.Normal), maxLines = 3, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText, modifier = Modifier.weight(1f, fill = false))
-                Icon(Icons.Rounded.FormatQuote, null, tint = accent, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    val bg = accent.copy(alpha = if (mine && dark) 0.12f else 0.10f)
+    val emoji = original?.let { LocalLooks.current[it.sender] }?.replyEmoji
+    val shape = RoundedCornerShape(topStart = 5.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 5.dp)
+    val f = original?.file ?: original?.let { state.files[it.id] }
+    val thumb = f?.thumbnail?.takeIf { f.mime.startsWith("image/") && !f.spoiler }
+    val bmp = remember(original?.id, thumb) { thumb?.let { platform?.decodeImage(it) } }
+    Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp).clip(shape).background(bg).clickable(enabled = original != null, onClick = onClick)) {
+        if (emoji != null) ReplyEmojiPattern(emoji, accent, quote != null, Modifier.matchParentSize())
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(accent))
+            if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.padding(start = 5.dp, top = 5.dp, bottom = 5.dp).size(31.dp).clip(RoundedCornerShape(4.dp)))
+            Column(Modifier.weight(1f).padding(start = 8.dp, end = if (quote != null) 22.dp else 8.dp, top = 3.dp, bottom = 5.dp)) {
+                Text(original?.let { o -> state.names[o.sender]?.takeIf { it.isNotBlank() } ?: if (o.sender == me) state.name else o.sender.take(6) } ?: t("메시지", "Message"),
+                    color = nameInk, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (quote != null) quote else original?.let { Format.preview(it) } ?: t("이전 메시지", "Earlier message"),
+                    fontSize = 14.sp, lineHeight = 18.sp, maxLines = if (quote != null) 5 else 1, overflow = TextOverflow.Ellipsis,
+                    color = if (mine) extra.replyMineText else extra.replyTheirsText)
             }
-            else Text(original?.let { if (it.deleted) t("삭제된 메시지", "Deleted message") else Format.preview(it) } ?: t("이전 메시지", "Earlier message"),
-                style = TgText.messageSmall.copy(fontWeight = FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
         }
+        if (quote != null) Icon(Icons.Rounded.FormatQuote, null, tint = accent, modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp).size(16.dp))
     }
+}
+
+/** Reference reply emoji pattern (QUOTE_SPEC §1.11): 7 copies (dx, dy, scale, alpha) from right−15 / top+21, at 30 %. */
+private val REPLY_EMOJI_SPOTS = listOf(
+    floatArrayOf(4f, -6.33f, 1f, 1f), floatArrayOf(30f, 3f, 0.78f, 0.9f), floatArrayOf(46f, -17f, 0.6f, 0.6f), floatArrayOf(69.66f, -0.666f, 0.87f, 0.7f),
+    floatArrayOf(98f, -12.6f, 1.03f, 0.3f), floatArrayOf(51f, 24f, 1f, 0.5f), floatArrayOf(6.33f, 20f, 0.77f, 0.7f),
+)
+
+@Composable
+private fun ReplyEmojiPattern(emoji: String, tint: Color, quoteIcon: Boolean, modifier: Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    Box(modifier.drawBehind {
+        val x0 = maxOf(size.width - (if (quoteIcon) 27.dp else 15.dp).toPx(), size.width / 2)
+        val y0 = minOf(size.height / 2, 21.dp.toPx())
+        REPLY_EMOJI_SPOTS.forEach { (dx, dy, scale, a) ->
+            val layout = measurer.measure(emoji, androidx.compose.ui.text.TextStyle(fontSize = (14f * scale).sp, color = tint))
+            drawText(layout, alpha = 0.30f * a, topLeft = androidx.compose.ui.geometry.Offset(
+                x0 - dx.dp.toPx() - layout.size.width / 2f, y0 + dy.dp.toPx() - layout.size.height / 2f))
+        }
+    })
+}
+
+/**
+ * Message text with block quotes (QUOTE_SPEC §2): each run of "> " lines is a
+ * block — 14 sp text 10 dp right of a 3 dp line, background the line colour at
+ * 10 % (12 % in my bubble at night), corners 5, a 16 dp quote mark top-right.
+ */
+@Composable
+private fun MessageBody(m: Message, formatted: Boolean, ink: TextInk, revealed: Boolean, textColor: Color, mine: Boolean, state: UiState, replyCount: Int) {
+    val text = m.text ?: Format.preview(m)
+    if (!formatted || text.lines().none { it.startsWith("> ") }) {
+        TextWithMeta(remember(text, formatted, revealed, ink) { messageText(text, formatted, ink, revealed) }, textColor, m, mine, state, replyCount)
+        return
+    }
+    val blocks = mutableListOf<Pair<Boolean, MutableList<String>>>()
+    text.lines().forEach { l ->
+        val q = l.startsWith("> ")
+        if (blocks.isEmpty() || blocks.last().first != q) blocks.add(q to mutableListOf())
+        blocks.last().second.add(if (q) l.removePrefix("> ") else l)
+    }
+    val line = if (mine) extra.replyMineLine else nameColor(m.sender)
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    Column {
+        blocks.forEachIndexed { i, (quote, lines) ->
+            val body = lines.joinToString("\n")
+            val last = i == blocks.lastIndex
+            if (!quote) {
+                if (last) TextWithMeta(messageText(body, true, ink, revealed), textColor, m, mine, state, replyCount)
+                else Text(messageText(body, true, ink, revealed), color = textColor, style = TgText.message)
+            } else {
+                val whole = blocks.size == 1
+                Box(Modifier.padding(top = if (whole) 2.dp else if (i == 0) 4.dp else 3.dp, bottom = if (whole) 2.dp else 4.dp)
+                    .clip(RoundedCornerShape(5.dp)).background(line.copy(alpha = if (mine && dark) 0.12f else 0.10f))) {
+                    Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                        Box(Modifier.width(3.dp).fillMaxHeight().background(line))
+                        Text(messageText(body, true, ink, revealed), color = textColor, fontSize = 14.sp, lineHeight = 19.sp,
+                            modifier = Modifier.padding(start = 7.dp, end = 24.dp, top = 1.5.dp, bottom = 4.dp))
+                    }
+                    Icon(Icons.Rounded.FormatQuote, null, tint = line, modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp).size(16.dp))
+                }
+                if (last) MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End))
+            }
+        }
     }
 }
 

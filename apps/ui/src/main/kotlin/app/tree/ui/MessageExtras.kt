@@ -44,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -330,11 +332,13 @@ internal fun ChatPickDialog(state: UiState, title: String, except: String, onClo
 @Composable
 internal fun ExtReplyQuote(x: uniffi.tree_ffi.ExtReplyInfo, mine: Boolean) {
     val accent = if (mine) extra.replyMineLine else MaterialTheme.colorScheme.primary
-    Row(Modifier.padding(top = 2.dp, bottom = 4.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.14f)).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 4.dp, bottomEnd = 4.dp, bottomStart = 5.dp))
+        .background(accent.copy(alpha = if (mine && dark) 0.12f else 0.10f)).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(accent))
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(x.name + (x.chat?.let { " · $it" } ?: ""), color = if (mine) extra.replyMineName else accent, style = TgText.messageSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(x.text, style = TgText.messageSmall.copy(fontWeight = FontWeight.Normal), maxLines = 3, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
+        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 5.dp)) {
+            Text(x.name + (x.chat?.let { " · $it" } ?: ""), color = if (mine) extra.replyMineName else accent, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(x.text, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 5, overflow = TextOverflow.Ellipsis, color = if (mine) extra.replyMineText else extra.replyTheirsText)
         }
     }
 }

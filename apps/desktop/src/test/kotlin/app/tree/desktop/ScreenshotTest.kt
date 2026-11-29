@@ -227,6 +227,13 @@ class ScreenshotTest {
         val quiz = alice.createPoll(dm, "백운대 높이는?", listOf("736m", "836m", "936m"), correct = 1, explanation = "북한산 최고봉 836m")
         assertTrue(quiz != null)
         assertTrue(alice.createTodo(dm, "준비물", listOf("물 1L", "등산화", "간식"), othersAdd = true, othersMark = true) != null)
+        // An album of three pictures with a caption; the last one hidden as a spoiler.
+        val albumId = uniffi.tree_ffi.newAlbumId()
+        listOf(0xFF4C8C4A.toInt(), 0xFF3B82F6.toInt(), 0xFFE0A030.toInt()).forEachIndexed { i, c ->
+            val pic = app.tree.shared.media.Raster(640, 480, IntArray(640 * 480) { p -> if ((p % 640) / 80 % 2 == (p / 640) / 80 % 2) c else (c and 0x00FFFFFF) or 0xCC000000.toInt() })
+            assertTrue(alice.sendMedia(dm, DesktopMedia.jpeg(pic), "산$i.jpg", "image/jpeg",
+                AppModel.picture(640, 480, DesktopMedia.thumbnail(pic)).copy(album = albumId, caption = if (i == 0) "백운대 가는 길 **사진**" else null, captionFormatted = i == 0, spoiler = i == 2)))
+        }
         bob.syncNow(); bob.openChat(dm)
         bob.vote(dm, quiz!!, listOf(0))
         val todo = bob.state.value.messages.last { it.kind == "todo" }

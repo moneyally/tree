@@ -108,6 +108,13 @@ pub struct Attachment {
     pub height: Option<u32>,
     /// The sender's preview picture (JPEG or PNG).
     pub thumbnail: Option<Vec<u8>>,
+    /// Text under it, and whether it uses Tree markup.
+    pub caption: Option<String>,
+    pub caption_formatted: bool,
+    /// Files sent together share it (show them as one grid).
+    pub album: Option<String>,
+    /// Covered until tapped.
+    pub spoiler: bool,
 }
 
 impl From<FileInfo> for Attachment {
@@ -130,6 +137,10 @@ impl From<FileInfo> for Attachment {
             width: f.width,
             height: f.height,
             thumbnail,
+            caption: f.caption,
+            caption_formatted: f.cfmt,
+            album: f.album,
+            spoiler: f.spoiler,
         }
     }
 }
@@ -155,6 +166,10 @@ impl From<Attachment> for FileInfo {
             thumb: f.thumbnail.as_deref().map(tree_client::api::b64),
             fwd: false,
             topic: None,
+            caption: f.caption,
+            cfmt: f.caption_formatted,
+            album: f.album,
+            spoiler: f.spoiler,
         }
     }
 }
@@ -170,6 +185,22 @@ pub struct MediaOptions {
     pub duration_ms: Option<u64>,
     /// A small preview picture the app made (at most 32 KiB).
     pub thumbnail: Option<Vec<u8>>,
+    /// Text under it (at most 1024 characters), Tree markup if `caption_formatted`.
+    #[uniffi(default = None)]
+    pub caption: Option<String>,
+    #[uniffi(default = false)]
+    pub caption_formatted: bool,
+    /// Same id for files sent together (`new_album_id`).
+    #[uniffi(default = None)]
+    pub album: Option<String>,
+    #[uniffi(default = false)]
+    pub spoiler: bool,
+}
+
+/// A fresh album id for files sent together.
+#[uniffi::export]
+pub fn new_album_id() -> String {
+    tree_client::media::new_album()
 }
 
 impl From<MediaOptions> for SendOptions {
@@ -178,6 +209,10 @@ impl From<MediaOptions> for SendOptions {
             view_once: o.view_once,
             voice: o.voice,
             meta: MediaMeta { width: o.width, height: o.height, duration_ms: o.duration_ms, thumb: o.thumbnail },
+            caption: o.caption,
+            caption_formatted: o.caption_formatted,
+            album: o.album,
+            spoiler: o.spoiler,
             // GIFs and video notes have their own calls (`send_gif`, `send_video_note`).
             ..Default::default()
         }

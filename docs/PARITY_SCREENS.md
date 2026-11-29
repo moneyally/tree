@@ -616,7 +616,7 @@
 
 | 단추 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
-| `ChatGallery` "Gallery" — 사진 격자(카메라 칸 맨 앞, `TapForVideo` "Tap for photo, hold for video"), 여러 장 고르기·번호, 더보기 메뉴: `AttachMediaPreviewButton`, `OpenInExternalApp`, `SendWithoutCompression`/`SendAsFile(s)`, `SendWithoutGrouping`, `EnablePhotoSpoiler`/`DisablePhotoSpoiler` "Hide with spoiler", `SendInHighQuality`/`SendInStandardQuality`, 유료 `PaidMediaButton` | 🟡 사진 한 장 고르고 편집해서 보내기 ✅, 격자·카메라·여러 장·앨범·영상·원본·가림 🔴 | `MediaCompose.kt` `AttachSheet` "사진", `PhotoEditor.kt` |
+| `ChatGallery` "Gallery" — 사진 격자(카메라 칸 맨 앞, `TapForVideo` "Tap for photo, hold for video"), 여러 장 고르기·번호, 더보기 메뉴: `AttachMediaPreviewButton`, `OpenInExternalApp`, `SendWithoutCompression`/`SendAsFile(s)`, `SendWithoutGrouping`, `EnablePhotoSpoiler`/`DisablePhotoSpoiler` "Hide with spoiler", `SendInHighQuality`/`SendInStandardQuality`, 유료 `PaidMediaButton` | 🟡 여러 장(최대 10) 고르기·보내기 시트(설명·압축 없이/파일로·묶어서·스포일러)·앨범 격자 표시·스포일러 흐림 ✅(PC), 한 장은 편집기 ✅. 안드로이드는 아직 한 장씩(SDK 없어 미빌드), 앱 안 사진 격자·카메라 칸·영상 🔴 | `MediaSend.kt`, `PhotoEditor.kt` |
 | (우리만) 한 번 보기 | ✅ | `AttachSheet` "한 번 보기" |
 | `ChatDocument` "File" — `RecentFiles` "Recent files", 갤러리에서, 내부 저장소, 음악, 정렬 `RecentFilesAZ` | 🟡 시스템 파일 고르기 | `AttachSheet` "파일" |
 | `ChatLocation` "Location" — 지도(종류 `Map`/`Satellite`/`Hybrid`), 현재 위치 보내기, 실시간 위치(15분/1시간/8시간), 근처 장소 `NoPlacesFound`, 검색 | 🟡 현재 위치·실시간 ✅, 지도 고르기·장소 🔴 | `PlaceDialog` |

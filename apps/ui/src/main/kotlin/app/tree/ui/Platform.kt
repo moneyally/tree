@@ -58,6 +58,13 @@ interface TreePlatform {
     /** Lets the person pick a picture to edit before sending: its pixels (at most 2560 px) and name. */
     fun pickPhotoToEdit(onPicked: (app.tree.shared.media.Raster, String) -> Unit) {}
 
+    /**
+     * Lets the person pick up to 10 pictures to send together (reference
+     * gallery: several at once). Each with its pixels and, for "send as
+     * file", the original file. One at a time where the platform cannot do more.
+     */
+    fun pickPhotos(onPicked: (List<PickedPhoto>) -> Unit) { pickPhotoToEdit { r, n -> onPicked(listOf(PickedPhoto(r, n))) } }
+
     /** Pixels as something Compose can draw. */
     fun rasterBitmap(r: app.tree.shared.media.Raster): androidx.compose.ui.graphics.ImageBitmap? = null
 
@@ -92,3 +99,12 @@ enum class AttachKind { PHOTO, PHOTO_ONCE, FILE }
 
 /** Short Korean / English text by the app's language. */
 fun t(ko: String, en: String): String = if (app.tree.shared.Strings.lang == app.tree.shared.Lang.KO) ko else en
+
+/** A picture picked to send: its pixels (at most 2560 px), name, and the original file if kept. */
+class PickedPhoto(
+    val raster: app.tree.shared.media.Raster,
+    val name: String,
+    val original: ByteArray? = null,
+    val originalName: String? = null,
+    val originalMime: String? = null,
+)

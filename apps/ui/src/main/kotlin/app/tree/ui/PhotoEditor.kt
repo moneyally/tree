@@ -73,7 +73,7 @@ private enum class Tool { DRAW, TEXT, BLUR, CROP }
 private val INKS = listOf(0xFFFFFFFF, 0xFFE53935, 0xFFFDD835, 0xFF3FCB8E, 0xFF3B82F6, 0xFF111111).map { it.toInt() }
 
 /** The picture as sent: JPEG without metadata, its size and a preview (at most 320 px, 32 KiB). */
-private fun export(platform: TreePlatform, r: Raster): Triple<ByteArray, Int, ByteArray?>? {
+internal fun export(platform: TreePlatform, r: Raster): Triple<ByteArray, Int, ByteArray?>? {
     val jpeg = platform.encodeJpeg(r, 0.88f) ?: return null
     var side = 320
     var thumb: ByteArray? = null

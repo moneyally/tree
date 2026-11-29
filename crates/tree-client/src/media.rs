@@ -73,6 +73,18 @@ pub struct SendOptions {
     pub meta: MediaMeta,
     /// The topic it is sent in (`chat.topics`).
     pub topic: Option<String>,
+    /// Text under it, and whether that uses Tree markup (`chat.formatting`).
+    pub caption: Option<String>,
+    pub caption_formatted: bool,
+    /// The album it belongs to (same id for files sent together; see [`new_album`]).
+    pub album: Option<String>,
+    /// Covered until tapped.
+    pub spoiler: bool,
+}
+
+/// A fresh album id for files sent together.
+pub fn new_album() -> String {
+    new_hex_id()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -377,6 +389,12 @@ impl Session {
             return Err(Error::Usage("file name or type too long".into()));
         }
         self.check_send_topic(gid, o.topic.as_deref())?;
+        if o.caption.as_deref().is_some_and(|c| c.chars().count() > crate::payload::MAX_CAPTION) {
+            return Err(Error::Usage(format!("a caption is at most {} characters", crate::payload::MAX_CAPTION)));
+        }
+        if o.album.as_deref().is_some_and(|a| a.is_empty() || a.len() > 64) {
+            return Err(Error::Usage("bad album id".into()));
+        }
         if o.meta.thumb.as_ref().is_some_and(|t| t.len() > MAX_THUMB) {
             return Err(Error::Usage(format!("preview picture larger than {MAX_THUMB} bytes")));
         }
@@ -423,6 +441,10 @@ impl Session {
             thumb: o.meta.thumb.as_deref().map(api::b64),
             fwd: false,
             topic: o.topic.clone(),
+            caption: o.caption.clone().map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
+            cfmt: o.caption_formatted && o.caption.is_some() && self.chat_allows(gid, "chat.formatting")?,
+            album: o.album.clone(),
+            spoiler: o.spoiler,
         };
         let total = attachment::ciphertext_len(size);
         let st = UploadState { group: hex::encode(gid), msg_id: info.msg_id.clone(), total, upload_id: None, done: false, paused: false };

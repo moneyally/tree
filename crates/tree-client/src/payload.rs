@@ -370,6 +370,10 @@ impl BlobRef {
             thumb: None,
             fwd: false,
             topic: None,
+            caption: None,
+            cfmt: false,
+            album: None,
+            spoiler: false,
         }
     }
 }
@@ -487,7 +491,23 @@ pub struct FileInfo {
     /// The topic (thread) it belongs to (`chat.topics`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic: Option<String>,
+    /// Text under the picture or file (at most [`MAX_CAPTION`] characters; Tree markup if `cfmt`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cfmt: bool,
+    /// Files sent together share an album id; apps show them as one grid (at most 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// Covered until tapped (reference "Hide with spoiler").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spoiler: bool,
 }
+
+/// Longest caption, in characters (reference: 1024).
+pub const MAX_CAPTION: usize = 1024;
+/// Most files in one album (reference: 10).
+pub const MAX_ALBUM: usize = 10;
 
 /// Largest preview picture in a message (decoded bytes).
 pub const MAX_THUMB: usize = 32 * 1024;
@@ -510,6 +530,8 @@ impl FileInfo {
             && self.width.is_none_or(|w| w <= 100_000)
             && self.height.is_none_or(|h| h <= 100_000)
             && self.thumb.as_deref().is_none_or(|t| b64(t).is_some_and(|b| b.len() <= MAX_THUMB))
+            && self.caption.as_deref().is_none_or(|c| c.chars().count() <= MAX_CAPTION)
+            && self.album.as_deref().is_none_or(|a| !a.is_empty() && a.len() <= 64)
     }
 
     /// The preview picture's bytes.

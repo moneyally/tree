@@ -179,6 +179,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     var selected by remember(chat.id) { mutableStateOf(setOf<String>()) }
     var forwarding by remember(chat.id) { mutableStateOf<List<String>?>(null) }
     var editing by remember(chat.id) { mutableStateOf<Triple<app.tree.shared.media.Raster, String, Boolean>?>(null) }
+    var picked by remember(chat.id) { mutableStateOf<List<PickedPhoto>?>(null) }
     var headerPx by remember { mutableStateOf(0) }
     var footerPx by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
@@ -224,8 +225,13 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
             val rev = msgs.asReversed()
             items(rev.size, key = { rev[it].id }, contentType = { if (isSystem(rev[it])) 1 else 0 }) { i ->
                 val m = rev[i]
-                val older = rev.getOrNull(i + 1)
-                val newer = rev.getOrNull(i - 1)
+                // An album (files sent together) shows once, at its oldest item, as one grid.
+                val albumId = m.file?.album
+                val olderRaw = rev.getOrNull(i + 1)
+                if (albumId != null && olderRaw?.file?.album == albumId && olderRaw.sender == m.sender) return@items
+                val album = albumId?.let { a -> msgs.filter { it.file?.album == a && it.sender == m.sender } }?.takeIf { it.size > 1 }
+                val older = olderRaw
+                val newer = if (album != null) rev.getOrNull(i - album.size) else rev.getOrNull(i - 1)
                 val firstOfRun = older == null || older.sender != m.sender || m.receivedAt - older.receivedAt > 300 || isSystem(older) || i == unreadAtOpen - 1
                 val lastOfRun = newer == null || newer.sender != m.sender || newer.receivedAt - m.receivedAt > 300 || isSystem(newer) || i == unreadAtOpen
                 Column {
@@ -242,6 +248,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                         onForward = { forwarding = listOf(m.id) },
                         look = look, highlighted = flash == m.id, onJump = ::jumpTo,
                         onSaveToNotes = notes?.let { n -> { scope.launch { if (model.forward(chat.id, m.id, n) != null) model.notice(t("내 메모에 저장했어요", "Saved to your notes")) } } },
+                        album = album,
                     )
                     if (m.buttons.isNotEmpty() && state.members.any { it.id == m.sender && it.bot != null }) BotButtons(model, chat.id, m)
                     if (state.channel.isChannel && !isSystem(m)) CommentsLink(state, nav, chat, m, m.sender == me)
@@ -325,10 +332,15 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                     .onSizeChanged { footerPx = it.height },
             ) {
                 Composer(model, platform, state, media, chat, replyTo, quote, byId, onEdit = { once ->
-                    platform.pickPhotoToEdit { r, n -> editing = Triple(r, n, once) }
+                    // View once: one picture through the editor. Otherwise several, then the send sheet.
+                    if (once) platform.pickPhotoToEdit { r, n -> editing = Triple(r, n, once) }
+                    else platform.pickPhotos { picked = it }
                 }, onGardener = { nav.push(Route.Gardener) }) { replyTo = null; quote = null }
             }
         }
+    }
+    picked?.let { list ->
+        SendMediaSheet(model, platform, state, chat, list, onEdit = { p -> picked = null; editing = Triple(p.raster, p.name, false) }) { picked = null }
     }
     editing?.let { (r, n, once) ->
         PhotoEditor(model, platform, chat.id, r, n, viewOnceAllowed = state.chatFeatures.none { it.key == "chat.view_once" && !it.applied }, startOnce = once) { editing = null }
@@ -498,6 +510,7 @@ private fun MessageBubble(
     mine: Boolean, group: Boolean, firstOfRun: Boolean, lastOfRun: Boolean, onReply: () -> Unit, onQuote: (String) -> Unit = {},
     selecting: Boolean = false, isSelected: Boolean = false, onSelect: () -> Unit = {}, onForward: () -> Unit = {},
     look: Look = Look(), highlighted: Boolean = false, onJump: (String) -> Unit = {}, onSaveToNotes: (() -> Unit)? = null,
+    album: List<Message>? = null,
 ) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -603,7 +616,23 @@ private fun MessageBubble(
                         m.deleted -> TextWithMeta(AnnotatedString(t("삭제된 메시지입니다", "This message was deleted")), extra.bubbleMeta, m, mine, state, replyCount)
                         m.kind == "file" && (m.file?.viewOnce == true || (m.file == null && state.files[m.id] == null && m.text == null)) -> { ViewOnceContent(model, platform, m, mine, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "file" && m.file?.voice == true -> { VoiceContent(model, platform, m, mine, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
-                        m.kind == "file" -> { FileContent(model, platform, state, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
+                        m.kind == "file" -> {
+                            if (album != null) AlbumContent(platform, state, album) else FileContent(model, platform, state, m, textColor)
+                            // The caption (reference: under the picture or album, in the bubble).
+                            val cap = (album ?: listOf(m)).firstNotNullOfOrNull { it.file?.caption }
+                            if (cap != null) {
+                                val capFmt = (album ?: listOf(m)).firstOrNull { it.file?.caption != null }?.file?.captionFormatted == true &&
+                                    state.chatFeatures.none { it.key == "chat.formatting" && !it.applied }
+                                val uri = LocalUriHandler.current
+                                val ink = TextInk(
+                                    mention = if (mine) textColor else MaterialTheme.colorScheme.primary, code = textColor.copy(alpha = 0.10f),
+                                    spoiler = textColor.copy(alpha = 0.55f), quote = MaterialTheme.colorScheme.primary,
+                                    link = if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary,
+                                    onLink = { url, hidden -> if (hidden) openingLink = url else runCatching { uri.openUri(url) } },
+                                )
+                                Box(Modifier.padding(top = 6.dp)) { TextWithMeta(messageText(cap, capFmt, ink, revealed), textColor, m, mine, state, replyCount) }
+                            } else MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End))
+                        }
                         m.kind == "location" -> { LocationContent(model, platform, media, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "event" -> { EventContent(model, chat, media, m, textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
                         m.kind == "todo" -> { state.rich.todos[m.id]?.let { TodoContent(model, state, chat.id, it, textColor, if (mine) extra.replyMineName else MaterialTheme.colorScheme.primary) } ?: Text(Format.preview(m), color = textColor); MetaRow(m, mine, state, replyCount, Modifier.align(Alignment.End)) }
@@ -1119,11 +1148,7 @@ private fun FileContent(model: AppModel, platform: TreePlatform, state: UiState,
     val thumb = f?.thumbnail
     val bitmap = remember(m.id, thumb) { thumb?.let { platform.decodeImage(it) } }
     if (image && bitmap != null) {
-        Image(
-            bitmap, contentDescription = f.name, contentScale = ContentScale.Crop,
-            modifier = Modifier.widthIn(max = 280.dp).heightIn(max = 300.dp).clip(RoundedCornerShape(12.dp))
-                .clickable { platform.saveAs(m.id, f.name) },
-        )
+        SpoilerImage(bitmap, f.name, f.spoiler, Modifier.widthIn(max = 280.dp).heightIn(max = 300.dp).clip(RoundedCornerShape(12.dp))) { platform.saveAs(m.id, f.name) }
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { f?.let { platform.saveAs(m.id, it.name) } }) {

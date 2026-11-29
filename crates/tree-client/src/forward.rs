@@ -109,7 +109,7 @@ impl Session {
                 if !self.chat_on(to, "chat.media")? || (info.voice && !self.chat_on(to, "chat.voice")?) {
                     return Err(Error::Feature("LOCKED_BY_CHAT".into()));
                 }
-                let info = FileInfo { msg_id: new_id(), fwd: true, topic: None, ..info };
+                let info = FileInfo { msg_id: new_id(), fwd: true, topic: None, album: None, ..info };
                 let data = serde_json::to_vec(&info).expect("JSON");
                 let new = info.msg_id.clone();
                 self.queue_payload(to, &Payload::File(info.clone()), Some(&new), |s| {

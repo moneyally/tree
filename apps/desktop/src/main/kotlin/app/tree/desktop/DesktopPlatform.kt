@@ -132,6 +132,20 @@ class DesktopPlatform(private val model: AppModel, private val scope: CoroutineS
         onPicked(if (w < r.width) app.tree.shared.media.MediaEdit.scaleDown(r, w, h) else r, f.nameWithoutExtension)
     }
 
+    override fun pickPhotos(onPicked: (List<app.tree.ui.PickedPhoto>) -> Unit) {
+        val d = FileDialog(null as Frame?, t("사진 고르기", "Choose photos"), FileDialog.LOAD)
+        d.isMultipleMode = true
+        d.isVisible = true
+        val picked = d.files.take(10).mapNotNull { f ->
+            val r = DesktopMedia.load(f) ?: return@mapNotNull null
+            val (w, h) = app.tree.shared.media.MediaEdit.fit(r.width, r.height, 2560)
+            val small = if (w < r.width) app.tree.shared.media.MediaEdit.scaleDown(r, w, h) else r
+            app.tree.ui.PickedPhoto(small, f.nameWithoutExtension, f.readBytes(), f.name, java.nio.file.Files.probeContentType(f.toPath()) ?: "application/octet-stream")
+        }
+        if (picked.isEmpty()) { if (d.files.isNotEmpty()) model.notice(t("이 사진은 열 수 없어요", "Can't open this picture")); return }
+        onPicked(picked)
+    }
+
     override fun rasterBitmap(r: app.tree.shared.media.Raster) = DesktopMedia.toImage(r).toComposeImageBitmap()
     override fun encodeJpeg(r: app.tree.shared.media.Raster, quality: Float): ByteArray? = runCatching { DesktopMedia.jpeg(r, quality) }.getOrNull()
     override val textPainter = DesktopMedia.text

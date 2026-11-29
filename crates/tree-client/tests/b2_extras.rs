@@ -168,3 +168,32 @@ fn contact_card_and_delete_for_me() {
     assert!(alice.history(&g, 200).unwrap().iter().any(|m| m.id == id));
     assert!(bob.delete_for_me(&g, &id).is_err());
 }
+
+#[test]
+fn album_with_captions_and_spoiler() {
+    use tree_client::media::{new_album, SendOptions, Source};
+    let env = Env::new("b2album");
+    let (mut alice, mut bob, _c, g) = trio(&env);
+    let album = new_album();
+    let mut ids = vec![];
+    for i in 0..3 {
+        let o = SendOptions {
+            album: Some(album.clone()),
+            caption: (i == 0).then(|| "**산** 사진".to_string()),
+            caption_formatted: i == 0,
+            spoiler: i == 2,
+            ..Default::default()
+        };
+        ids.push(alice.send_media(&g, Source::Bytes(&[i as u8; 100]), &format!("p{i}.jpg"), "image/jpeg", &o).unwrap().msg_id);
+    }
+    bob.sync(0).unwrap();
+    let files: Vec<tree_client::FileInfo> = ids.iter().map(|id| serde_json::from_slice(find(&bob, &g, id).data.as_deref().unwrap()).unwrap()).collect();
+    assert!(files.iter().all(|f| f.album.as_deref() == Some(album.as_str())));
+    assert_eq!(files[0].caption.as_deref(), Some("**산** 사진"));
+    assert!(files[0].cfmt);
+    assert_eq!(files[1].caption, None);
+    assert!(files[2].spoiler && !files[0].spoiler);
+    // Too long a caption is refused.
+    let o = SendOptions { caption: Some("가".repeat(1025)), ..Default::default() };
+    assert!(alice.send_media(&g, Source::Bytes(b"x"), "x.jpg", "image/jpeg", &o).is_err());
+}

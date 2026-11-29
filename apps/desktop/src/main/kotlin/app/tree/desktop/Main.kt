@@ -29,14 +29,16 @@ fun main() = application {
         // (user.pc_screen_security, or an open chat that blocks screenshots).
         val excluded = DeviceProtection.desktopCaptureExcluded(state)
         LaunchedEffect(excluded) { DesktopProtection.apply(window, excluded) }
-        // App lock: five minutes without focus close the profile.
+        // App lock: away (no focus) for the Auto-lock time closes the profile
+        // (reference PasscodeActivity, AndroidUtilities.java:3568; Sessions.kt AutoLock).
         val focused = LocalWindowInfo.current.isWindowFocused
         LaunchedEffect(focused) {
             model.foreground = focused
-            if (focused) model.announceSeen()
+            if (focused) { model.cameBack(); model.inFront(); model.announceSeen() }
             if (!focused) {
-                delay(5 * 60 * 1000L)
-                model.lockIfEnabled()
+                model.wentAway()
+                val s = AutoLock.state.value
+                if (s > 0) { delay(s * 1000L + 1000); model.cameBack() }
             }
         }
         val platform = remember { DesktopPlatform(model, scope) }

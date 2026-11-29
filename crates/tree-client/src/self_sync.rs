@@ -43,7 +43,7 @@ pub(crate) const SELF_GROUP: &str = "self/group";
 const TS: &str = "sync/ts/";
 const SEEN: &str = "sync/seen/";
 /// Chat-list keys that sync (`organize.rs`).
-const EXACT: &[&str] = &["folders", "muted", "archived", "pinned"];
+const EXACT: &[&str] = &["folders", "muted", "archived", "pinned", crate::sessions::SESSION_TTL];
 /// User settings that stay per device.
 const NOT_SYNCED: &[&str] = &["feature/user.recovery_phrase", "feature/user.app_lock"];
 /// Entries per `settings` message.
@@ -63,7 +63,7 @@ pub struct SyncEntry {
 
 /// Whether app-data key `k` syncs between own devices.
 pub fn synced(k: &str) -> bool {
-    EXACT.contains(&k) || (k.starts_with("feature/") && !NOT_SYNCED.contains(&k))
+    EXACT.contains(&k) || (k.starts_with("feature/") && !NOT_SYNCED.contains(&k)) || k.starts_with(crate::sessions::DEVINFO)
 }
 
 fn now_ms() -> i64 {
@@ -109,6 +109,8 @@ impl Session {
     fn synced_keys(&self) -> Result<Vec<String>, Error> {
         let mut keys: Vec<String> = self.client.app_data_keys("feature/")?;
         keys.extend(EXACT.iter().map(|k| k.to_string()));
+        // Device descriptions for the Devices screen (sessions.rs).
+        keys.extend(self.client.app_data_keys(crate::sessions::DEVINFO)?);
         keys.extend(self.client.app_data_keys(SEEN)?.into_iter().map(|k| k[SEEN.len()..].to_string()));
         keys.retain(|k| synced(k));
         keys.sort();

@@ -202,7 +202,10 @@ private fun darkColors(colors: List<Long>): Boolean {
  */
 @Composable
 fun WallpaperBox(w: Wallpaper, photo: ImageBitmap?, modifier: Modifier = Modifier, phase: Int = 0, content: @Composable BoxScope.() -> Unit = {}) {
-    val reduce = Looks.state.collectAsState().value.reduceMotion
+    // Power Saving → Animations in Chats → Background rotation (LiteMode.FLAG_CHAT_BACKGROUND), or our own "reduce animations".
+    val lookNow = Looks.state.collectAsState().value
+    val saving = app.tree.shared.LiteMode.saving.collectAsState().value
+    val reduce = lookNow.reduceMotion || !app.tree.shared.LiteMode.on(lookNow, app.tree.shared.LiteMode.CHAT_BACKGROUND, saving)
     val anim = remember { Animatable(1f) }
     var from by remember { mutableStateOf(phase) }
     var to by remember { mutableStateOf(phase) }

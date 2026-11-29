@@ -17,6 +17,7 @@ mod groups;
 mod public;
 mod rich;
 mod rich_media;
+mod settings_b5;
 pub use bots::*;
 pub use groups::*;
 pub use public::*;

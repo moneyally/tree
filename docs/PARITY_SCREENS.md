@@ -62,7 +62,7 @@
 | 1 | `SettingsAccount` "Account" / `SettingsAccountInfo` | BLUE | ✅ | `AccountPage` |
 | 2 | `SettingsChat` "Chat Settings" / `SettingsChatInfo` | ORANGE | ✅ | `"chats"` → `LookPage` |
 | 3 | `SettingsPrivacySecurity` "Privacy and Security" | GREEN | ✅ | `"privacy"` |
-| 4 | `SettingsNotifications` "Notifications and Sounds" | RED | ✅(내용 빈약, 21장) | `"notifications"` |
+| 4 | `SettingsNotifications` "Notifications and Sounds" | RED | ✅ 11~13장 (B5) | `NotificationSettings.kt` |
 | 5 | `SettingsData` "Data and Storage" | BLUE_DEEP | ✅(내용 빈약, 25장) | `"data"` |
 | 6 | `SettingsFolders` "Chat Folders" | BLUE_ALT | ✅ | `"folders"` |
 | 7 | `SettingsDevices` "Devices" | CYAN | ✅ | `DevicesPage` |
@@ -115,7 +115,7 @@
 | `ChatListSwipeGesture` "Chat list swipe gesture": `SwipeSettingsPin` Pin / `SwipeSettingsRead` Read / `SwipeSettingsArchive` Archive / `SwipeSettingsMute` Mute / `SwipeSettingsDelete` Delete / `SwipeSettingsFolders` "Change Folder" + `ChatListSwipeGestureInfo` | | 🔴 | |
 | `AutoNightTheme` "Auto-Night Mode" → 밤 모드 화면(5장) | | 🟡 "기기 설정" 테마만 | `LookPage` |
 | `InappBrowser` "In-App Browser" | | 🔴 | |
-| `LiteMode` "Animations" / `LiteModeInfo` (60dp) → 절전 화면 | | 🟡 | `PowerPage` |
+| `LiteMode` "Animations" / `LiteModeInfo` (60dp) → 절전 화면 | | 🟡 절전 화면은 ✅(21장), 이 행은 설정 첫 화면 "절전"으로 | `PowerSettings.kt` |
 | `StickersName` "Stickers" / `StickersNameInfo2` "Manage stickers, emoji and reactions" → `StickersActivity` | | 🔴 (정원사 안내만) | `ChatScreen.kt` `StickerPanel` "+" 탭 |
 | 머리 `MediaAndSoundSettings`: `NextMediaTap` "Show next media on Tap", `RaiseToListen`, `RaiseToSpeak`, `PauseMusicOnRecord`, `PauseMusicOnMedia`, `MicrophoneForVoiceMessages` (Headset/Built-In) | | 🔴 | |
 | 머리 `OtherSettings`: `DirectShare` "Direct Share", `ShowSensitiveContent` "Show 18+ Content", `SendByEnter` "Send by Enter", `DistanceUnits` "Distance Units" | | 🟡 Enter로 보내기(PC만) ✅, 나머지 🔴 | `ChatHandlingCard` |
@@ -162,7 +162,7 @@
 | | `Passkey` "Passkeys" → `PasskeysActivity` (`PasskeyAdd`, `PasskeyTopInfo`, `PasskeyDeleteTitle`) | | 🔴 | |
 | | 로그인 이메일 `EmailLogin…` | | ⛔ | |
 | | `BlockedUsers` "Blocked Users" → `PrivacyUsersActivity` | msg2_block2 | 🟡 연락처 탭 아래 "차단한 사람" 목록, 설정 안 행 없음 | `People.kt` `ContactsScreen` |
-| | `SessionsTitle` "Active Sessions" (+ `SessionsSettingsInfo`) | msg2_devices | ✅ 기기 화면 | `DevicesPage` |
+| | `SessionsTitle` "Active Sessions" (+ `SessionsSettingsInfo`) | msg2_devices | ✅ 기기 화면(10장) | `SessionsSettings.kt` |
 | 개인정보 `PrivacyTitle` | `PrivacyPhone` "Phone Number" | | ⛔ | |
 | | `PrivacyLastSeen` "Last Seen & Online" | | 🟡 켬/끔(대칭) | `FeatureRow` `user.last_seen` |
 | | `PrivacyProfilePhoto` "Profile Photo" | | ✅ 대화상대/연락처/아무도 | `user.profile_photo_visibility` |
@@ -216,7 +216,7 @@
 | 만들기: `CreatePasscode`, `CreatePasscodeInfoPIN` "Please enter any 4 digits…", `ConfirmCreatePasscode`, PIN/비밀번호 전환 `PasscodeSwitchToPassword`/`PasscodeSwitchToPIN`, `PasscodeReinstallNotice` | 🟡 PIN·생체·잠금 문장 ✅, 화면 모양 다름(입력란 + 버튼) | android `DeviceScreens.kt` `AppLockSettings`, `UnlockOptions` |
 | `ChangePasscode` "Change Passcode" | 🟡 끄고 다시 켜기 | |
 | `UnlockFingerprint` "Unlock with Fingerprint" | ✅ | `bio_enable` |
-| `AutoLock` "Auto-lock" (끔/1분/5분/1시간/5시간) + `AutoLockInfo` | 🔴 (나가면 바로 잠김 고정) | `AppModel.lockIfEnabled` |
+| `AutoLock` "Auto-lock" (끔/1분/5분/1시간/5시간, 기본 1시간 SharedConfig.java:236) + `AutoLockInfo` | ✅ 기기에 저장, PC 창 포커스·안드로이드 onStop 기준 (안드로이드는 컴파일 못 해 봄 🟡) | `Sessions.kt` `AutoLock`, `SessionsSettings.kt` `AutoLockCard`, desktop `Main.kt` |
 | `ScreenCaptureHeader` "App Content in Task Switcher" / `ScreenCaptureShowContent` "Show Content" + `ScreenCaptureInfo` | ✅ | `user.app_switcher_blur` |
 | `DisablePasscode` "Turn Passcode Off" (빨강) | ✅ | `pin_disable` |
 | `PasscodeScreenHint` "Tap a lock icon on the chats page…" (대화 목록 머리에 자물쇠 아이콘) | 🔴 | |
@@ -241,12 +241,12 @@
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
 |---|---|---|
 | 위 그림 + `AuthAnotherClient` "Scan QR Code" (msg_qrcode) | ✅ "기기 연결 (QR 찍기)" | `DevicesPage` |
-| `CurrentSession` "Current session" (기기 이름·앱·위치·시각) | 🟡 "이 기기" + ID 앞 10자 | `DevicesPage` |
-| `TerminateAllSessions` "Terminate All Other Sessions" (빨강) + `ClearOtherSessionsHelp` | 🔴 | |
-| `OtherSessions` "Active sessions" 목록(기기 아이콘·이름·앱 버전·IP 위치·마지막 활동) | 🟡 목록·연결 해제 ✅, 이름·마지막 활동 🔴 | `DevicesPage` |
+| `CurrentSession` "Current session" (기기 이름·앱·위치·시각) | ✅ 이름·앱·버전·OS (위치·IP는 서버가 안 모아서 ⛔) | `SessionsSettings.kt` `SessionCell`, 엔진 `sessions.rs` (기기 설명은 내 기기끼리 self 그룹으로 암호화 동기화) |
+| `TerminateAllSessions` "Terminate All Other Sessions" (빨강) + `ClearOtherSessionsHelp` | ✅ 확인 대화상자·`AllSessionsTerminated` | `terminate_other_devices` |
+| `OtherSessions` "Active sessions" 목록(기기 아이콘·이름·앱 버전·IP 위치·마지막 활동) | ✅ 둥근 그라데이션 아이콘(SessionCell 색), 이름·앱·마지막 활동(시간 단위) / IP 위치 ⛔ | `SessionsSettings.kt` |
 | `LoginAttempts` "Incomplete login attempts" + `LoginAttemptsInfo` | 🔴 | |
-| `TerminateOldSessionHeader` "Automatically terminate old sessions" / `IfInactiveFor` | 🔴 | |
-| 세션 상세 시트: `Application`, `Location`, `IpAddress`, `AcceptSecretChats`, `AcceptCalls`, `TerminateSession` | 🔴 | |
+| `TerminateOldSessionHeader` "Automatically terminate old sessions" / `IfInactiveFor` | ✅ 1주/3개월/6개월/1년, 쓰는 기기가 하루 한 번 오래된 기기를 내보냄(기준은 서버가 함). 기본값은 기준 소스에 없음 → 6개월 | `sessions.rs` `terminate_inactive_devices` |
+| 세션 상세 시트: `Application`, `Location`, `IpAddress`, `AcceptSecretChats`, `AcceptCalls`, `TerminateSession` | 🟡 70dp 아이콘·이름 20·시각 13·`Application`·`TerminateSession`(+확인) ✅, 위치·IP ⛔(안 모음), 비밀 대화·통화 받기 🔴(기능 없음) | `SessionSheet` |
 | 웹 로그인 `OtherWebSessions`, `TerminateAllWebSessions` | ⛔ | |
 | (우리만) 6자리 확인 숫자 안내 | ✅ | `DevicesPage` Caption |
 
@@ -256,35 +256,35 @@
 
 | 구역 | 항목 (키 = English) | 우리 상태 |
 |---|---|---|
-| 계정 | `AllAccounts` "All Accounts" / `ShowNotificationsForInfo` | 🔴 |
-| `NotificationsForChats` | `NotificationsPrivateChats` "Private Chats" (msg_openprofile) → 12장 | 🔴 |
-| | `NotificationsGroups` "Groups" (msg_groups) | 🔴 |
-| | `NotificationsChannels` "Channels" (msg_channel) | 🔴 |
-| | `NotificationStories` "Stories" (msg_menu_stories) | 🔴 |
-| | `NotificationReactions` "Reactions" (`NotificationReactionsMessages`/`…Stories`) | 🔴 |
-| 통화 `VoipNotificationSettings` | `Vibrate`, `VoipSettingsRingtone` "Ringtone" | 🔴 |
-| 배지 `BadgeNumber` "Badge Counter" | `BadgeNumberShow` "Enabled", `BadgeNumberMutedChats` "Include Muted Chats", `BadgeNumberUnread` "Count Unread Messages" | 🟡 탭 배지는 알림 끈 대화 빼고 셈(설정 없음) — `AppRoot.kt` `FloatingTabBar` |
-| 앱 안 `InAppNotifications` | `InAppSounds`, `InAppVibrate`, `InAppPreview`, `InChatSound` "In-Chat Sounds", `InAppPopup` (구판 Android) | 🔴 |
-| 이벤트 `Events` | `ContactJoined` "Contact joined …", `PinnedMessages` "Pinned Messages" | 🔴 |
-| 기타 `NotificationsOther` | `NotificationsService` "Keep-Alive Service", `NotificationsServiceConnection` "Background Connection", `RepeatNotifications` | 🟡 UnifiedPush로 대신(`Push.kt`) |
-| 초기화 `Reset` | `ResetAllNotifications` "Reset All Notifications" / `UndoAllCustom` | 🔴 |
+| 계정 | `AllAccounts` "All Accounts" / `ShowNotificationsForInfo` | ⛔ 계정 여러 개 없음 (기준도 계정 2개 이상일 때만) |
+| `NotificationsForChats` | `NotificationsPrivateChats` "Private Chats" (msg_openprofile) → 12장 | ✅ 64dp 행·회색 아이콘·켬/끔/예외 수·스위치(예외 있으면 `NotificationsExceptionsAlert`), PC 알림에 적용 |
+| | `NotificationsGroups` "Groups" (msg_groups) | ✅ |
+| | `NotificationsChannels` "Channels" (msg_channel) | ✅ |
+| | `NotificationStories` "Stories" (msg_menu_stories) | 🟡 설정만 저장 (스토리 기능 없음) |
+| | `NotificationReactions` "Reactions" (`NotificationReactionsMessages`/`…Stories`) | 🟡 설정만 저장 (반응 알림 이벤트 없음) |
+| 통화 `VoipNotificationSettings` | `Vibrate`, `VoipSettingsRingtone` "Ringtone" | 🟡 저장만 (통화 기능 없음) |
+| 배지 `BadgeNumber` "Badge Counter" | `BadgeNumberShow` "Enabled", `BadgeNumberMutedChats` "Include Muted Chats", `BadgeNumberUnread` "Count Unread Messages" | ✅ 규칙 `Notify.badge`(NotificationsController.java:1787), PC 작업 표시줄 배지(지원하는 OS만: macOS), 안드로이드 런처 배지 🔴. 앱 안 탭 배지는 그대로 |
+| 앱 안 `InAppNotifications` | `InAppSounds`, `InAppVibrate`, `InAppPreview`, `InChatSound` "In-Chat Sounds", `InAppPopup` (구판 Android) | ✅ 소리·미리보기·대화방 안 소리는 PC에서 동작(시스템 삐 소리), 진동·팝업은 저장만 🟡 |
+| 이벤트 `Events` | `ContactJoined` "Contact joined …", `PinnedMessages` "Pinned Messages" | 🟡 고정 메시지 알림 ✅(`TreeEvent.Pinned`), 연락처 가입은 저장만(가입 알림 이벤트 없음) |
+| 기타 `NotificationsOther` | `NotificationsService` "Keep-Alive Service", `NotificationsServiceConnection` "Background Connection", `RepeatNotifications` | 🟡 화면·저장 ✅(기본 끔/끔/60분), 실제 동작은 UnifiedPush(`Push.kt`) — 안드로이드 연결 🔴 |
+| 초기화 `Reset` | `ResetAllNotifications` "Reset All Notifications" / `UndoAllCustom` | ✅ 확인 → 기기 설정 기본값 + 모든 음소거 해제 |
 | (우리) | 알림에 내용 보이기 `user.notification_content` | ✅ (≈ 12장 `MessagePreview`) |
 
 ## 12. 종류별 알림 `NotificationsCustomSettingsActivity`
 | 항목 | 우리 상태 |
 |---|---|
-| 켬 스위치, `MessagePreview` "Message Preview", `NotificationShowSenderNames` "Show Senders Name" | 🟡 미리보기만 전체 설정으로 |
-| `Sound`, `Vibrate`, `NotificationsImportance` "Importance"(High/Urgent/Low/Medium), `PopupNotification` | 🔴 |
-| 스토리: `NotifyMeAboutNewStories`, `NotifyMeAboutImportantStories` | 🔴 |
-| 반응: `NotifyAboutReactionsFromEveryone`/`…Contacts` | 🔴 |
-| 예외 `NotificationsAddAnException` "Add an Exception", `NotificationsDeleteAllException`, 빈 화면 `NoExceptions` | 🔴 |
+| 켬 스위치, `MessagePreview` "Message Preview", `NotificationShowSenderNames` "Show Senders Name" | ✅ 종류별, PC 알림에 적용 (`NotificationSettings.kt` `NotifyTypePage`) |
+| `Sound`, `Vibrate`, `NotificationsImportance` "Importance"(High/Urgent/Low/Medium), `PopupNotification` | 🟡 더 보기/간단히·LED 색·진동·팝업·중요도 화면 ✅, 소리는 기본값/소리 없음(PC 삐 소리) ✅, 진동·중요도·LED·팝업은 안드로이드 몫이라 저장만 |
+| 스토리: `NotifyMeAboutNewStories`, `NotifyMeAboutImportantStories` | 🟡 저장만 |
+| 반응: `NotifyAboutReactionsFromEveryone`/`…Contacts` | 🟡 저장만 |
+| 예외 `NotificationsAddAnException` "Add an Exception", `NotificationsDeleteAllException`, 빈 화면 `NoExceptions` | ✅ 대화 고르기 → 새 예외 화면, 예외 행(사진·Custom/Muted/In 5 hours), 모두 삭제(+확인) |
 
 ## 13. 대화 하나의 알림 `ProfileNotificationsActivity` + 대화 안 알림 팝업 `ChatNotificationsPopupWrapper`
 | 항목 | 우리 상태 | 우리 위치 |
 |---|---|---|
 | 팝업: `SoundOff` "Disable sound"/`SoundOn`, `MuteFor1h` "Mute for 1 hour", `MuteForPopup` "Mute for..."(날짜 고르기), `NotificationsCustomize` "Customize", `MuteNotifications` "Mute forever", `UnmuteNotifications` "Unmute" | 🟡 1시간/8시간/1주/계속 대화상자, 소리만 끄기·직접 기간 🔴 | `ChatExtras.kt` `MuteDialog`, `muteLabel` |
-| 화면: `Notifications`, `MessagePreview`, `Sound`, `Vibrate`, `NotificationsImportance`, `SmartNotifications`, `ProfilePopupNotification`, `NotificationsLed`, `VoipSettingsRingtone`, `StoriesSoundEnabled`, `ResetCustomNotifications` | 🔴 | |
-| 소리 고르기 `NotificationsSoundActivity` (기본·시스템·올린 소리, 5초 이하 `ringtoneDurationMax`=5) | 🔴 | |
+| 화면: `Notifications`, `MessagePreview`, `Sound`, `Vibrate`, `NotificationsImportance`, `SmartNotifications`, `ProfilePopupNotification`, `NotificationsLed`, `VoipSettingsRingtone`, `StoriesSoundEnabled`, `ResetCustomNotifications` | 🟡 순서대로 ✅ (미리보기·소리는 PC에 적용, 나머지 저장만, 똑똑한 알림 규칙은 아직 안 씀, 스토리 행 없음) — 대화 정보 "알림" 행에서 | `ChatNotifyPage`, `ChatNotifyRow` |
+| 소리 고르기 `NotificationsSoundActivity` (기본·시스템·올린 소리, 5초 이하 `ringtoneDurationMax`=5) | 🟡 시스템 소리 "소리 없음"/"기본값"만, 시스템 목록·올린 소리 🔴 | `SoundDialog` |
 
 ---
 
@@ -292,40 +292,40 @@
 
 | 구역 | 항목 (키 = English) | 타일 | 우리 상태 | 우리 위치 |
 |---|---|---|---|---|
-| 사용량 `DataUsage` "Disk and network usage" | `StorageUsage` "Storage Usage" → 15장 | 4F85F6→3568E8 | 🔴 ("지금 정리하기"만) | `SettingsPage("data")` |
-| | `NetworkUsage` "Data Usage" → 16장 | 55CA47→27B434 | 🔴 | |
+| 사용량 `DataUsage` "Disk and network usage" | `StorageUsage` "Storage Usage" → 15장 | 4F85F6→3568E8 | ✅ 크기 표시 | `DataStorageSettings.kt` `DataPage` |
+| | `NetworkUsage` "Data Usage" → 16장 | 55CA47→27B434 | 🟡 행 ✅, 화면은 "아직 안 셈" | `DataUsagePage` |
 | | `StoragePath` "Storage Path" (SD카드 있을 때) | F09F1B→E18A11 | 🔴 | |
-| `AutomaticMediaDownload` | `WhenUsingMobileData`, `WhenConnectedOnWiFi`, `WhenRoaming` → 17장, `ResetAutomaticMediaDownload` | | 🟡 하나의 선택(와이파이/와이파이+모바일/안 함) | `user.auto_download` |
-| `SaveToGallerySettings` "Save to Gallery" | `SaveToGalleryPrivate`, `SaveToGalleryGroups`, `SaveToGalleryChannels` → 18장 | | 🔴 | |
-| `Streaming` | `EnableStreaming` "Stream Videos and Audio Files" | | 🔴 | |
-| `Calls` | `VoipUseLessData` "Use less data for calls" | | 🔴 | |
-| `Proxy` | `ProxySettings` "Proxy Settings" → 19장 | | 🔴 | |
+| `AutomaticMediaDownload` | `WhenUsingMobileData`, `WhenConnectedOnWiFi`, `WhenRoaming` → 17장, `ResetAutomaticMediaDownload` | | ✅ 망별 프리셋(모바일=보통, 와이파이=높음, 로밍=낮음) + 요약 "Photos, Videos (10 MB)…" + 초기화(기본과 다를 때만). 엔진 `user.auto_download` 옵션을 프리셋에 맞춤, 로밍은 플랫폼이 알려 줘야(안드로이드 🔴) | `DataSettings.kt`, `DataPage` |
+| `SaveToGallerySettings` "Save to Gallery" | `SaveToGalleryPrivate`, `SaveToGalleryGroups`, `SaveToGalleryChannels` → 18장 | | 🟡 화면·저장 ✅, 실제 갤러리 저장은 안드로이드 몫 🔴 | `SaveGalleryPage` |
+| `Streaming` | `EnableStreaming` "Stream Videos and Audio Files" | | 🟡 저장만 (스트리밍 재생 없음) | |
+| `Calls` | `VoipUseLessData` "Use less data for calls" | | 🟡 저장만 (통화 없음) | |
+| `Proxy` | `ProxySettings` "Proxy Settings" → 19장 | | 🔴 행만(준비 중) | |
 | | `PrivacyDeleteCloudDrafts` "Delete All Cloud Drafts" | | ⛔ 초안은 기기에만 | |
-| (우리) | 저장 공간 자동 정리, 지금 정리하기 | | ✅ | `user.storage_clean` |
+| (우리) | 저장 공간 자동 정리, 지금 정리하기 | | ✅ 저장 공간 사용량 화면 맨 아래로 옮김 | `user.storage_clean` |
 
 ## 15. 저장공간 사용량 `CacheControlActivity` (+ `KeepMediaPopupView`, `CacheChatsExceptionsFragment`)
 | 항목 | 우리 상태 |
 |---|---|
-| 원형 그래프 + `StorageUsageTelegram` "… uses %s of your device storage." | 🔴 |
-| 종류별 체크: `LocalPhotoCache`, `LocalVideoCache`, `LocalDocumentCache`, `LocalMusicCache`, `LocalAudioCache` "Voice messages", `LocalStoriesCache`, `LocalStickersCache` "Stickers & Emoji", `LocalProfilePhotosCache`, `LocalMiscellaneousCache`, `LocalLogsCache`, `LocalOther` → `ClearCache` "Clear Cache" | 🔴 |
-| `AutoDeleteCachedMedia` "Auto-remove cached media": `PrivateChats`/`GroupChats`/`CacheChannels`/`CacheStories` 각각 기간(`KeepMediaForever`…) + 예외 `AddAnException` | 🟡 전체 자동 정리 하나 | 
-| `MaxCacheSize` "Maximum cache size" 슬라이더 + `MaxCacheSizeInfo` | 🔴 |
-| `ClearLocalDatabase` "Clear Local Database" | 🔴 |
+| 원형 그래프 + `StorageUsageTelegram` "… uses %s of your device storage." | ✅ 고른 종류만 그래프(statisticChartLine 색, 낮/밤) |
+| 종류별 체크: `LocalPhotoCache`, `LocalVideoCache`, `LocalDocumentCache`, `LocalMusicCache`, `LocalAudioCache` "Voice messages", `LocalStoriesCache`, `LocalStickersCache` "Stickers & Emoji", `LocalProfilePhotosCache`, `LocalMiscellaneousCache`, `LocalLogsCache`, `LocalOther` → `ClearCache` "Clear Cache" | 🟡 사진·동영상·문서·음악·음성 + 비율·크기 + 캐시 지우기(+`CacheWasCleared`) ✅ (엔진 `storage_usage.rs`), 스토리·스티커·프로필 사진·기타·로그 🔴(따로 캐시 안 함) |
+| `AutoDeleteCachedMedia` "Auto-remove cached media": `PrivateChats`/`GroupChats`/`CacheChannels`/`CacheStories` 각각 기간(`KeepMediaForever`…) + 예외 `AddAnException` | ✅ 4행(기본 계속/1개월/1주/2일), 1일·2일·1주·1개월·안 함, 동기화할 때 시간마다 적용 / 대화별 예외 🔴 (기준: "열어 보지 않은" 기간, 우리: 받은 뒤 기간) | 
+| `MaxCacheSize` "Maximum cache size" 슬라이더 + `MaxCacheSizeInfo` | ✅ 기기 크기에 따른 2/5/16/32 GB·제한 없음, 넘으면 오래된 것부터 |
+| `ClearLocalDatabase` "Clear Local Database" | ⛔ 기록이 기기에만 있어서 지우면 되돌릴 수 없음 (기준도 지금은 숨김: CacheControlActivity.java:2645 주석) |
 
 ## 16. 데이터 사용량 `DataUsage2Activity`
 | 항목 | 우리 상태 |
 |---|---|
-| 탭 `NetworkUsageAllTab` All / `NetworkUsageMobileTab` Mobile / `NetworkUsageWiFiTab` Wi-Fi / `NetworkUsageRoamingTab` Roaming, 원형 그래프, 종류별(사진·영상·파일·음악·음성·메시지·통화) `BytesSent`/`BytesReceived`, `ResetStatistics` | 🔴 |
+| 탭 `NetworkUsageAllTab` All / `NetworkUsageMobileTab` Mobile / `NetworkUsageWiFiTab` Wi-Fi / `NetworkUsageRoamingTab` Roaming, 원형 그래프, 종류별(사진·영상·파일·음악·음성·메시지·통화) `BytesSent`/`BytesReceived`, `ResetStatistics` | 🔴 엔진이 망별 바이트를 안 셈 (빈 화면만) |
 
 ## 17. 자동 다운로드 한 종류 `DataAutoDownloadActivity`
 | 항목 | 우리 상태 |
 |---|---|
-| `AutoDownloadMedia` 켬, 프리셋 `AutoDownloadDataUsage` (낮음/보통/높음), `AutoDownloadTypes` | 🔴 |
-| `AutoDownloadPhotosTitle`/`…VideosTitle`/`…FilesTitle` → 각각 `AutodownloadContacts`, `AutodownloadPrivateChats`, `AutodownloadGroupChats`, `AutodownloadChannels` + 최대 크기 `AutoDownloadMaxVideoSize`/`AutoDownloadMaxFileSize` + `AutoDownloadPreloadVideo`, `AutoDownloadPreloadMusic` | 🟡 "연락처가 보낸 파일만"으로 고정 |
-| `AutoDownloadAudioInfo` "Voice messages are tiny, so they're always downloaded automatically." | ✅ 같은 동작 여부 확인 필요 |
+| `AutoDownloadMedia` 켬, 프리셋 `AutoDownloadDataUsage` (낮음/보통/높음), `AutoDownloadTypes` | ✅ 켬/끔 + 꺼졌을 때 안내, 낮음/보통/높음(+사용자 지정) 슬라이더 (`AutoDownloadPage`) |
+| `AutoDownloadPhotosTitle`/`…VideosTitle`/`…FilesTitle` → 각각 `AutodownloadContacts`, `AutodownloadPrivateChats`, `AutodownloadGroupChats`, `AutodownloadChannels` + 최대 크기 `AutoDownloadMaxVideoSize`/`AutoDownloadMaxFileSize` + `AutoDownloadPreloadVideo`, `AutoDownloadPreloadMusic` | ✅ 종류별 대화상자(4종 대화 체크·기준 크기 슬라이더 500KB~2000MB·미리 받기 저장), 요약 문구 그대로 / 엔진 안전 규칙상 모르는 사람 파일은 여전히 안 받음, 미리 받기는 저장만 🟡 |
+| `AutoDownloadAudioInfo` "Voice messages are tiny, so they're always downloaded automatically." | ✅ 음성은 프리셋과 상관없이 받음 (`DataRules.wants`) |
 
 ## 18. 갤러리 저장 `SaveToGallerySettingsActivity`
-| `SaveToGalleryPhotos` Photos, `SaveToGalleryVideos` Videos + 최대 크기, 예외 `AddException`/`EditException`/`DeleteException` | 🔴 |
+| `SaveToGalleryPhotos` Photos, `SaveToGalleryVideos` Videos + 최대 크기, 예외 `AddException`/`EditException`/`DeleteException` | 🟡 사진·동영상·최대 크기(512KB~4000MB, 기준 70% 지점 100MB) 화면·저장 ✅, 갤러리 저장 동작·예외 🔴 |
 |---|---|
 
 ## 19. 프록시 `ProxyListActivity` / `ProxySettingsActivity`
@@ -358,14 +358,14 @@
 
 | 항목 (키 = English) | 아이콘 | 우리 상태 |
 |---|---|---|
-| `LiteBatteryTitle` "Low power mode" 슬라이더: `LiteBatteryAlwaysDisabled` / `LiteBatteryWhenBelow` "When below %s" / `LiteBatteryAlwaysEnabled` + `LiteBatteryInfo*` | | 🔴 |
-| `LiteOptionsTitle` "Power saving options": `LiteOptionsStickers` "Animated Stickers" (하위: `LiteOptionsAutoplayKeyboard`, `LiteOptionsAutoplayChat`) | msg2_sticker | 🔴 (움직이는 스티커 없음) |
-| `LiteOptionsEmoji` "Animated Emoji" (하위: 키보드·반응 메뉴·대화) | msg2_smile_status | 🔴 |
-| `LiteOptionsChat` "Animations in Chats" | msg2_ask_question | 🟡 "애니메이션 줄이기" 하나로 | 
-| `LiteOptionsCalls` "Animations in Calls" | | 🔴 |
-| `LiteOptionsAutoplayVideo` "Autoplay Videos", `LiteOptionsAutoplayGifs` "Autoplay GIFs" | | 🔴 |
-| `LiteOptionsParticles` "Particles", `LiteSmoothTransitions` "Enable Smooth Transitions" | | 🔴 |
-| (우리) "애니메이션 줄이기"(입력 중 점·부드러운 스크롤) | | ✅ `LookSettings.kt` `PowerPage` |
+| `LiteBatteryTitle` "Low power mode" 슬라이더: `LiteBatteryAlwaysDisabled` / `LiteBatteryWhenBelow` "When below %s" / `LiteBatteryAlwaysEnabled` + `LiteBatteryInfo*` | | ✅ 기본 10%, 켜지면 모든 항목 끔·바꾸기 막음(`LiteBatteryRestricted`), PC는 리눅스 노트북 배터리 읽음, 안드로이드 BatteryManager |
+| `LiteOptionsTitle` "Power saving options": `LiteOptionsStickers` "Animated Stickers" (하위: `LiteOptionsAutoplayKeyboard`, `LiteOptionsAutoplayChat`) | msg2_sticker | 🟡 화면·n/m·펼치기 ✅, 저장만 (움직이는 스티커 없음) |
+| `LiteOptionsEmoji` "Animated Emoji" (하위: 키보드·반응 메뉴·대화) | msg2_smile_status | 🟡 저장만 |
+| `LiteOptionsChat` "Animations in Chats" (하위 배경 회전·주제 옆 메뉴·스포일러·흐림·확대·먼지 삭제) | msg2_ask_question | 🟡 "배경 회전" ✅ 대화 배경 그라데이션 움직임에 적용(`Wallpapers.kt` `WallpaperBox`), 나머지 저장만 (해당 효과 없음) |
+| `LiteOptionsCalls` "Animations in Calls" | | 🟡 저장만 |
+| `LiteOptionsAutoplayVideo` "Autoplay Videos", `LiteOptionsAutoplayGifs` "Autoplay GIFs" | | 🟡 저장만 (자동 재생 없음) |
+| `LiteOptionsParticles` "Particles", `LiteSmoothTransitions` "Enable Smooth Transitions" | | 🟡 저장만 (화면 전환 애니메이션 없음) |
+| (우리) "애니메이션 줄이기"(입력 중 점·배경) | | ✅ 절전 화면 맨 아래 "Secretgram" 묶음 (`PowerSettings.kt`) |
 
 ## 22. 언어 `LanguageSelectActivity`
 | 항목 | 우리 상태 | 우리 위치 |
@@ -681,7 +681,7 @@
 | 비즈니스 영업시간·위치 | 💰 | |
 | 메모 `note` (연락처 메모 `AddNotes`) | 🔴 | |
 | 개인 채널 행 | 🔴 | |
-| `Notifications` 행(액션 단추 없을 때) | 🟡 | |
+| `Notifications` 행(액션 단추 없을 때) | ✅ 대화 정보 "알림" 행 → 13장 | `ChatNotifyRow` |
 | 비밀 대화: `MessageLifetime` "Self-Destruct Timer", `EncryptionKey` "Encryption Key" | ✅ 안전 번호(숫자·QR) / 🟡 사라지는 메시지 | `SafetyScreen`, 대화방 설정 |
 | `Unblock` 행 | ✅ 차단/차단 해제 행 | `ChatInfoScreen` |
 | `AddToContacts` "Add to contacts" | 🔴 (연락처는 대화로 생김) | |
@@ -705,7 +705,7 @@
 | 액션 단추: Message/`ProfileActionsDiscuss`, Mute, `ProfileActionsVoiceChat` Voice Chat, `ProfileActionsJoin` Join, `ProfileActionsLeave` Leave, Report | 🟡 4개 | `InfoAction` |
 | `DescriptionPlaceholder` 설명 | 🔴 | |
 | 공개 링크(t.me/…) / `AttachLocation` 위치 | 🔴 (공개 공간은 따로) | |
-| `Notifications` | 🟡 | |
+| `Notifications` | ✅ 대화 정보 "알림" 행 → 13장 | `ChatNotifyRow` |
 | 멤버 머리 `ChannelMembers` + `AddMember` "Add Member" + 멤버 목록(직함 "owner"/"admin", 접속 상태) | ✅ 멤버 탭 | `ChatInfoScreen` MEMBERS |
 | 관리자에게: `SubscribeRequests`, `ChannelAdministrators`, `ChannelBlacklist` "Removed Users", `ChannelAdminSettings` | 🟡 관리 카드(역할·환영·기록·봇·링크) | `GroupAdmin.kt` `AdminCard` |
 | 더보기: `EditInfo`(연필 → 30장), `SearchMembers`, `StartVoipChat`, `Statistics`, `OpenChannelArchiveStories`, `AddShortcut`, `LeaveMega` "Leave Group", `DeleteMega` "Delete Group", `DeleteAndExit` | 🟡 이름 바꾸기(연필), 나가기 | `ChatInfoScreen` rename |
@@ -890,12 +890,12 @@
 ## 42. 연락처 탭 `ContactsActivity` (+ `ContactsAdapter`, `ContactAddActivity`, `NewContactBottomSheet`)
 | 항목 (키 = English) | 타일 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
-| 제목 `Contacts`, 검색 `SearchContacts`, 정렬 단추 `AccDescrContactSorting` (`SortedByName`/`SortedByLastSeen`) | | 🟡 제목·검색 ✅, 정렬 🔴 | `People.kt` `ContactsScreen` |
+| 제목 `Contacts`, 검색 `SearchContacts`, 정렬 단추 `AccDescrContactSorting` (`SortedByName`/`SortedByLastSeen`) | | ✅ 정렬 단추(다른 순서 아이콘), 기본 마지막 접속 순(SharedConfig.sortContactsByName=false), 기기에 저장 / 이름순 글자 구역 🔴 | `ContactsSort.kt`, `ContactsScreen` |
 | `InviteFriends` "Invite Friends" | 1CA5ED→1488E1 | 🔴 | |
 | `RecentCalls` "Recent calls" | 55CA47→27B434 | 🔴 | |
 | (새 메시지 고르기에선) `NewGroup` "New Group", `NewChannel` "New Channel", `NewSecretChat` | | 🟡 FAB 메뉴로 | `ChatListScreen` |
 | 스토리 줄(연락처 위) + 길게 `NotificationsStoryMute`, `ShowInChats`, `Hide` | | 🔴 | |
-| 연락처 행(사진 46~50dp, 이름, 접속 상태) | | 🟡 이름·확인 배지(접속 상태 🔴) | `ContactsScreen` |
+| 연락처 행(사진 46~50dp, 이름, 접속 상태) | | ✅ 이름·확인 배지·접속 상태(1:1 대화의 last seen, 온라인은 파랑) | `ContactsScreen` |
 | 연락처 길게: `SendMessage`, `OpenProfile`, 여러 개 `Delete` (`DeleteContactTitle`) | | 🔴 | |
 | 새 연락처 단추(FAB) → `NewContact`: `FirstName`, `LastName`, 전화, `AddNotes` | | ⛔ 전화 대신 QR·아이디 | `SettingsRow` "QR로 친구 추가", "아이디로 찾기" |
 | 연락처 편집 `EditContact`: 이름 바꾸기, `SuggestUserPhoto`, `UserSetPhoto`, `ResetToOriginalPhoto`, `UserSuggestBirthday` | | 🔴 | |

@@ -110,7 +110,7 @@ class TreeNav {
 @Composable
 fun TreeUi(model: AppModel, platform: TreePlatform, nav: TreeNav, dark: Boolean? = null) {
     val state by model.state.collectAsState()
-    remember(platform.profilePath) { app.tree.shared.Looks.open(platform.profilePath) }
+    remember(platform.profilePath) { app.tree.shared.Looks.open(platform.profilePath); openDeviceSettings(platform.profilePath) }
     val look by app.tree.shared.Looks.state.collectAsState()
     val system = androidx.compose.foundation.isSystemInDarkTheme()
     val density = androidx.compose.ui.platform.LocalDensity.current

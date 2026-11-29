@@ -19,6 +19,9 @@ import androidx.compose.runtime.getValue
 import app.tree.shared.AppModel
 import app.tree.shared.DeviceProtection
 import app.tree.shared.UiState
+import app.tree.shared.cameBack
+import app.tree.shared.inFront
+import app.tree.shared.wentAway
 import kotlinx.coroutines.launch
 import uniffi.tree_ffi.NetworkKind
 
@@ -42,6 +45,10 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.signedIn) {
                 if (state.signedIn) {
                     model.downloadDir = cacheDir.resolve("downloads")
+                    // Devices screen: what this phone is (Sessions.kt).
+                    model.sessions.thisDevice = app.tree.shared.ThisDevice(Build.MODEL ?: "Android", "Android", Build.VERSION.RELEASE ?: "", "Secretgram Android", "1.0.0")
+                    // Power Saving → Low power mode reads the battery (LiteMode.kt).
+                    app.tree.shared.LiteMode.battery = { (getSystemService(BATTERY_SERVICE) as? android.os.BatteryManager)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 } }
                     model.setNetwork(networkKind())
                     model.loadFeatures()
                     askForNotifications()
@@ -110,11 +117,20 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    // App lock: leaving the app closes the profile when user.app_lock is on.
+    // App lock: away for the Auto-lock time closes the profile when user.app_lock
+    // is on (reference PasscodeActivity / LaunchActivity.java:8434-8438: a timer
+    // while in the background, checked again on return).
     override fun onStop() {
         super.onStop()
         model.foreground = false
-        lifecycleScope.launch { model.lockIfEnabled() }
+        model.wentAway()
+        val s = app.tree.shared.AutoLock.state.value
+        if (s > 0) lifecycleScope.launch { kotlinx.coroutines.delay(s * 1000L + 1000); model.cameBack() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { model.cameBack(); model.inFront() }
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -39,7 +39,7 @@ impl MlsExporter for Exported<'_> {
     type Error = BadLength;
     fn export_secret(&self, label: &str, _context: &[u8], len: usize) -> Result<Vec<u8>, BadLength> {
         // The caller exported exactly this label (with the call id as
-        // context, docs/PROTOCOL.md 8.17).
+        // context, docs/PROTOCOL.md 8.18).
         debug_assert_eq!(label, "SFrame 1.0 Base Key");
         if self.0.len() != len {
             return Err(BadLength);

@@ -50,11 +50,15 @@ pub struct LinkConfig {
     /// How long to wait for server-reflexive and relayed candidates before
     /// the offer or answer goes out.
     pub gather: Duration,
+    /// A link to the group call relay (`tree-sfu`): frames go on one
+    /// data channel `sframe` (unordered, no retransmits), each prefixed with
+    /// its kind (0 audio, 1 video), instead of RTP.
+    pub sfu: bool,
 }
 
 impl Default for LinkConfig {
     fn default() -> Self {
-        LinkConfig { offerer: true, video: false, relay_only: false, bind: IpAddr::from([0, 0, 0, 0]), announce: Vec::new(), stun: Vec::new(), turn: Vec::new(), gather: Duration::from_millis(1500) }
+        LinkConfig { offerer: true, video: false, relay_only: false, bind: IpAddr::from([0, 0, 0, 0]), announce: Vec::new(), stun: Vec::new(), turn: Vec::new(), gather: Duration::from_millis(1500), sfu: false }
     }
 }
 
@@ -140,6 +144,7 @@ struct Driver {
     pending: Option<SdpPendingOffer>,
     audio: Option<Mid>,
     video: Option<Mid>,
+    channel: Option<str0m::channel::ChannelId>,
     connected: bool,
     remote_ips: Vec<IpAddr>,
 }
@@ -174,6 +179,7 @@ impl Driver {
             pending: None,
             audio: None,
             video: None,
+            channel: None,
             connected: false,
             remote_ips: Vec::new(),
         }
@@ -229,11 +235,20 @@ impl Driver {
 
     fn make_offer(&mut self) -> Result<(), Error> {
         let mut change = self.rtc.sdp_api();
-        let a = change.add_media(MediaKind::Audio, Direction::SendRecv, None, None, None);
-        let v = self.cfg.video.then(|| change.add_media(MediaKind::Video, Direction::SendRecv, None, None, None));
+        if self.cfg.sfu {
+            change.add_channel_with_config(str0m::channel::ChannelConfig {
+                label: "sframe".into(),
+                ordered: false,
+                reliability: str0m::channel::Reliability::MaxRetransmits { retransmits: 0 },
+                ..Default::default()
+            });
+        } else {
+            let a = change.add_media(MediaKind::Audio, Direction::SendRecv, None, None, None);
+            let v = self.cfg.video.then(|| change.add_media(MediaKind::Video, Direction::SendRecv, None, None, None));
+            self.audio = Some(a);
+            self.video = v;
+        }
         let (offer, pending) = change.apply().ok_or_else(|| Error::Net("no offer".into()))?;
-        self.audio = Some(a);
-        self.video = v;
         self.pending = Some(pending);
         self.sdp_sent = true;
         self.emit(LinkEvent::LocalSdp { kind: "offer".into(), sdp: offer.to_sdp_string() });
@@ -280,6 +295,22 @@ impl Driver {
     }
 
     fn handle_cmd(&mut self, cmd: LinkCmd) -> Result<bool, Error> {
+        if self.cfg.sfu {
+            let framed = match &cmd {
+                LinkCmd::Audio(d, _) => Some((0u8, d.clone())),
+                LinkCmd::Video(d, _) => Some((1u8, d.clone())),
+                _ => None,
+            };
+            if let Some((kind, d)) = framed {
+                if let Some(mut ch) = self.channel.and_then(|id| self.rtc.channel(id)) {
+                    let mut buf = Vec::with_capacity(d.len() + 1);
+                    buf.push(kind);
+                    buf.extend_from_slice(&d);
+                    let _ = ch.write(true, &buf);
+                }
+                return Ok(true);
+            }
+        }
         match cmd {
             LinkCmd::RemoteSdp(s) => self.on_remote_sdp(&s)?,
             LinkCmd::RemoteCandidate(s) => {
@@ -363,6 +394,12 @@ impl Driver {
                         }
                     }
                     Event::KeyframeRequest(_) => self.emit(LinkEvent::KeyframeWanted),
+                    Event::ChannelOpen(id, _) => self.channel = Some(id),
+                    Event::ChannelData(d) if self.cfg.sfu && !d.data.is_empty() => match d.data[0] {
+                        0 => self.emit(LinkEvent::Audio(d.data[1..].to_vec())),
+                        1 => self.emit(LinkEvent::Video(d.data[1..].to_vec())),
+                        _ => {}
+                    },
                     _ => {}
                 },
             }

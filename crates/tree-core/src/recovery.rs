@@ -139,6 +139,104 @@ pub fn recovery_message(auth_pub: &[u8; 32], revoke_others: bool, ts: i64) -> Ve
     m
 }
 
+// --- Two-step verification: a recovery password (wave A3) ---
+//
+// The reference's "Two-Step Verification" adds a password to the login code.
+// Secretgram's login on a new device is the recovery phrase, so the password
+// is added to the phrase: with a password set, the recovery key comes from
+// both, and the phrase alone no longer recovers the account.
+//
+// ```text
+// pw_salt  = HKDF-SHA-256(salt = "tree/recovery/v1", ikm = entropy, info = "recovery-password-salt", L = 16)
+// pw_key   = Argon2id v1.3 (64 MiB, 3 passes, 1 lane; RFC 9106) of the password with pw_salt, 32 bytes
+// seed     = HKDF-SHA-256(salt = "tree/recovery/v1", ikm = entropy || pw_key,
+//                         info = "account-recovery-key-with-password", L = 32)
+// lookup   = HKDF-SHA-256(salt = "tree/recovery/v1", ikm = entropy, info = "recovery-password-lookup", L = 32)
+// hint_key = HKDF-SHA-256(salt = "tree/recovery/v1", ikm = entropy, info = "recovery-password-hint", L = 32)
+// hint     = AES-256-GCM(hint_key, random 96-bit nonce, aad = "tree-recovery-hint-v1") of the hint text
+// ```
+//
+// The server keeps only the recovery public key (as before) and, under
+// `lookup`, the encrypted hint, so a new device that has the phrase learns
+// that a password is needed and sees its hint. The server never sees the
+// password, the hint or anything derived from the phrase but `lookup` and the
+// public key; guessing the password needs the phrase (128-256 bits) first,
+// and then costs Argon2id per guess.
+
+const INFO_ACCOUNT_PW: &[u8] = b"account-recovery-key-with-password";
+const INFO_PW_SALT: &[u8] = b"recovery-password-salt";
+const INFO_LOOKUP: &[u8] = b"recovery-password-lookup";
+const INFO_HINT: &[u8] = b"recovery-password-hint";
+const HINT_AAD: &[u8] = b"tree-recovery-hint-v1";
+/// Longest hint, in characters (reference hint field: no limit stated; ours keeps the record small).
+pub const MAX_HINT: usize = 64;
+/// Shortest password accepted (the reference asks for any non-empty password).
+pub const MIN_PASSWORD: usize = 1;
+
+impl Phrase {
+    fn expand<const N: usize>(&self, info: &[u8]) -> Zeroizing<[u8; N]> {
+        let mut out = Zeroizing::new([0u8; N]);
+        Hkdf::<Sha256>::new(Some(SALT), &self.entropy).expand(info, out.as_mut()).expect("valid HKDF-SHA-256 length");
+        out
+    }
+
+    /// The account recovery key of this phrase with a recovery password
+    /// (two-step verification); `None` is the phrase alone ([`Phrase::recovery_key`]).
+    pub fn recovery_key_with(&self, password: Option<&str>) -> Result<RecoveryKey, TreeError> {
+        let Some(pw) = password else { return Ok(self.recovery_key()) };
+        if pw.chars().count() < MIN_PASSWORD {
+            return Err(TreeError::InvalidPhrase("empty password".into()));
+        }
+        let salt = self.expand::<16>(INFO_PW_SALT);
+        let p = crate::storage::KdfParams::RECOMMENDED;
+        let params = argon2::Params::new(p.memory_kib, p.iterations, p.parallelism, Some(32)).map_err(|e| TreeError::Storage(format!("argon2 parameters: {e}")))?;
+        let mut memory = crate::storage::key::WorkMemory(vec![argon2::Block::new(); params.block_count()]);
+        let mut pw_key = Zeroizing::new([0u8; 32]);
+        argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+            .hash_password_into_with_memory(pw.as_bytes(), salt.as_ref(), pw_key.as_mut(), memory.0.as_mut_slice())
+            .map_err(|e| TreeError::Storage(format!("argon2: {e}")))?;
+        let mut ikm = Zeroizing::new(Vec::with_capacity(self.entropy.len() + 32));
+        ikm.extend_from_slice(&self.entropy);
+        ikm.extend_from_slice(pw_key.as_ref());
+        let mut seed = Zeroizing::new([0u8; 32]);
+        Hkdf::<Sha256>::new(Some(SALT), &ikm).expand(INFO_ACCOUNT_PW, seed.as_mut()).expect("32 bytes is a valid HKDF-SHA-256 length");
+        Ok(RecoveryKey(SigningKey::from_bytes(&seed)))
+    }
+
+    /// Where the server keeps this phrase's encrypted password hint.
+    pub fn password_lookup(&self) -> [u8; 32] {
+        *self.expand::<32>(INFO_LOOKUP)
+    }
+
+    /// The hint, encrypted so only someone with the phrase reads it
+    /// (`nonce || ciphertext`).
+    pub fn seal_hint(&self, hint: &str) -> Result<Vec<u8>, TreeError> {
+        use aes_gcm::aead::{Aead, KeyInit, Payload};
+        if hint.chars().count() > MAX_HINT {
+            return Err(TreeError::InvalidPhrase(format!("hint longer than {MAX_HINT} characters")));
+        }
+        let key = self.expand::<32>(INFO_HINT);
+        let cipher = aes_gcm::Aes256Gcm::new_from_slice(key.as_ref()).expect("32-byte key");
+        let mut nonce = [0u8; 12];
+        getrandom::getrandom(&mut nonce).expect("operating system random number generator failed");
+        let ct = cipher.encrypt(&nonce.into(), Payload { msg: hint.as_bytes(), aad: HINT_AAD }).map_err(|_| TreeError::Storage("hint encryption".into()))?;
+        Ok([nonce.as_slice(), &ct].concat())
+    }
+
+    /// Reads a hint sealed with [`Phrase::seal_hint`] by this phrase.
+    pub fn open_hint(&self, sealed: &[u8]) -> Result<String, TreeError> {
+        use aes_gcm::aead::{Aead, KeyInit, Payload};
+        if sealed.len() < 12 + 16 {
+            return Err(TreeError::WrongKey);
+        }
+        let key = self.expand::<32>(INFO_HINT);
+        let cipher = aes_gcm::Aes256Gcm::new_from_slice(key.as_ref()).expect("32-byte key");
+        let (nonce, ct) = sealed.split_at(12);
+        let pt = cipher.decrypt(nonce.into(), Payload { msg: ct, aad: HINT_AAD }).map_err(|_| TreeError::WrongKey)?;
+        String::from_utf8(pt).map_err(|_| TreeError::WrongKey)
+    }
+}
+
 /// `context || u32(len(account)) || account || key`.
 pub fn change_message(context: &[u8], account: &str, key: &[u8; 32]) -> Vec<u8> {
     let mut m = context.to_vec();
@@ -212,6 +310,50 @@ mod tests {
 
     fn hex(b: &[u8]) -> String {
         b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    #[test]
+    fn password_changes_the_key_and_hint_needs_the_phrase() {
+        let p = Phrase::generate(12, Words::English).unwrap();
+        let plain = p.recovery_key().public_key();
+        assert_eq!(p.recovery_key_with(None).unwrap().public_key(), plain);
+        let a = p.recovery_key_with(Some("hunter2")).unwrap().public_key();
+        assert_ne!(a, plain, "with a password the phrase alone is not the key");
+        assert_eq!(p.recovery_key_with(Some("hunter2")).unwrap().public_key(), a, "deterministic");
+        assert_ne!(p.recovery_key_with(Some("hunter3")).unwrap().public_key(), a);
+        let q = Phrase::generate(12, Words::English).unwrap();
+        assert_ne!(q.recovery_key_with(Some("hunter2")).unwrap().public_key(), a, "the phrase still counts");
+        assert!(p.recovery_key_with(Some("")).is_err());
+        // Lookup id and hint: only the phrase opens the hint; the lookup differs per phrase.
+        assert_ne!(p.password_lookup(), q.password_lookup());
+        assert_ne!(p.password_lookup(), plain);
+        let sealed = p.seal_hint("my cat").unwrap();
+        assert_eq!(p.open_hint(&sealed).unwrap(), "my cat");
+        assert!(q.open_hint(&sealed).is_err());
+        let mut bad = sealed.clone();
+        *bad.last_mut().unwrap() ^= 1;
+        assert!(p.open_hint(&bad).is_err());
+        assert_ne!(p.seal_hint("my cat").unwrap(), sealed, "fresh nonce");
+        assert!(p.seal_hint(&"x".repeat(MAX_HINT + 1)).is_err());
+    }
+
+    /// Fixed vector for the password path ("abandon ... about", password
+    /// "password"), so the derivation cannot change unnoticed; recomputed
+    /// here from the primitives (HKDF, Argon2id) as the module comment says.
+    #[test]
+    fn password_derivation_vector() {
+        let p = Phrase::parse("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about").unwrap();
+        let mut salt = [0u8; 16];
+        Hkdf::<Sha256>::new(Some(b"tree/recovery/v1"), &[0u8; 16]).expand(b"recovery-password-salt", &mut salt).unwrap();
+        let mut pw = [0u8; 32];
+        argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, argon2::Params::new(64 * 1024, 3, 1, Some(32)).unwrap())
+            .hash_password_into(b"password", &salt, &mut pw)
+            .unwrap();
+        let mut ikm = vec![0u8; 16];
+        ikm.extend_from_slice(&pw);
+        let mut seed = [0u8; 32];
+        Hkdf::<Sha256>::new(Some(b"tree/recovery/v1"), &ikm).expand(b"account-recovery-key-with-password", &mut seed).unwrap();
+        assert_eq!(p.recovery_key_with(Some("password")).unwrap().public_key(), SigningKey::from_bytes(&seed).verifying_key().to_bytes());
     }
 
     #[test]

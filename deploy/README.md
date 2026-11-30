@@ -115,7 +115,7 @@ Caddyfile에 `log`를 켜지 말 것 (IP가 디스크에 남는다).
 
 Calls connect peer to peer when both sides allow it and their networks let
 them; otherwise media goes through a TURN relay. The relay never sees media
-keys (docs/PROTOCOL.md 8.17).
+keys (docs/PROTOCOL.md 8.18).
 
 1. Run coturn with `deploy/coturn/turnserver.conf` on a host with a public
    IP (set `external-ip`), open UDP 3478, TCP/UDP 5349 and UDP 49160-49999.
@@ -126,3 +126,20 @@ keys (docs/PROTOCOL.md 8.17).
    `STUN_URLS=stun:turn.example.org:3478`, optional `TURN_TTL_SECS` (default 86400).
 4. Check: `GET /v1/calls/ice` (signed) returns the servers with a username
    `<expiry>:<random>` and a credential coturn accepts.
+
+## Calls: group call relay (tree-sfu)
+
+Group calls go through the relay when the API server names one; without
+it, group calls connect everyone to everyone (at most 8). The relay
+forwards SFrame-encrypted frames and never has a key (docs/PROTOCOL.md 8.18).
+
+1. Build: `cargo build --release -p tree-sfu` (one binary; OpenSSL is vendored).
+2. Secret: `openssl rand -hex 32`, given to both the relay (`SFU_SECRET`)
+   and the API server (`SFU_SECRET`). Never commit it.
+3. Run on a host with a public IP:
+   `SFU_SECRET=... SFU_UDP_ADDR=0.0.0.0:3480 SFU_PUBLIC_ADDR=203.0.113.10:3480 SFU_HTTP_ADDR=127.0.0.1:8090 tree-sfu`.
+   Open UDP 3480. Put `/join` behind the HTTPS proxy (Caddy:
+   `sfu.example.org { reverse_proxy 127.0.0.1:8090 }`).
+4. API server: `SFU_URL=https://sfu.example.org`, `SFU_SECRET=...`.
+5. Check: `curl https://sfu.example.org/health` answers `ok`; a group call's
+   `ring` then says `sfu: true`.

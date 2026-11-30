@@ -193,6 +193,7 @@ mod tests {
             cents: vec![],
             album: None,
             spoiler: false,
+            bx: None,
         };
         assert_eq!(cache_name(&f), "etcpasswd.JPG");
         let g = FileInfo { pt_sha256: "ab/cd".repeat(10), ..f };

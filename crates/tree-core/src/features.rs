@@ -659,7 +659,7 @@ pub fn standard_features() -> Vec<Feature> {
         feat("chat.polls", Chat, Applied, 3),
         feat("chat.forwarding", Chat, Applied, 3),
         feat("chat.export", Chat, Applied, 3),
-        // Voice and video calls (docs/PROTOCOL.md 8.17): 1:1 calls in a
+        // Voice and video calls (docs/PROTOCOL.md 8.18): 1:1 calls in a
         // 1:1 chat, group calls in a group. Released: nobody in the chat
         // can start one (the callee's "Calls" privacy rule still applies).
         feat("chat.calls", Chat, Applied, 3),

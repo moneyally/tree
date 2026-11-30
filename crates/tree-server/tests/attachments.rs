@@ -123,10 +123,12 @@ async fn chunked_upload_resume_and_ranged_download() {
     assert_eq!(get_range(api, &b, "AAAAAAAAAAAAAAAAAAAAAA", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(get_range(api, &b, "bad", None).await.0, StatusCode::BAD_REQUEST);
 
-    // Only id, size and minute are stored; no uploader; no upload record left.
+    // Only id, size and minute are stored (plus the optional expiry and
+    // delete-token hash of stories, PROTOCOL.md 8.17); no uploader; no
+    // upload record left.
     let db = &ts.server.state.db;
     let cols: Vec<(String,)> = sqlx::query_as("SELECT name FROM pragma_table_info('attachments')").fetch_all(db).await.unwrap();
-    assert_eq!(cols.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), vec!["id", "size", "created_at"]);
+    assert_eq!(cols.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), vec!["id", "size", "created_at", "expires_at", "delete_sha"]);
     let left: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM uploads").fetch_one(db).await.unwrap();
     assert_eq!(left.0, 0);
     let file = ts.dir.join("attachments").join(&id);

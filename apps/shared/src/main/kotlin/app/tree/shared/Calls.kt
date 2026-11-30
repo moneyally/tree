@@ -33,6 +33,8 @@ interface CallDevices {
     fun cameraFrame(): CallPicture? = null
     /** A frame of the screen for screen sharing, or null if not possible. */
     fun screenFrame(): CallPicture? = null
+    /** "Flip": front / back camera (phones). */
+    fun flipCamera() {}
     /** Whether the platform switches between earpiece and loudspeaker. */
     val hasEarpiece: Boolean get() = false
 }
@@ -52,6 +54,11 @@ data class CallUi(
     val groupCalls: Map<String, GroupCallBar> = emptyMap(),
     /** The Calls tab replaces Settings (`showCallsTab`, MainTabsActivity.java:1111). */
     val showTab: Boolean = false,
+    /** "Tap here to hide Calls tab" was seen (CallLogActivity hideCallTabsHintView). */
+    val hintSeen: Boolean = false,
+    /** The call link of the chat the "Create New Call" sheet made. */
+    val link: String? = null,
+    val linkGroup: String? = null,
     /** Seconds since connected, for the timer. */
     val now: Long = 0,
 )
@@ -59,7 +66,7 @@ data class CallUi(
 /**
  * Calls: the engine's state machine (`TreeSession.startCall`, ...), the
  * media engine ([CallEngine]: WebRTC, SFrame, Opus, H.264) and the
- * devices; docs/PROTOCOL.md 8.17.
+ * devices; docs/PROTOCOL.md 8.18.
  */
 class Calls internal constructor(private val model: AppModel, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(CallUi())
@@ -67,6 +74,12 @@ class Calls internal constructor(private val model: AppModel, private val scope:
     var devices: CallDevices = object : CallDevices {}
     /** The call screen opens with the key's emoji enlarged (screenshots). */
     var keyOpen = false
+    /** Where recordings of calls are saved (on this device only). */
+    var recordDir: java.io.File = java.io.File(System.getProperty("java.io.tmpdir"))
+    /** The last recording saved. */
+    var lastRecording: java.io.File? = null
+    /** A call link was used: join the chat's group call when the chat arrives. */
+    private var joinWhenArrived = false
     /** Bind media to 127.0.0.1 (tests on one machine). */
     var loopback = false
     private var engine: CallEngine? = null
@@ -159,7 +172,63 @@ class Calls internal constructor(private val model: AppModel, private val scope:
     suspend fun myMemberId(): String = model.call { it.memberId() } ?: ""
     suspend fun groupMembers(group: String): List<uniffi.tree_ffi.Member> = model.call { it.members(group) } ?: emptyList()
 
-    fun setShowTab(on: Boolean) = _state.update { it.copy(showTab = on) }
+    fun setShowTab(on: Boolean) {
+        _state.update { it.copy(showTab = on) }
+        scope.launch { model.call { it.setCallUiSetting("show_tab", if (on) "1" else null) } }
+    }
+
+    fun hintSeen() {
+        _state.update { it.copy(hintSeen = true) }
+        scope.launch { model.call { it.setCallUiSetting("hint_seen", "1") } }
+    }
+
+    /** Reads the Calls tab settings kept on this device. */
+    suspend fun loadSettings() {
+        val tab = model.call { it.callUiSetting("show_tab") } != null
+        val hint = model.call { it.callUiSetting("hint_seen") } != null
+        _state.update { it.copy(showTab = tab, hintSeen = hint) }
+    }
+
+    /** Records the call on this device (`VoipGroupRecordCall`); the others see that it is recorded. */
+    suspend fun setRecording(on: Boolean) {
+        val c = state.value.call ?: return
+        val e = engine
+        if (on) {
+            val f = java.io.File(recordDir, "Secretgram call ${java.time.LocalDateTime.now().toString().replace(':', '-').take(19)}.wav")
+            recordDir.mkdirs()
+            if (e != null) runCatching { e.startRecording(f.path) }
+            lastRecording = f
+        } else if (e != null) runCatching { e.stopRecording() }
+        model.call { it.setCallRecording(c.id, on) }?.let { set(it) }
+    }
+
+    /** An admin: new participants join muted, or may speak. */
+    suspend fun setMutedNew(muted: Boolean) {
+        val c = state.value.call ?: return
+        model.call { it.setCallMutedNew(c.id, muted) }?.let { set(it) }
+    }
+
+    /** A call link for a group (an invite link that opens its call). */
+    suspend fun createLink(group: String): String? {
+        val l = model.call { it.createCallLink(group) } ?: return null
+        _state.update { it.copy(link = l, linkGroup = group) }
+        return l
+    }
+
+    fun clearLink() = _state.update { it.copy(link = null, linkGroup = null) }
+
+    /** Uses a call link: joins the chat, then its call when the chat arrives. */
+    suspend fun joinByLink(link: String): Boolean {
+        val ok = model.call { it.joinCallLink(link) } != null
+        if (ok) joinWhenArrived = true
+        return ok
+    }
+
+    /** The rating stays on this device (the reference sends it to its servers). */
+    suspend fun rate(stars: Int) {
+        val c = state.value.call ?: return
+        model.call { it.rateCall(c.id, stars.toUByte()) }
+    }
 
     private suspend fun open(c: CallInfo) {
         val chat = model.state.value.chats.firstOrNull { it.id == c.group }
@@ -199,12 +268,15 @@ class Calls internal constructor(private val model: AppModel, private val scope:
         memberIndex = keys.members.zip(keys.indices).toMap()
         val ice = model.call { it.callIceServers() } ?: emptyList()
         // Video is always negotiated, so the camera can be turned on during a voice call.
-        val e = model.call { CallEngine(keys, true, c.p2p || loopback, ice, loopback) } ?: return
+        val e = model.call { CallEngine(keys, true, c.p2p || loopback, ice, loopback, c.sfu) } ?: return
         engine = e
         engineCall = c.id
         if (!c.mic) e.setMic(false)
         devices.startAudio { pcm -> runCatching { e.pushAudio(pcm.toList()) } }
-        if (c.conf) {
+        if (c.sfu) {
+            // Through the relay: one link, this side offers.
+            e.addPeer(SFU, true)
+        } else if (c.conf) {
             // Group calls: of two participants the one with the lower id offers.
             for (p in c.participants) if (p.member != me && me < p.member) e.addPeer(p.member, true)
         }
@@ -222,7 +294,9 @@ class Calls internal constructor(private val model: AppModel, private val scope:
         val e = engine ?: return
         val c = state.value.call ?: return
         for (ev in e.poll()) when (ev) {
-            is CallMediaEvent.Signal -> model.call { it.callSignal(c.id, ev.peer, ev.kind, ev.data) }
+            is CallMediaEvent.Signal -> if (ev.peer == SFU) {
+                if (ev.kind == "offer") model.call { it.callSfuJoin(c.id, ev.data) }?.let { answer -> runCatching { e.signal(SFU, "answer", answer) } }
+            } else model.call { it.callSignal(c.id, ev.peer, ev.kind, ev.data) }
             is CallMediaEvent.Connected -> model.call { it.callConnected(c.id) }?.let { set(it) }
             is CallMediaEvent.Disconnected -> model.call { it.callConnecting(c.id, true) }?.let { set(it) }
             is CallMediaEvent.Failed -> if (!c.conf) { model.call { it.callFailed(c.id) }; refresh(); stopMedia(); return }
@@ -255,7 +329,7 @@ class Calls internal constructor(private val model: AppModel, private val scope:
             is TreeEvent.CallSignal -> if (e.call == engineCall) runCatching { engine?.signal(e.from, e.kind, e.data) }
             is TreeEvent.CallParticipant -> {
                 refresh()
-                if (e.call == engineCall) {
+                if (e.call == engineCall && state.value.call?.sfu != true) {
                     if (!e.joined) engine?.removePeer(e.member) else if (me < e.member) engine?.addPeer(e.member, true)
                 }
             }
@@ -265,6 +339,11 @@ class Calls internal constructor(private val model: AppModel, private val scope:
                 if (state.value.call?.state in ENDED) { stopMedia(); loadLog() }
             }
             is TreeEvent.GroupCallStarted -> loadGroupCall(e.group)
+            is TreeEvent.Joined -> if (joinWhenArrived) {
+                // Joined the chat by a call link: into its call.
+                loadGroupCall(e.group)
+                if (state.value.groupCalls[e.group] != null) { joinWhenArrived = false; join(e.group, false) }
+            }
             is TreeEvent.CallLogChanged -> loadLog()
             is TreeEvent.Changed -> {
                 // A new MLS epoch: new SFrame keys and emoji.
@@ -281,6 +360,8 @@ class Calls internal constructor(private val model: AppModel, private val scope:
 
     companion object {
         val ENDED = setOf("ended", "busy", "failed")
+        /** The relay's peer name in the media engine. */
+        const val SFU = "sfu"
         /** calls.rs MAX_PARTICIPANTS (mesh). */
         const val MAX_PARTICIPANTS = 8
     }

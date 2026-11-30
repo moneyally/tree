@@ -1,0 +1,27 @@
+[package]
+name = "tree-sfu"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Secretgram group call relay (SFU): forwards SFrame-encrypted frames between participants without any media key."
+
+[lib]
+name = "tree_sfu"
+
+[[bin]]
+name = "tree-sfu"
+path = "src/main.rs"
+
+[dependencies]
+str0m = { version = "0.26", default-features = false, features = ["openssl", "vendored"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+subtle = "2"
+getrandom = "0.2"
+thiserror = "2"

@@ -67,6 +67,7 @@ object Strings {
         "retry" to "다시 보내기",
         "cancel_send" to "취소",
         "send_failed" to "메시지를 보내지 못했습니다. 다시 보내거나 취소하세요.",
+        "story_posted" to "스토리를 올렸어요",
         "pin" to "위에 고정",
         "unpin" to "고정 해제",
         "mute" to "알림 끄기",
@@ -225,6 +226,8 @@ object Strings {
         "retry" to "Retry",
         "cancel_send" to "Cancel",
         "send_failed" to "A message could not be sent. Retry or cancel it.",
+        // StoryNotificationSingle
+        "story_posted" to "posted a story",
         "pin" to "Pin to top",
         "unpin" to "Unpin",
         "mute" to "Mute",

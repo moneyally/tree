@@ -105,6 +105,9 @@ pub struct Config {
     pub relay_max_bytes: usize,
     /// `RELAY_ALLOW_HTTP`: allow `http://` and local upstreams (tests only).
     pub relay_allow_http: bool,
+    /// `PASSKEY_RP_ID`: the WebAuthn relying-party id (the domain the apps are
+    /// associated with). Unset = passkeys off (src/passkeys.rs).
+    pub passkey_rp_id: Option<String>,
     /// `MAX_BOTS_PER_OWNER`: bots one account may own (PROTOCOL.md 8.16).
     pub max_bots_per_owner: u32,
     /// `BOT_TOKEN_KEY`: 64 hex characters, the key of the bot token HMACs.
@@ -116,7 +119,7 @@ pub struct Config {
     pub bot_rate_per_sec: f64,
     pub bot_rate_burst: f64,
     /// `STUN_URLS`: comma-separated `stun:` URLs the apps use to learn
-    /// their public address for calls (docs/PROTOCOL.md 8.17). Unset: none.
+    /// their public address for calls (docs/PROTOCOL.md 8.18). Unset: none.
     pub stun_urls: Vec<String>,
     /// `TURN_URLS`: comma-separated `turn:` / `turns:` URLs of the call
     /// relays (coturn). Unset: no relay (calls between NATs may fail).
@@ -127,6 +130,12 @@ pub struct Config {
     /// `TURN_TTL_SECS`: how long one set of relay credentials works
     /// (default 86400, as the TURN REST API draft suggests).
     pub turn_ttl_secs: u64,
+    /// `SFU_URL`: HTTPS base URL of the group call relay (`tree-sfu`),
+    /// e.g. `https://sfu.example.org`. Unset: group calls connect every
+    /// participant to every other (at most 8).
+    pub sfu_url: Option<String>,
+    /// `SFU_SECRET`: shared with the relay (its join tokens); environment only.
+    pub sfu_secret: Option<Secret>,
 }
 
 /// A configured key: never printed by `Debug`.
@@ -200,6 +209,7 @@ impl Default for Config {
             map_tile_url: None,
             relay_max_bytes: 8 * 1024 * 1024,
             relay_allow_http: false,
+            passkey_rp_id: None,
             max_bots_per_owner: 20,
             bot_token_key: None,
             bot_rate_per_sec: 10.0,
@@ -208,6 +218,8 @@ impl Default for Config {
             turn_urls: Vec::new(),
             turn_secret: None,
             turn_ttl_secs: 86400,
+            sfu_url: None,
+            sfu_secret: None,
         }
     }
 }
@@ -314,6 +326,7 @@ impl Config {
             map_tile_url: env_opt("MAP_TILE_URL"),
             relay_max_bytes: env_parse("RELAY_MAX_BYTES", d.relay_max_bytes)?,
             relay_allow_http: env_parse("RELAY_ALLOW_HTTP", d.relay_allow_http)?,
+            passkey_rp_id: std::env::var("PASSKEY_RP_ID").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             max_bots_per_owner: env_parse("MAX_BOTS_PER_OWNER", d.max_bots_per_owner)?,
             bot_token_key,
             bot_rate_per_sec: env_parse("BOT_RATE_PER_SEC", d.bot_rate_per_sec)?,
@@ -322,6 +335,8 @@ impl Config {
             turn_urls: env_list("TURN_URLS"),
             turn_secret: env_opt("TURN_SECRET").map(Secret),
             turn_ttl_secs: env_parse("TURN_TTL_SECS", d.turn_ttl_secs)?,
+            sfu_url: env_opt("SFU_URL"),
+            sfu_secret: env_opt("SFU_SECRET").map(Secret),
         };
         cfg.validate()?;
         Ok(cfg)
@@ -373,6 +388,9 @@ impl Config {
         }
         if !self.turn_urls.is_empty() && self.turn_secret.is_none() {
             return Err(ConfigError("TURN_URLS needs TURN_SECRET".into()));
+        }
+        if self.sfu_url.is_some() && self.sfu_secret.as_ref().is_none_or(|s| s.0.len() < 32) {
+            return Err(ConfigError("SFU_URL needs SFU_SECRET (at least 32 characters)".into()));
         }
         if !(60..=7 * 86400).contains(&self.turn_ttl_secs) {
             return Err(ConfigError("TURN_TTL_SECS must be from 60 to 604800".into()));

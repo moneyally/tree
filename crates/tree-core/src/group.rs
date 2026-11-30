@@ -170,7 +170,7 @@ impl Group {
     }
 
     /// The MLS leaf index of each current member (RFC 9420 §7.8), as
-    /// SFrame's MLS key ids use it (RFC 9605 §5.2; docs/PROTOCOL.md 8.17).
+    /// SFrame's MLS key ids use it (RFC 9605 §5.2; docs/PROTOCOL.md 8.18).
     pub fn leaf_indices(&self) -> Vec<(u32, MemberId)> {
         self.mls.members().map(|m| (m.index.u32(), MemberId::of(&m.signature_key))).collect()
     }

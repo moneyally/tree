@@ -1,6 +1,6 @@
 //! Voice and video calls: signalling, the call state machine, media keys,
 //! the emoji fingerprint, the call log and the "Calls" privacy rules
-//! (docs/PROTOCOL.md 8.17).
+//! (docs/PROTOCOL.md 8.18).
 //!
 //! Signalling travels as [`Payload::Call`] inside MLS application messages
 //! of the chat, through the server's mailboxes like any other message: the
@@ -35,6 +35,13 @@ pub const CONNECT_TIMEOUT: i64 = 30;
 /// reference allows 100 through its own media servers
 /// (`conferenceCallSizeLimit`, MessagesController.java:1736).
 pub const MAX_PARTICIPANTS: usize = 8;
+/// Participants of a group call through the relay (`tree-sfu`).
+pub const MAX_PARTICIPANTS_SFU: usize = 1000;
+/// A call link (an invite link of the chat that also opens its group call).
+pub const CALL_LINK_PREFIX: &str = "tree://call/";
+/// A call link works this long, for this many people (server limits).
+pub const CALL_LINK_LIFETIME: i64 = 30 * 86400;
+pub const CALL_LINK_USES: u32 = 10_000;
 /// Largest SDP and ICE candidate accepted in signalling.
 pub const MAX_SDP: usize = 16 * 1024;
 pub const MAX_CANDIDATE: usize = 512;
@@ -64,7 +71,20 @@ pub enum CallOp {
     /// The caller rings the chat (1:1), or starts a group call (`conf`).
     /// `p2p`: the sender's "Peer-to-Peer" rule allows a direct connection
     /// with the other side (only both together give one).
-    Ring { video: bool, #[serde(default)] conf: bool, #[serde(default)] p2p: bool },
+    /// `sfu`: a group call through the relay (else every participant
+    /// connects to every other). `muted`: new participants join muted
+    /// (`VoipGroupOnlyAdminsCanSpeak`; a channel's live stream).
+    Ring {
+        video: bool,
+        #[serde(default)]
+        conf: bool,
+        #[serde(default)]
+        p2p: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sfu: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        muted: bool,
+    },
     /// A callee device rings.
     Ringing,
     /// A callee device answered.
@@ -81,7 +101,19 @@ pub enum CallOp {
     /// A trickled ICE candidate for member `to` (empty: end of candidates).
     Ice { to: String, cand: String },
     /// The sender's media: microphone, camera, screen sharing, raised hand.
-    State { mic: bool, cam: bool, #[serde(default)] screen: bool, #[serde(default)] hand: bool },
+    /// `rec`: the sender records the call on its device (others see "being recorded").
+    State {
+        mic: bool,
+        cam: bool,
+        #[serde(default)]
+        screen: bool,
+        #[serde(default)]
+        hand: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        rec: bool,
+    },
+    /// An admin changes whether new participants join muted.
+    Settings { muted: bool },
     /// Joins the group call (`video`: with camera).
     Join { video: bool, mic: bool },
     /// Leaves the group call.
@@ -161,6 +193,9 @@ pub struct Participant {
     pub muted_by_admin: bool,
     #[serde(default)]
     pub joined_at: i64,
+    /// It records the call on its device.
+    #[serde(default)]
+    pub rec: bool,
 }
 
 /// The call this device is in (or last was in, until dismissed).
@@ -215,6 +250,15 @@ pub struct ActiveCall {
     /// when the call ends.
     #[serde(default)]
     pub passive: bool,
+    /// A group call through the relay.
+    #[serde(default)]
+    pub sfu: bool,
+    /// New participants join muted (only admins speak until allowed).
+    #[serde(default)]
+    pub muted_new: bool,
+    /// This device records the call.
+    #[serde(default)]
+    pub rec: bool,
 }
 
 impl ActiveCall {
@@ -245,6 +289,10 @@ pub struct GroupCallInfo {
     pub started_at: i64,
     pub video: bool,
     pub participants: Vec<Participant>,
+    #[serde(default)]
+    pub sfu: bool,
+    #[serde(default)]
+    pub muted_new: bool,
 }
 
 /// A call line in the history (`kind = "call"`), as stored.
@@ -449,9 +497,18 @@ impl Session {
             p2p_mine,
             p2p_theirs: false,
             passive: false,
+            sfu: false,
+            muted_new: false,
+            rec: false,
         };
         self.save_call(&c)?;
-        self.send_call(gid, &id, CallOp::Ring { video, conf, p2p: p2p_mine })?;
+        // Group calls go through the relay when the server has one (any
+        // size); otherwise everyone connects to everyone (at most 8). A
+        // channel's call is a live stream: only admins speak at first.
+        c.sfu = conf && self.call_relay_available();
+        c.muted_new = conf && self.is_channel(gid)?;
+        self.save_call(&c)?;
+        self.send_call(gid, &id, CallOp::Ring { video, conf, p2p: p2p_mine, sfu: c.sfu, muted: c.muted_new })?;
         if conf {
             c.state = CallState::Established;
             c.connected_at = Some(now());
@@ -624,7 +681,7 @@ impl Session {
         }
         self.save_call(&c)?;
         let gid = c.group.clone();
-        self.send_call(&gid, call, CallOp::State { mic, cam, screen, hand: c.hand })?;
+        self.send_call(&gid, call, CallOp::State { mic, cam, screen, hand: c.hand, rec: c.rec })?;
         Ok(c)
     }
 
@@ -637,7 +694,7 @@ impl Session {
         c.hand = up;
         self.save_call(&c)?;
         let gid = c.group.clone();
-        self.send_call(&gid, call, CallOp::State { mic: c.mic, cam: c.cam, screen: c.screen, hand: up })?;
+        self.send_call(&gid, call, CallOp::State { mic: c.mic, cam: c.cam, screen: c.screen, hand: up, rec: c.rec })?;
         Ok(c)
     }
 
@@ -671,12 +728,10 @@ impl Session {
             return Err(Error::Usage("CALL_IN_PROGRESS".into()));
         }
         let g = self.group_call(gid)?.ok_or_else(|| Error::Usage("no group call in this chat".into()))?;
-        if g.participants.len() >= MAX_PARTICIPANTS {
+        if g.participants.len() >= if g.sfu { MAX_PARTICIPANTS_SFU } else { MAX_PARTICIPANTS } {
             return Err(Error::Usage("CALL_FULL".into()));
         }
-        let muted = !self.chat_feature(gid, "chat.calls")?.0;
-        let _ = muted;
-        let c = ActiveCall {
+        let mut c = ActiveCall {
             id: g.id.clone(),
             group: gid.to_vec(),
             outgoing: false,
@@ -700,7 +755,15 @@ impl Session {
             p2p_mine: self.group_allows(PrivacyKind::P2p, gid)?,
             p2p_theirs: false,
             passive: false,
+            sfu: false,
+            muted_new: false,
+            rec: false,
         };
+        c.sfu = g.sfu;
+        c.muted_new = g.muted_new;
+        // "New participants are muted": only admins may speak at once.
+        let me = self.member_id();
+        c.muted_by_admin = g.muted_new && !self.group(gid)?.is_admin(&me);
         self.save_call(&c)?;
         self.send_call(gid, &g.id, CallOp::Join { video, mic: false })?;
         Ok(c)
@@ -721,7 +784,7 @@ impl Session {
                 return Err(Error::Feature("NOT_ADMIN".into()));
             }
             self.send_call(&gid, &c.id.clone(), CallOp::Leave)?;
-            self.app_put(&conf_key(&gid), Some(&GroupCallInfo { id: c.id.clone(), by: c.caller.clone(), started_at: c.started_at, video: c.video, participants: c.participants.clone() }))?;
+            self.app_put(&conf_key(&gid), Some(&GroupCallInfo { id: c.id.clone(), by: c.caller.clone(), started_at: c.started_at, video: c.video, participants: c.participants.clone(), sfu: c.sfu, muted_new: c.muted_new }))?;
         }
         c.state = CallState::Ended;
         c.reason = Some("hangup".into());
@@ -753,7 +816,7 @@ impl Session {
     }
 
     /// The STUN / TURN servers the server names, with relay credentials
-    /// that work for the TTL it gives (docs/PROTOCOL.md 8.17).
+    /// that work for the TTL it gives (docs/PROTOCOL.md 8.18).
     pub fn call_ice_servers(&self) -> Result<(Vec<IceServer>, u64), Error> {
         let r = self.api.request(&self.creds.key, &self.creds.device_id, reqwest::Method::GET, "/v1/calls/ice", None)?;
         if !r.status.is_success() {
@@ -770,6 +833,116 @@ impl Session {
             .filter(|s| !s.urls.is_empty())
             .collect();
         Ok((servers, r.body["ttl"].as_u64().unwrap_or(0)))
+    }
+
+    /// Whether the server names a group call relay (`tree-sfu`).
+    pub fn call_relay_available(&self) -> bool {
+        self.api
+            .request(&self.creds.key, &self.creds.device_id, reqwest::Method::GET, "/v1/calls/ice", None)
+            .ok()
+            .filter(|r| r.status.is_success())
+            .is_some_and(|r| r.body["sfu"].as_bool() == Some(true))
+    }
+
+    /// The relay room of a call: a hash of its id (the relay never learns
+    /// the chat or the id itself).
+    pub fn call_room(call: &str) -> String {
+        use sha2::Digest;
+        hex::encode(&sha2::Sha256::new().chain_update(b"tree/sfu-room/v1").chain_update(call.as_bytes()).finalize()[..16])
+    }
+
+    /// Joins the relay for a group call: a token from the server, then the
+    /// SDP offer to the relay itself; returns the relay's answer.
+    pub fn call_sfu_join(&self, call: &str, offer: &str) -> Result<String, Error> {
+        let c = self.current(call)?;
+        if !c.sfu {
+            return Err(Error::Usage("this call does not use the relay".into()));
+        }
+        let room = Self::call_room(call);
+        let r = self.api.request(&self.creds.key, &self.creds.device_id, reqwest::Method::POST, "/v1/calls/sfu", Some(&serde_json::json!({ "room": room })))?;
+        if !r.status.is_success() {
+            return Err(Error::Server { status: r.status.as_u16(), code: r.code().to_string() });
+        }
+        let url = r.body["url"].as_str().ok_or_else(|| Error::Protocol("no relay url".into()))?.trim_end_matches('/').to_string();
+        let token = r.body["token"].as_str().ok_or_else(|| Error::Protocol("no relay token".into()))?;
+        let resp = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .map_err(|e| Error::Network(e.to_string()))?
+            .post(format!("{url}/join"))
+            .json(&serde_json::json!({ "room": room, "token": token, "offer": offer }))
+            .send()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        if !resp.status().is_success() {
+            return Err(Error::Server { status: resp.status().as_u16(), code: resp.text().unwrap_or_default() });
+        }
+        let v: serde_json::Value = resp.json().map_err(|e| Error::Network(e.to_string()))?;
+        v["answer"].as_str().map(String::from).ok_or_else(|| Error::Protocol("no answer from the relay".into()))
+    }
+
+    /// Records the call on this device (`VoipGroupRecordCall`); the others
+    /// see "being recorded" (`VoipGroupRecording`). The recording itself is
+    /// the app's (a file on this device); the server never has it.
+    pub fn set_call_recording(&mut self, call: &str, on: bool) -> Result<ActiveCall, Error> {
+        let mut c = self.current(call)?;
+        c.rec = on;
+        self.save_call(&c)?;
+        let gid = c.group.clone();
+        self.send_call(&gid, call, CallOp::State { mic: c.mic, cam: c.cam, screen: c.screen, hand: c.hand, rec: on })?;
+        Ok(c)
+    }
+
+    /// An admin: new participants join muted (`VoipGroupOnlyAdminsCanSpeak`)
+    /// or may speak (`VoipGroupAllCanSpeak`).
+    pub fn set_call_muted_new(&mut self, call: &str, muted: bool) -> Result<ActiveCall, Error> {
+        let mut c = self.current(call)?;
+        let me = self.member_id();
+        if !c.conf || !self.group(&c.group)?.is_admin(&me) {
+            return Err(Error::Feature("NOT_ADMIN".into()));
+        }
+        c.muted_new = muted;
+        self.save_call(&c)?;
+        let gid = c.group.clone();
+        self.send_call(&gid, call, CallOp::Settings { muted })?;
+        Ok(c)
+    }
+
+    /// A call link: an invite link of the group (`invites.rs`) that also
+    /// opens its group call (`GroupCallCreatedLinkTitle`). Joining the call
+    /// means joining the chat's MLS group, so the call stays end-to-end.
+    pub fn create_call_link(&mut self, gid: &[u8]) -> Result<String, Error> {
+        let link = self.create_named_invite_link(gid, CALL_LINK_LIFETIME, CALL_LINK_USES, Some("call"))?;
+        Ok(link.replacen("tree://join/", CALL_LINK_PREFIX, 1))
+    }
+
+    /// Uses a call link: asks to join the chat (its admin's device adds
+    /// this one); the app then joins the running call when the chat arrives.
+    pub fn join_call_link(&mut self, link: &str) -> Result<String, Error> {
+        let t = link.trim().strip_prefix(CALL_LINK_PREFIX).ok_or_else(|| Error::Usage("not a call link".into()))?;
+        self.join_invite_link(&format!("tree://join/{t}"))
+    }
+
+    /// The call rating (`VoIPFeedbackActivity`, 1-5 stars). The reference
+    /// sends it to its servers; here it stays on this device.
+    pub fn rate_call(&self, call: &str, stars: u8) -> Result<(), Error> {
+        if !(1..=5).contains(&stars) {
+            return Err(Error::Usage("1 to 5 stars".into()));
+        }
+        self.app_put(&format!("call/rating/{call}"), Some(&stars))
+    }
+
+    pub fn call_rating(&self, call: &str) -> Result<Option<u8>, Error> {
+        self.app_get(&format!("call/rating/{call}"))
+    }
+
+    /// A small setting of the call screens (the Calls tab shown, the hint
+    /// seen), kept on this device.
+    pub fn call_ui_setting(&self, key: &str) -> Result<Option<String>, Error> {
+        self.app_get(&format!("call/ui/{key}"))
+    }
+
+    pub fn set_call_ui_setting(&self, key: &str, value: Option<&str>) -> Result<(), Error> {
+        self.app_put(&format!("call/ui/{key}"), value.map(|v| v.to_string()).as_ref())
     }
 
     // ----- keys -----
@@ -859,9 +1032,9 @@ impl Session {
         let mine = active.clone().filter(|c| c.id == call && c.group == gid);
         let changed = |events: &mut Vec<Event>| events.push(Event::CallChanged { group: gid.to_vec(), call: call.clone() });
         match op {
-            CallOp::Ring { video, conf, p2p } => {
+            CallOp::Ring { video, conf, p2p, sfu, muted } => {
                 if conf {
-                    return self.on_group_ring(gid, from, call, video, events);
+                    return self.on_group_ring(gid, from, call, video, sfu, muted, events);
                 }
                 if own {
                     return Ok(());
@@ -904,10 +1077,13 @@ impl Session {
                     screen: false,
                     hand: false,
                     muted_by_admin: false,
-                    participants: vec![Participant { member: from.to_hex(), mic: true, cam: video, screen: false, hand: false, muted_by_admin: false, joined_at: now() }],
+                    participants: vec![Participant { member: from.to_hex(), mic: true, cam: video, screen: false, hand: false, muted_by_admin: false, joined_at: now(), rec: false }],
                     p2p_mine: false,
                     p2p_theirs: p2p,
                     passive: false,
+            sfu: false,
+            muted_new: false,
+            rec: false,
                 };
                 self.save_call(&c)?;
                 self.send_call(gid, &call, CallOp::Ringing)?;
@@ -933,7 +1109,7 @@ impl Session {
                     c.state = CallState::ExchangingKeys;
                     c.peer_member = Some(from.to_hex());
                     c.p2p_theirs = p2p;
-                    c.participants = vec![Participant { member: from.to_hex(), mic: true, cam: c.video, screen: false, hand: false, muted_by_admin: false, joined_at: now() }];
+                    c.participants = vec![Participant { member: from.to_hex(), mic: true, cam: c.video, screen: false, hand: false, muted_by_admin: false, joined_at: now(), rec: false }];
                     self.save_call(&c)?;
                     events.push(Event::CallAccepted { group: gid.to_vec(), call, by: from });
                 } else if c.outgoing && !own {
@@ -1018,7 +1194,7 @@ impl Session {
                 }
                 events.push(Event::CallSignal { group: gid.to_vec(), call, from, kind: "ice".into(), data: cand });
             }
-            CallOp::State { mic, cam, screen, hand } => {
+            CallOp::State { mic, cam, screen, hand, rec } => {
                 let m = from.to_hex();
                 let upd = |ps: &mut Vec<Participant>| {
                     match ps.iter_mut().find(|p| p.member == m) {
@@ -1027,8 +1203,9 @@ impl Session {
                             p.cam = cam;
                             p.screen = screen;
                             p.hand = hand;
+                            p.rec = rec;
                         }
-                        None => ps.push(Participant { member: m.clone(), mic, cam, screen, hand, muted_by_admin: false, joined_at: now() }),
+                        None => ps.push(Participant { member: m.clone(), mic, cam, screen, hand, muted_by_admin: false, joined_at: now(), rec }),
                     }
                 };
                 if let Some(mut c) = mine {
@@ -1050,17 +1227,17 @@ impl Session {
                 }
             }
             CallOp::Join { video, mic } => {
-                let p = Participant { member: from.to_hex(), mic, cam: video, screen: false, hand: false, muted_by_admin: false, joined_at: now() };
+                let p = Participant { member: from.to_hex(), mic, cam: video, screen: false, hand: false, muted_by_admin: false, joined_at: now(), rec: false };
                 if let Some(mut c) = mine.filter(|c| c.conf && c.state.ongoing()) {
                     if !c.participants.iter().any(|x| x.member == p.member) {
                         c.participants.push(p.clone());
                     }
                     self.save_call(&c)?;
                     // Tell the newcomer about this device; it sends the offer.
-                    self.send_call(gid, &call, CallOp::State { mic: c.mic, cam: c.cam, screen: c.screen, hand: c.hand })?;
+                    self.send_call(gid, &call, CallOp::State { mic: c.mic, cam: c.cam, screen: c.screen, hand: c.hand, rec: c.rec })?;
                     events.push(Event::CallParticipant { group: gid.to_vec(), call: call.clone(), member: from, joined: true });
                 } else {
-                    let mut g = self.group_call(gid)?.filter(|g| g.id == call).unwrap_or(GroupCallInfo { id: call.clone(), by: from.to_hex(), started_at: now(), video, participants: Vec::new() });
+                    let mut g = self.group_call(gid)?.filter(|g| g.id == call).unwrap_or(GroupCallInfo { id: call.clone(), by: from.to_hex(), started_at: now(), video, participants: Vec::new(), sfu: false, muted_new: false });
                     if !g.participants.iter().any(|x| x.member == p.member) {
                         g.participants.push(p);
                     }
@@ -1102,6 +1279,21 @@ impl Session {
                 }
                 changed(events);
             }
+            CallOp::Settings { muted } => {
+                if !self.group(gid)?.is_admin(&from) {
+                    events.push(Event::Dropped { reason: "call settings from a non-admin".into() });
+                    return Ok(());
+                }
+                if let Some(mut c) = mine {
+                    c.muted_new = muted;
+                    self.save_call(&c)?;
+                }
+                if let Some(mut g) = self.group_call(gid)?.filter(|g| g.id == call) {
+                    g.muted_new = muted;
+                    self.app_put(&conf_key(gid), Some(&g))?;
+                }
+                changed(events);
+            }
             CallOp::Mute { member, on } => {
                 if !self.group(gid)?.is_admin(&from) {
                     events.push(Event::Dropped { reason: "mute from a non-admin".into() });
@@ -1138,7 +1330,8 @@ impl Session {
         Ok(())
     }
 
-    fn on_group_ring(&mut self, gid: &[u8], from: MemberId, call: String, video: bool, events: &mut Vec<Event>) -> Result<(), Error> {
+    #[allow(clippy::too_many_arguments)]
+    fn on_group_ring(&mut self, gid: &[u8], from: MemberId, call: String, video: bool, sfu: bool, muted: bool, events: &mut Vec<Event>) -> Result<(), Error> {
         if self.group_call(gid)?.is_some_and(|g| g.id != call) {
             // One group call per chat; a second start is ignored.
             return Ok(());
@@ -1148,7 +1341,9 @@ impl Session {
             by: from.to_hex(),
             started_at: now(),
             video,
-            participants: vec![Participant { member: from.to_hex(), mic: true, cam: video, screen: false, hand: false, muted_by_admin: false, joined_at: now() }],
+            sfu,
+            muted_new: muted,
+            participants: vec![Participant { member: from.to_hex(), mic: true, cam: video, screen: false, hand: false, muted_by_admin: false, joined_at: now(), rec: false }],
         };
         self.app_put(&conf_key(gid), Some(&g))?;
         self.store_line(gid, &format!("{call}-s"), &from, &CallLine { c: call.clone(), v: video, conf: true, r: "start".into(), d: 0 })?;
@@ -1197,7 +1392,7 @@ mod tests {
     fn signalling_round_trips() {
         let p = Payload::Call { c: "ab".repeat(16), op: CallOp::Sdp { to: "00".into(), kind: "offer".into(), sdp: "v=0".into() } };
         assert_eq!(Payload::decode(&p.encode()), Some(p));
-        let p = Payload::Call { c: "ab".repeat(16), op: CallOp::Ring { video: true, conf: false, p2p: true } };
+        let p = Payload::Call { c: "ab".repeat(16), op: CallOp::Ring { video: true, conf: false, p2p: true, sfu: false, muted: false } };
         assert_eq!(Payload::decode(&p.encode()), Some(p));
     }
 }

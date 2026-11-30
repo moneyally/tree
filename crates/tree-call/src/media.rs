@@ -44,6 +44,11 @@ struct Inner {
     frames_in: u64,
     rejected: u64,
     mic: bool,
+    frames_out: u64,
+    /// The newest microphone frame (for the recording).
+    last_mic: Vec<i16>,
+    /// A recording on this device: the file and the samples written.
+    rec: Option<(std::fs::File, u32)>,
 }
 
 /// A call's media engine.
@@ -74,6 +79,9 @@ impl CallMedia {
                 frames_in: 0,
                 rejected: 0,
                 mic: true,
+                frames_out: 0,
+                last_mic: Vec::new(),
+                rec: None,
             })),
             remotes: Mutex::new(HashMap::new()),
             events_tx,
@@ -209,6 +217,7 @@ impl CallMedia {
         let wire: Arc<[u8]> = {
             let mut g = self.inner.lock().unwrap();
             g.audio_ts += FRAME as u64;
+            g.last_mic = if g.mic { pcm.to_vec() } else { Vec::new() };
             if !g.mic {
                 return Ok(());
             }
@@ -233,7 +242,41 @@ impl CallMedia {
                 }
             }
         }
-        mix.into_iter().map(|v| v.clamp(i16::MIN as i32, i16::MAX as i32) as i16).collect()
+        let out: Vec<i16> = mix.iter().map(|v| (*v).clamp(i16::MIN as i32, i16::MAX as i32) as i16).collect();
+        if g.rec.is_some() {
+            // The recording hears everyone, this device included.
+            let own = std::mem::take(&mut g.last_mic);
+            let frame: Vec<u8> = mix
+                .iter()
+                .enumerate()
+                .flat_map(|(i, v)| ((*v + own.get(i).copied().unwrap_or(0) as i32).clamp(i16::MIN as i32, i16::MAX as i32) as i16).to_le_bytes())
+                .collect();
+            if let Some((f, n)) = g.rec.as_mut() {
+                use std::io::Write;
+                if f.write_all(&frame).is_ok() {
+                    *n += FRAME as u32;
+                }
+            }
+        }
+        out
+    }
+
+    /// Starts recording the call into a WAV file on this device (48 kHz
+    /// mono 16-bit). Nothing of it goes to any server.
+    pub fn start_recording(&self, path: &str) -> Result<(), Error> {
+        use std::io::Write;
+        let mut f = std::fs::File::create(path).map_err(|e| Error::Net(e.to_string()))?;
+        f.write_all(&wav_header(0)).map_err(|e| Error::Net(e.to_string()))?;
+        self.inner.lock().unwrap().rec = Some((f, 0));
+        Ok(())
+    }
+
+    /// Stops the recording and completes the file's header; returns its length in samples.
+    pub fn stop_recording(&self) -> Result<u32, Error> {
+        use std::io::{Seek, SeekFrom, Write};
+        let Some((mut f, n)) = self.inner.lock().unwrap().rec.take() else { return Ok(0) };
+        f.seek(SeekFrom::Start(0)).and_then(|_| f.write_all(&wav_header(n))).map_err(|e| Error::Net(e.to_string()))?;
+        Ok(n)
     }
 
     /// One camera (or screen) frame; `ts90k` in 90 kHz ticks.
@@ -242,6 +285,12 @@ impl CallMedia {
             let mut g = self.inner.lock().unwrap();
             if g.venc.is_none() {
                 g.venc = Some(H264Encoder::new()?);
+            }
+            g.frames_out += 1;
+            // Through the relay nobody can ask for a keyframe: one every 2 s
+            // lets late joiners start decoding.
+            if self.base.sfu && g.frames_out % 30 == 1 {
+                g.venc.as_mut().expect("set").force_keyframe();
             }
             let au = g.venc.as_mut().expect("set").encode(frame)?;
             if au.is_empty() {
@@ -279,4 +328,23 @@ impl CallMedia {
     pub fn connected(&self, peer: &str) -> bool {
         self.remotes.lock().unwrap().get(peer).is_some_and(|r| r.connected)
     }
+}
+
+/// A RIFF/WAVE header for `samples` of 48 kHz mono 16-bit PCM.
+fn wav_header(samples: u32) -> Vec<u8> {
+    let data = samples * 2;
+    let mut h = Vec::with_capacity(44);
+    h.extend_from_slice(b"RIFF");
+    h.extend_from_slice(&(36 + data).to_le_bytes());
+    h.extend_from_slice(b"WAVEfmt ");
+    h.extend_from_slice(&16u32.to_le_bytes());
+    h.extend_from_slice(&1u16.to_le_bytes());
+    h.extend_from_slice(&1u16.to_le_bytes());
+    h.extend_from_slice(&48_000u32.to_le_bytes());
+    h.extend_from_slice(&96_000u32.to_le_bytes());
+    h.extend_from_slice(&2u16.to_le_bytes());
+    h.extend_from_slice(&16u16.to_le_bytes());
+    h.extend_from_slice(b"data");
+    h.extend_from_slice(&data.to_le_bytes());
+    h
 }

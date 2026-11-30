@@ -178,6 +178,8 @@ fun ChatListScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                         }
                     }
                 }
+                // The stories row (DialogStoriesCell) under the title; the archive shows hidden ones.
+                StoriesRow(model, platform, nav, state, archive = state.showArchived)
                 FolderChips(model, state) { k -> nav.push(if (k == null || state.folders.none { it.name == k && it.kind == "user" }) Route.Settings("folders") else Route.FolderEdit(k)) }
                 // Search pill (§3): 40 dp, 11 dp from the edges, radius 20, text colour at 7 % (night) / 5 % (day).
                 val ink = MaterialTheme.colorScheme.onSurface

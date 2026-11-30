@@ -94,7 +94,7 @@ impl Session {
                 // Formatting goes along where the other chat allows it.
                 let ents = if self.chat_on(to, "chat.formatting")? { crate::entities::stored(&m) } else { Vec::new() };
                 let new = new_id();
-                let p = Payload::Text { id: new.clone(), text: text.clone(), fmt: fmt && ents.is_empty(), mentions: vec![], all: false, preview: None, silent: false, fwd: true, topic: None, re: None, kb: vec![], q: None, xr: None, ents: ents.clone() };
+                let p = Payload::Text { id: new.clone(), text: text.clone(), fmt: fmt && ents.is_empty(), mentions: vec![], all: false, preview: None, silent: false, fwd: true, topic: None, re: None, kb: vec![], q: None, xr: None, ents: ents.clone(), bx: None };
                 let data = crate::entities::with_entities(with_fwd(text_data(fmt, None, false), true), &ents);
                 self.queue_payload(to, &p, Some(&new), |s| s.store(to, &new, &me, "text", Some(text), data, None).map(|_| ()))?;
                 Ok(new)

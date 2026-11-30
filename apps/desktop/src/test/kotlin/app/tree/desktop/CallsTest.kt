@@ -157,16 +157,26 @@ class CallsTest {
         b.calls.raiseHand(true)
         until("hand", a, b, c) { a.calls.state.value.call?.participants?.any { it.hand } == true }
         a.calls.setMedia(mic = true, cam = false)
+        a.calls.recordDir = File(dir, "rec")
+        a.calls.setRecording(true)
+        until("recording seen", a, b, c) { b.calls.state.value.call?.participants?.any { it.rec } == true }
         both("c17-group-call", a, pa) { TreeNav().apply { push(Route.GroupCall) } }
         a.calls.mute(b.calls.myMemberId(), true)
         until("muted by admin", a, b, c) { b.calls.state.value.call?.mutedByAdmin == true }
         both("c18-group-call-muted-by-admin", b, pb) { TreeNav().apply { push(Route.GroupCall) } }
         assertEquals(a.calls.state.value.emoji, c.calls.state.value.emoji)
+        a.calls.setRecording(false)
+        assertTrue((a.calls.lastRecording?.length() ?: 0) > 44, "a WAV file on this device")
         a.calls.hangup(endForAll = true)
         until("group ended", a, b, c) { b.calls.state.value.call?.state == "ended" && c.calls.state.value.call?.state == "ended" }
         a.calls.dismiss()
         a.openChat(g); a.refresh()
         both("c19-chat-group-call-lines", a, pa) { TreeNav().apply { push(Route.Chat(g)) } }
+        // A call link (an invite link of the chat that opens its call), with its QR code.
+        val link = a.calls.createLink(g)
+        assertTrue(link?.startsWith("tree://call/") == true)
+        both("c20-call-link", a, pa) { TreeNav().apply { push(Route.CallLog) } }
+        a.calls.clearLink()
         b.calls.dismiss(); c.calls.dismiss()
         // The call screens' tickers stop with the calls; nothing else may keep the test open.
         coroutineContext.cancelChildren()

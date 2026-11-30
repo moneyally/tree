@@ -21,3 +21,4 @@ zeroize = "1.9"
 log = "0.4"
 
 [dev-dependencies]
+tree-sfu = { path = "../tree-sfu" }

@@ -1,4 +1,4 @@
-//! Secretgram call media (docs/PROTOCOL.md 8.17).
+//! Secretgram call media (docs/PROTOCOL.md 8.18).
 //!
 //! - Transport: WebRTC by str0m (ICE, DTLS-SRTP with OpenSSL, RTP/RTCP),
 //!   TURN relays by turn-client-proto. No media passes the API server.

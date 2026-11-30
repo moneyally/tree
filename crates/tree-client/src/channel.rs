@@ -61,6 +61,9 @@ pub(crate) fn refusal(s: &GroupSettings, from: &MemberId, p: &Payload) -> Option
         | Payload::Delete { .. }
         | Payload::Pin { .. }
         | Payload::JoinChat { .. } => None,
+        // Stories: the poster's `post_stories` right is checked by
+        // `stories.rs`; views and reactions go to the posting admin only.
+        Payload::Story(_) | Payload::StoryDelete { .. } | Payload::StoryView { .. } | Payload::StoryUnview { .. } | Payload::StoryReact { .. } if s.channel => None,
         _ if s.channel => Some(("NOT_ADMIN", "only admins post in a channel")),
         _ => Some(("NOT_ADMIN", "only admins send in a broadcast group")),
     }
@@ -189,7 +192,7 @@ mod tests {
     use tree_core::group_settings::ChatSetting;
 
     fn text(re: Option<&str>) -> Payload {
-        Payload::Text { id: "1".into(), text: "x".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: re.map(str::to_string), kb: vec![], q: None, xr: None, ents: vec![] }
+        Payload::Text { id: "1".into(), text: "x".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: re.map(str::to_string), kb: vec![], q: None, xr: None, ents: vec![], bx: None }
     }
 
     #[test]

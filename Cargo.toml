@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/tree-core", "crates/tree-server", "crates/tree-client", "crates/tree-cli", "crates/tree-ffi", "crates/tree-bot-gateway", "crates/tree-call"]
+members = ["crates/tree-core", "crates/tree-server", "crates/tree-client", "crates/tree-cli", "crates/tree-ffi", "crates/tree-bot-gateway", "crates/tree-call", "crates/tree-sfu"]
 
 [workspace.package]
 edition = "2021"

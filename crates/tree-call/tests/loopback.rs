@@ -43,6 +43,9 @@ fn audio_and_video_flow_encrypted() {
     let b = CallMedia::new(3, &key, 1, cfg(true)).unwrap();
     connect(&a, &b);
 
+    // b records the call on its device (a WAV file).
+    let rec = std::env::temp_dir().join(format!("tree-call-rec-{}.wav", std::process::id()));
+    b.start_recording(rec.to_str().unwrap()).unwrap();
     // 1 s of a 440 Hz tone from a to b.
     let mut energy = 0f64;
     let mut got = 0;
@@ -62,6 +65,13 @@ fn audio_and_video_flow_encrypted() {
     assert!(got > 25, "most frames carry the tone ({got}, energy {energy})");
     let (ok, bad) = b.stats();
     assert!(ok > 25 && bad == 0, "{ok} {bad}");
+    let n = b.stop_recording().unwrap();
+    assert_eq!(n, 50 * FRAME as u32);
+    let wav = std::fs::read(&rec).unwrap();
+    assert_eq!(&wav[..4], b"RIFF");
+    assert_eq!(wav.len(), 44 + 50 * FRAME * 2);
+    assert!(wav[44..].chunks(2).any(|c| i16::from_le_bytes([c[0], c[1]]).abs() > 3000), "the tone is in the recording");
+    let _ = std::fs::remove_file(&rec);
 
     // Video: the fake camera's colour bars arrive as a picture.
     for t in 0..30 {
@@ -117,4 +127,65 @@ fn relay_only_without_a_relay_fails() {
         assert!(start.elapsed() < Duration::from_secs(5));
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Big group calls: three participants through the relay (`tree-sfu`),
+/// which forwards frames it cannot read.
+#[test]
+fn three_participants_through_the_relay() {
+    let sfu = tree_sfu::Sfu::start("127.0.0.1:0".parse().unwrap(), None, b"relay test secret").unwrap();
+    let room = "room-abc";
+    let key = [9u8; 32];
+    let cfg = LinkConfig { sfu: true, ..cfg(true) };
+    let ps: Vec<CallMedia> = (0..3).map(|i| CallMedia::new(4, &key, i, cfg.clone()).unwrap()).collect();
+    for p in &ps {
+        p.add_peer("sfu", true).unwrap();
+    }
+    let start = Instant::now();
+    while !ps.iter().all(|p| p.connected("sfu")) {
+        assert!(start.elapsed() < Duration::from_secs(10), "no relay connection");
+        for p in &ps {
+            for e in p.poll() {
+                if let MediaEvent::Signal { kind, data, .. } = e {
+                    if kind == "offer" {
+                        let token = tree_sfu::issue_token(b"relay test secret", room, 4_000_000_000);
+                        let answer = sfu.join(room, &token, &data).unwrap();
+                        p.signal("sfu", "answer", &answer).unwrap();
+                    }
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(sfu.rooms().get(room).copied(), Some(3));
+    // A wrong token is refused.
+    assert!(sfu.join(room, "1:2:3", "v=0").is_err());
+    // Everyone hears everyone else.
+    std::thread::sleep(Duration::from_millis(300));
+    for i in 0..30 {
+        for p in &ps {
+            p.push_audio(&tone(i)).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        for p in &ps {
+            p.poll();
+            p.pull_audio();
+        }
+    }
+    for (i, p) in ps.iter().enumerate() {
+        let (ok, bad) = p.stats();
+        assert!(ok > 30 && bad == 0, "participant {i}: {ok} frames from the two others, {bad} refused");
+    }
+    // Video through the relay too.
+    for t in 0..40 {
+        ps[0].push_video(&test_pattern(160, 120, t)).unwrap();
+        std::thread::sleep(Duration::from_millis(33));
+        for p in &ps {
+            p.poll();
+        }
+        if ps[1].picture(0).is_some() && ps[2].picture(0).is_some() {
+            break;
+        }
+    }
+    assert!(ps[1].picture(0).is_some() && ps[2].picture(0).is_some());
 }

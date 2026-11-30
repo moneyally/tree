@@ -18,9 +18,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 zeroize = "1.9"
+# Two-step verification: this device's verifier of the recovery password (same crate as tree-core).
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 subtle = "2"
 
 [dev-dependencies]
+# Calls: the media engine and the group call relay, end to end in tests/calls.rs.
+tree-call = { path = "../tree-call" }
+tree-sfu = { path = "../tree-sfu" }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+# A software WebAuthn authenticator for the passkey tests.
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
 tree-server = { path = "../tree-server" }
 tokio = { version = "1", features = ["full"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "migrate", "macros"] }

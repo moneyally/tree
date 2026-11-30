@@ -82,6 +82,8 @@ pub struct SendOptions {
     pub album: Option<String>,
     /// Covered until tapped.
     pub spoiler: bool,
+    /// A bot's buttons, or "via @bot" (`bot_kit.rs`).
+    pub bot: Option<crate::bot_kit::BotExtra>,
 }
 
 /// A fresh album id for files sent together.
@@ -456,7 +458,9 @@ impl Session {
             cents: caption_entities,
             album: o.album.clone(),
             spoiler: o.spoiler,
+            bx: o.bot.clone().filter(|b| !b.is_empty()),
         };
+        self.check_bot_extra(&info.bx.as_ref().map(|b| crate::bot_kit::BotExtra { via: None, ..b.clone() }).filter(|b| !b.is_empty()))?;
         let total = attachment::ciphertext_len(size);
         let st = UploadState { group: hex::encode(gid), msg_id: info.msg_id.clone(), total, upload_id: None, done: false, paused: false };
         self.media.transfers.set(Transfer { message_id: info.msg_id.clone(), upload: true, done: 0, total, state: TransferState::Queued });
@@ -484,8 +488,18 @@ impl Session {
     /// attachment id (sticker images and manifests, profile photos: blobs
     /// that are not a message of their own, so not in the outbox).
     pub(crate) fn upload_now(&self, ct: &[u8]) -> Result<String, Error> {
+        self.upload_now_expiring(ct, None, None)
+    }
+
+    /// [`Session::upload_now`] with a server-side expiry and delete token
+    /// (stories, PROTOCOL.md 8.17).
+    pub(crate) fn upload_now_expiring(&self, ct: &[u8], expires_in: Option<i64>, delete_sha256: Option<&[u8; 32]>) -> Result<String, Error> {
         let total = ct.len() as u64;
-        let mut status = self.api.upload_create(&self.creds, total)?;
+        let mut status = if expires_in.is_none() && delete_sha256.is_none() {
+            self.api.upload_create(&self.creds, total)?
+        } else {
+            self.api.upload_create_expiring(&self.creds, total, expires_in, delete_sha256)?
+        };
         if status.size != total || status.chunk_size == 0 {
             return Err(Error::Protocol("the server's upload does not match the file".into()));
         }

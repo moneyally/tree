@@ -1,4 +1,4 @@
-//! Calls for the apps (docs/PROTOCOL.md 8.17): the call state machine and
+//! Calls for the apps (docs/PROTOCOL.md 8.18): the call state machine and
 //! call log of `tree_client::calls`, and the media engine of `tree-call`
 //! ([`CallEngine`]). Only type conversions.
 
@@ -17,11 +17,13 @@ pub struct CallParticipantInfo {
     pub screen: bool,
     pub hand: bool,
     pub muted_by_admin: bool,
+    /// It records the call on its device.
+    pub rec: bool,
 }
 
 impl From<Participant> for CallParticipantInfo {
     fn from(p: Participant) -> Self {
-        CallParticipantInfo { member: p.member, mic: p.mic, cam: p.cam, screen: p.screen, hand: p.hand, muted_by_admin: p.muted_by_admin }
+        CallParticipantInfo { member: p.member, mic: p.mic, cam: p.cam, screen: p.screen, hand: p.hand, muted_by_admin: p.muted_by_admin, rec: p.rec }
     }
 }
 
@@ -51,12 +53,21 @@ pub struct CallInfo {
     pub participants: Vec<CallParticipantInfo>,
     /// A direct connection is allowed by both sides' Peer-to-Peer rules.
     pub p2p: bool,
+    /// A group call through the relay (one link, to the relay).
+    pub sfu: bool,
+    /// New participants join muted (a live stream).
+    pub muted_new: bool,
+    /// This device records the call.
+    pub rec: bool,
 }
 
 impl From<ActiveCall> for CallInfo {
     fn from(c: ActiveCall) -> Self {
         CallInfo {
             p2p: c.p2p(),
+            sfu: c.sfu,
+            muted_new: c.muted_new,
+            rec: c.rec,
             id: c.id,
             group: hex::encode(&c.group),
             outgoing: c.outgoing,
@@ -87,11 +98,13 @@ pub struct GroupCallBar {
     pub started_at: i64,
     pub video: bool,
     pub participants: Vec<CallParticipantInfo>,
+    pub sfu: bool,
+    pub muted_new: bool,
 }
 
 impl From<GroupCallInfo> for GroupCallBar {
     fn from(g: GroupCallInfo) -> Self {
-        GroupCallBar { id: g.id, by: g.by, started_at: g.started_at, video: g.video, participants: g.participants.into_iter().map(Into::into).collect() }
+        GroupCallBar { id: g.id, by: g.by, started_at: g.started_at, video: g.video, participants: g.participants.into_iter().map(Into::into).collect(), sfu: g.sfu, muted_new: g.muted_new }
     }
 }
 
@@ -229,6 +242,31 @@ impl TreeSession {
         }
         Ok(self.s().delete_calls(&items, for_everyone)?)
     }
+    /// The relay's answer to this device's SDP offer (group calls through the relay).
+    pub fn call_sfu_join(&self, call: String, offer: String) -> R<String> {
+        Ok(self.s().call_sfu_join(&call, &offer)?)
+    }
+    pub fn set_call_recording(&self, call: String, on: bool) -> R<CallInfo> {
+        Ok(self.s().set_call_recording(&call, on)?.into())
+    }
+    pub fn set_call_muted_new(&self, call: String, muted: bool) -> R<CallInfo> {
+        Ok(self.s().set_call_muted_new(&call, muted)?.into())
+    }
+    pub fn create_call_link(&self, group: String) -> R<String> {
+        Ok(self.s().create_call_link(&unhex(&group, "group")?)?)
+    }
+    pub fn join_call_link(&self, link: String) -> R<String> {
+        Ok(self.s().join_call_link(&link)?)
+    }
+    pub fn rate_call(&self, call: String, stars: u8) -> R<()> {
+        Ok(self.s().rate_call(&call, stars)?)
+    }
+    pub fn call_ui_setting(&self, key: String) -> R<Option<String>> {
+        Ok(self.s().call_ui_setting(&key)?)
+    }
+    pub fn set_call_ui_setting(&self, key: String, value: Option<String>) -> R<()> {
+        Ok(self.s().set_call_ui_setting(&key, value.as_deref())?)
+    }
     pub fn call_ice_servers(&self) -> R<Vec<IceServerInfo>> {
         Ok(self.s().call_ice_servers()?.0.into_iter().map(|s| IceServerInfo { urls: s.urls, username: s.username, credential: s.credential }).collect())
     }
@@ -297,9 +335,11 @@ impl CallEngine {
     /// `p2p`: both sides allow a direct connection (else relay only).
     /// `loopback`: bind to 127.0.0.1 (tests and the desktop's self-test).
     #[uniffi::constructor]
-    pub fn new(keys: CallKeyInfo, video: bool, p2p: bool, ice: Vec<IceServerInfo>, loopback: bool) -> R<Arc<Self>> {
+    /// `sfu`: one link, to the group call relay (peer "sfu").
+    pub fn new(keys: CallKeyInfo, video: bool, p2p: bool, ice: Vec<IceServerInfo>, loopback: bool, sfu: bool) -> R<Arc<Self>> {
         let (stun, turn) = parse_turn(&ice);
-        let mut cfg = tree_call::LinkConfig { video, relay_only: !p2p, stun, turn, ..Default::default() };
+        // The relay is our server: connecting to it reveals nothing to other participants.
+        let mut cfg = tree_call::LinkConfig { video, relay_only: !p2p && !sfu, stun, turn, sfu, ..Default::default() };
         if loopback {
             cfg.bind = "127.0.0.1".parse().expect("address");
             cfg.gather = Duration::from_millis(50);
@@ -345,6 +385,13 @@ impl CallEngine {
     }
     pub fn set_mic(&self, on: bool) {
         self.m.set_mic(on)
+    }
+    /// Records the call into a WAV file on this device.
+    pub fn start_recording(&self, path: String) -> R<()> {
+        self.m.start_recording(&path).map_err(engine_err)
+    }
+    pub fn stop_recording(&self) -> R<u32> {
+        self.m.stop_recording().map_err(engine_err)
     }
     /// (frames decrypted, frames refused).
     pub fn stats(&self) -> Vec<u64> {

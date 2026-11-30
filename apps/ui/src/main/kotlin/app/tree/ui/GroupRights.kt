@@ -69,6 +69,8 @@ internal object R {
     const val DELETE = "delete_messages"; const val BAN = "ban_users"; const val INVITE = "invite_users"
     const val PIN = "pin_messages"; const val RANKS = "manage_ranks"; const val WELCOME = "manage_welcome_messages"
     const val CALL = "manage_call"; const val ADD_ADMINS = "add_admins"; const val ANON = "anonymous"; const val TOPICS = "manage_topics"
+    // Channel stories (ChatRightsEditActivity.java:1398-1402).
+    const val POST_STORIES = "post_stories"; const val EDIT_STORIES = "edit_stories"; const val DELETE_STORIES = "delete_stories"
     const val PLAIN = "send_plain"; const val PHOTOS = "send_photos"; const val VIDEOS = "send_videos"; const val DOCS = "send_docs"
     const val AUDIOS = "send_audios"; const val VOICES = "send_voices"; const val ROUND = "send_roundvideos"; const val STICKERS = "send_stickers"
     const val POLLS = "send_polls"; const val LINKS = "embed_links"; const val REACTIONS = "send_reactions"; const val EDIT_RANK = "edit_rank"
@@ -113,6 +115,10 @@ internal fun adminRightLabel(r: String, channel: Boolean) = when (r) {
     R.ADD_ADMINS -> t("새 관리자 추가", "Add New Admins")
     R.ANON -> t("익명으로 보내기", "Send Anonymously")
     R.TOPICS -> t("주제 관리", "Manage topics")
+    // EditAdminPostStories / EditAdminEditStories / EditAdminDeleteStories (strings.xml:726-728).
+    R.POST_STORIES -> t("스토리 올리기", "Post Stories")
+    R.EDIT_STORIES -> t("다른 사람 스토리 수정", "Edit Stories of Others")
+    R.DELETE_STORIES -> t("다른 사람 스토리 삭제", "Delete Stories of Others")
     else -> r
 }
 
@@ -208,7 +214,7 @@ internal fun AdminRightsPage(model: AppModel, nav: TreeNav, state: UiState, chat
                 else -> null
             })
             // ChatRightsEditActivity.java:1390-1446.
-            val order = if (channel) listOf(R.CHANGE_INFO, R.POST, R.EDIT, R.DELETE, R.WELCOME, R.INVITE, R.CALL, R.ADD_ADMINS, R.BAN)
+            val order = if (channel) listOf(R.CHANGE_INFO, R.POST, R.EDIT, R.DELETE, R.POST_STORIES, R.EDIT_STORIES, R.DELETE_STORIES, R.WELCOME, R.INVITE, R.CALL, R.ADD_ADMINS, R.BAN)
             else listOfNotNull(R.CHANGE_INFO, R.DELETE, R.BAN, R.INVITE, R.PIN, R.RANKS, R.WELCOME, R.CALL, R.ADD_ADMINS, R.ANON, R.TOPICS.takeIf { on(state, "chat.topics") })
             CardGroup(title = t("이 관리자가 할 수 있는 일", "What can this admin do?")) {
                 order.forEach { r ->

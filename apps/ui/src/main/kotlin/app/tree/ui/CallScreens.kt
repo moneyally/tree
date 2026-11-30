@@ -161,7 +161,7 @@ fun VoipScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                 // Emoji of the key (VoIPFragment.java:916-985: 25 dp, 6 dp apart, top 17 dp).
                 if (ui.emoji.isNotEmpty() && c.state != "incoming" && !emojiOpen) {
                     Row(Modifier.align(Alignment.TopCenter).padding(top = 17.dp).clickable { emojiOpen = !emojiOpen }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ui.emoji.forEach { Text(it, fontSize = 20.sp, modifier = Modifier.size(25.dp), textAlign = TextAlign.Center) }
+                        ui.emoji.map(::qualifyEmoji).forEach { Text(it, fontSize = 20.sp, modifier = Modifier.size(25.dp), textAlign = TextAlign.Center) }
                     }
                 }
             }
@@ -205,7 +205,7 @@ fun VoipScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                 }
             } else if (ended) {
                 // EndCloseLayout: "Close" in place of the buttons; rate the call (RateCallLayout).
-                RateCall()
+                RateCall { stars -> scope.launch { model.calls.rate(stars) } }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 36.dp)) {
                     if (!c.outgoing || c.state == "busy") Spacer(Modifier.weight(1f)) else
                         Button(onClick = { scope.launch { model.calls.dismiss(); model.calls.start(c.group, c.video) } }, colors = ButtonDefaults.buttonColors(containerColor = ACCEPT_GREEN), modifier = Modifier.weight(1f).height(52.dp)) { Text(t("다시 걸기", "Retry")) } // RetryCall
@@ -215,7 +215,7 @@ fun VoipScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
             } else {
                 // VoIPButtonsLayout: four 68 dp slots (52 dp buttons).
                 Row(Modifier.fillMaxWidth().padding(bottom = 24.dp, top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    if (c.cam) RoundButton(Icons.Rounded.Cameraswitch, t("전환", "Flip"), false) {} // VoipFlip
+                    if (c.cam) RoundButton(Icons.Rounded.Cameraswitch, t("전환", "Flip"), false) { model.calls.devices.flipCamera() } // VoipFlip
                     else RoundButton(Icons.AutoMirrored.Rounded.VolumeUp, t("스피커", "Speaker"), ui.speaker) { model.calls.toggleSpeaker() } // VoipSpeaker
                     RoundButton(if (c.cam) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff, if (c.cam) t("영상 끄기", "Stop Video") else t("영상 켜기", "Start Video"), !c.cam) { // selected while the camera is off (VoIPFragment.setVideoAction 2714-2761) // VoipStartVideo / VoipStopVideo
                         scope.launch { model.calls.setMedia(c.mic, !c.cam) }
@@ -245,7 +245,7 @@ private fun BoxScope.EmojiKeyPanel(emoji: List<String>, name: String, onHide: ()
             .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { emoji.forEach { Text(it, fontSize = 34.sp) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { emoji.map(::qualifyEmoji).forEach { Text(it, fontSize = 34.sp) } }
         Spacer(Modifier.height(20.dp))
         Text(t("이 통화는 끝단 암호화돼요", "This call is end to end encrypted"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center) // VoipCallEncryptionEndToEnd
         Spacer(Modifier.height(8.dp))
@@ -256,15 +256,15 @@ private fun BoxScope.EmojiKeyPanel(emoji: List<String>, name: String, onHide: ()
     }
 }
 
-/** RateCallLayout: "Rate this call", five stars (VoIPFeedbackActivity). Kept on this device only. */
+/** RateCallLayout: "Rate this call", five stars (VoIPFeedbackActivity). Kept on this device only (the reference sends it to its servers). */
 @Composable
-private fun RateCall() {
+private fun RateCall(onRate: (Int) -> Unit) {
     var stars by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(t("통화 평가", "Rate this call"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium) // VoipRateCallTitle
         Text(t("통화 품질을 평가해 주세요.", "Please rate the quality of this call."), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp) // VoipRateCallDescription
         Row(Modifier.padding(top = 10.dp)) {
-            for (i in 1..5) Icon(if (i <= stars) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, tint = Color.White, modifier = Modifier.size(40.dp).clickable { stars = i })
+            for (i in 1..5) Icon(if (i <= stars) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, tint = Color.White, modifier = Modifier.size(40.dp).clickable { stars = i; onRate(i) })
         }
     }
 }
@@ -286,6 +286,8 @@ fun CallLogScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: 
     var deleting by remember { mutableStateOf<List<Int>?>(null) }
     var menu by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
+    val linkGroup = ui.linkGroup
+    if (ui.link != null && linkGroup != null && nav.top != Route.GroupCall) CallLinkSheet(model, platform, nav, linkGroup, ui.link ?: "") { model.calls.clearLink() }
     Column(Modifier.fillMaxSize().then(if (inTab) Modifier else Modifier.statusBarsPadding())) {
         val title = if (selected.isEmpty()) t("통화", "Calls") else "${selected.size}"
         val actions: @Composable RowScope.() -> Unit = {
@@ -300,6 +302,24 @@ fun CallLogScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: 
             }
         }
         if (inTab) BigHeader(title, actions) else BackHeader(title, { if (selected.isNotEmpty()) selected = emptySet() else nav.pop() }, actions)
+        if (inTab && !ui.hintSeen) {
+            // hideCallTabsHintView (CallLogActivity.java:1046-1051): "Tap here to hide **Calls** tab".
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xE6262A2E))
+                    .clickable { model.calls.hintSeen(); model.calls.setShowTab(false); nav.tab = Tab.CHATS }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append(t("여기를 누르면 ", "Tap here to hide "))
+                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Medium)); append(t("통화", "Calls")); pop()
+                        append(t(" 탭을 숨겨요", " tab"))
+                    },
+                    color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Rounded.Close, t("닫기", "Close"), tint = Color.White, modifier = Modifier.size(20.dp).clickable { model.calls.hintSeen() })
+            }
+        }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 120.dp)) {
             // The top panel's "Create New Call" (CallLogActivity: GroupCallCreate2).
             item {
@@ -383,7 +403,7 @@ fun CallLogScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: 
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     if (groups.isEmpty()) item { Text(t("그룹이 없어요.", "No groups yet.")) }
                     items(groups, key = { it.id }) { g ->
-                        Row(Modifier.fillMaxWidth().clickable { creating = false; scope.launch { model.calls.start(g.id, false)?.let { nav.push(Route.GroupCall) } } }.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { creating = false; scope.launch { model.calls.createLink(g.id) } }.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                             Avatar(g.title, g.id, 40.dp); Spacer(Modifier.width(12.dp)); Text(g.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -420,6 +440,17 @@ fun GroupCallScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state
     var menuFor by remember { mutableStateOf<String?>(null) }
     var leaving by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    var linkSheet by remember { mutableStateOf(false) }
+    if (linkSheet) CallLinkSheet(model, platform, nav, c.group, ui.link ?: "") { linkSheet = false; model.calls.clearLink() }
+    if (recording) AlertDialog(
+        onDismissRequest = { recording = false },
+        title = { Text(t("녹음 시작", "Start recording")) }, // VoipGroupStartRecordingTitle
+        text = { Text(t("이 대화를 녹음해 이 기기에 소리 파일로 저장할까요?\n\n다른 참가자들에게 녹음 중임이 보여요.", "Do you want to start recording this chat and save the result into an audio file on this device?\n\nOther members will see that the chat is being recorded.")) }, // VoipGroupStartRecordingText (on this device)
+        confirmButton = { TextButton(onClick = { recording = false; scope.launch { model.calls.setRecording(true) } }) { Text(t("시작", "Start")) } },
+        dismissButton = { TextButton(onClick = { recording = false }) { Text(t("취소", "Cancel")) } },
+    )
     val ended = c.state in Calls.ENDED
     Column(Modifier.fillMaxSize().background(VG_ACTION_BAR).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -430,7 +461,28 @@ fun GroupCallScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state
                 Text(if (ended) t("통화 종료", "Call ended") else t("참가자 ${n}명", if (n == 1) "1 participant" else "$n participants"), color = VG_LAST_SEEN, fontSize = 13.sp)
             }
             // The key's emoji (conference calls: ConferenceEncrypted).
-            Row(Modifier.clickable { info = true }.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) { ui.emoji.forEach { Text(it, fontSize = 16.sp) } }
+            Row(Modifier.clickable { info = true }.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) { ui.emoji.map(::qualifyEmoji).forEach { Text(it, fontSize = 16.sp) } }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, t("더 보기", "More options"), tint = Color.White) }
+                DropdownMenu(menu, { menu = false }) {
+                    if (admin) {
+                        // VoipGroupAllCanSpeak / VoipGroupOnlyAdminsCanSpeak.
+                        DropdownMenuItem({ Text(if (c.mutedNew) t("새 참가자도 말할 수 있게", "New participants can speak") else t("새 참가자는 음소거", "New participants are muted")) }, leadingIcon = { Icon(Icons.Rounded.MicOff, null) }, onClick = { menu = false; scope.launch { model.calls.setMutedNew(!c.mutedNew) } })
+                    }
+                    // VoipGroupRecordCall / VoipGroupStopRecordCall: recorded on this device only.
+                    DropdownMenuItem({ Text(if (c.rec) t("녹음 끝내기", "Stop recording") else t("녹음 시작", "Start recording")) }, leadingIcon = { Icon(Icons.Rounded.FiberManualRecord, null) }, onClick = { menu = false; if (c.rec) scope.launch { model.calls.setRecording(false) } else recording = true })
+                    if (admin) DropdownMenuItem({ Text(t("초대 링크 공유", "Share invite link")) }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = { menu = false; scope.launch { model.calls.createLink(c.group)?.let { linkSheet = true } } }) // VoipGroupShareInviteLink
+                    if (admin) DropdownMenuItem({ Text(t("음성 채팅 끝내기", "End voice chat"), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Rounded.CallEnd, null) }, onClick = { menu = false; scope.launch { model.calls.hangup(true); model.calls.dismiss(); nav.pop() } }) // VoipGroupEndChat
+                }
+            }
+        }
+        if (c.rec || c.participants.any { it.rec }) {
+            // VoipGroupRecording.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFF4D4D)))
+                Spacer(Modifier.width(8.dp))
+                Text(t("음성 채팅을 녹음하고 있어요", "Voice chat is being recorded"), color = VG_LAST_SEEN, fontSize = 13.sp)
+            }
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 14.dp).clip(RoundedCornerShape(12.dp)).background(VG_LIST)) {
             item {
@@ -508,7 +560,7 @@ fun GroupCallScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state
     }
     if (info) AlertDialog(
         onDismissRequest = { info = false },
-        title = { Row { ui.emoji.forEach { Text(it, fontSize = 28.sp) } } },
+        title = { Row { ui.emoji.map(::qualifyEmoji).forEach { Text(it, fontSize = 28.sp) } } },
         text = {
             Column {
                 Text(t("끝단 암호화", "End-to-End Encrypted"), fontWeight = FontWeight.Medium) // ConferenceEncrypted
@@ -617,4 +669,41 @@ internal fun groupCallLine(l: CallLineUi, who: String, mine: Boolean): String = 
     l.reason == "start" -> t("${who}님이 음성 채팅을 시작했습니다", "$who started a voice chat") // ActionGroupCallStarted
     mine -> t("음성 채팅을 끝냈습니다 (${callDuration(l.duration)})", "You ended the voice chat (${callDuration(l.duration)})") // ActionGroupCallEndedByYou
     else -> t("${who}님이 음성 채팅을 끝냈습니다 (${callDuration(l.duration)})", "$who ended the voice chat (${callDuration(l.duration)})") // ActionGroupCallEndedBy
+}
+
+
+/**
+ * The call link sheet (CreateGroupCallSheet / CallLogActivity
+ * `GroupCallCreatedLink*`): title, text, the link, Copy, Share, QR code,
+ * "or" and "Open Call". The link is an invite link of the chat: whoever
+ * uses it joins the chat's MLS group first, so the call stays end-to-end.
+ */
+@Composable
+fun CallLinkSheet(model: AppModel, platform: TreePlatform, nav: TreeNav, group: String, link: String, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var qr by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        icon = { Box(Modifier.size(80.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Link, null, tint = Color.White, modifier = Modifier.size(40.dp)) } },
+        title = { Text(t("통화 링크", "Call Link"), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }, // GroupCallCreatedLinkTitle
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(t("아래 링크로 누구나 이 대화에 들어와 통화에 참여할 수 있어요. 들어오면 대화의 끝단 암호화에 함께해요.", "Anyone on Secretgram can join your call by following the link below. They join the chat first, so the call stays end-to-end encrypted."), textAlign = TextAlign.Center) // GroupCallCreatedLinkText (+ our E2E note)
+                Spacer(Modifier.height(12.dp))
+                Text(link, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { platform.copy(link); model.notice(t("링크를 복사했어요", "Link copied")) }) { Text(t("복사", "Copy")) } // GroupCallCreatedLinkCopy, LinkCopied
+                    OutlinedButton(onClick = { qr = !qr }) { Text(t("QR 코드", "QR Code")) } // GetQRCode
+                }
+                if (qr) app.tree.shared.qr.QrCode.encode(link)?.let { m -> Spacer(Modifier.height(10.dp)); QrView(m, 200.dp) }
+                Spacer(Modifier.height(10.dp))
+                Text(t("또는", "or"), color = extra.muted) // GroupCallCreatedLinkJoinOr
+                TextButton(onClick = { onClose(); scope.launch { if (model.calls.start(group, false) != null) nav.push(Route.GroupCall) } }) {
+                    Text(t("먼저 통화에 들어가 사람을 추가하세요. 통화 열기 >", "Be the first to join the call and add people from there. Open Call >"), textAlign = TextAlign.Center) // GroupCallCreatedLinkJoinText
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(t("닫기", "Close")) } },
+    )
 }

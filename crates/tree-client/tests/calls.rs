@@ -1,4 +1,4 @@
-//! Voice and video calls with a real server (docs/PROTOCOL.md 8.17): ring,
+//! Voice and video calls with a real server (docs/PROTOCOL.md 8.18): ring,
 //! accept, decline, busy, missed, hang up, the call lines and the call log,
 //! the "Calls" and "Peer-to-Peer" privacy rules, answering on one of several
 //! devices, group calls, SFrame keys and emoji from the MLS exporter, and
@@ -421,4 +421,108 @@ fn group_call_among_strangers() {
         bob.sync(0).unwrap();
     }
     assert!(bob.group_call(&g).unwrap().is_some_and(|x| x.id == c.id), "still running");
+}
+
+/// Big group calls through the relay: the server hands out relay tokens,
+/// the relay (`tree-sfu`, here in this process) admits only those, and
+/// participants hear each other through it; recording, live streams
+/// (new participants muted), call links.
+#[test]
+fn group_call_through_the_relay() {
+    use std::time::{Duration, Instant};
+    let secret = "a relay secret of at least thirty-two characters";
+    // The relay: UDP media and HTTP joins on 127.0.0.1.
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let sfu = std::sync::Arc::new(tree_sfu::Sfu::start("127.0.0.1:0".parse().unwrap(), None, secret.as_bytes()).unwrap());
+    let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let http = listener.local_addr().unwrap();
+    let router = tree_sfu::router(sfu.clone());
+    rt.spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let env = Env::with("calls-sfu", |c| {
+        c.sfu_url = Some(format!("http://{http}"));
+        c.sfu_secret = Some(tree_server::config::Secret(secret.into()));
+    });
+    let mut alice = env.device("alice");
+    let mut bob = env.device("bob");
+    bob.confirm_contact(alice.account_id()).unwrap();
+    let g = alice.create_group().unwrap();
+    alice.set_group_name(&g, Some("Big".into())).unwrap();
+    alice.invite(&g, bob.account_id()).unwrap();
+    bob.sync(0).unwrap();
+    alice.sync(0).unwrap();
+
+    let c = alice.start_call(&g, false).unwrap();
+    assert!(c.sfu, "the server has a relay");
+    bob.sync(0).unwrap();
+    assert!(bob.group_call(&g).unwrap().unwrap().sfu);
+    bob.join_group_call(&g, false).unwrap();
+    alice.sync(0).unwrap();
+
+    // Each participant: one link to the relay, SFrame keys from MLS.
+    let media: Vec<tree_call::CallMedia> = [&mut alice, &mut bob]
+        .into_iter()
+        .map(|s| {
+            let k = s.call_keys(&c.id).unwrap();
+            let cfg = tree_call::LinkConfig { bind: "127.0.0.1".parse().unwrap(), sfu: true, gather: Duration::from_millis(50), ..Default::default() };
+            let m = tree_call::CallMedia::new(k.epoch, &k.base_key, k.own_index, cfg).unwrap();
+            m.add_peer("sfu", true).unwrap();
+            m
+        })
+        .collect();
+    let sessions = [&alice, &bob];
+    let start = Instant::now();
+    while !media.iter().all(|m| m.connected("sfu")) {
+        assert!(start.elapsed() < Duration::from_secs(15), "no relay connection");
+        for (m, s) in media.iter().zip(sessions) {
+            for e in m.poll() {
+                if let tree_call::MediaEvent::Signal { kind, data, .. } = e {
+                    if kind == "offer" {
+                        let answer = s.call_sfu_join(&c.id, &data).unwrap();
+                        m.signal("sfu", "answer", &answer).unwrap();
+                    }
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(sfu.rooms().get(&tree_client::Session::call_room(&c.id)).copied(), Some(2));
+    std::thread::sleep(Duration::from_millis(300));
+    let tone: Vec<i16> = (0..960).map(|n| ((n as f32 * 0.06).sin() * 8000.0) as i16).collect();
+    for _ in 0..30 {
+        media[0].push_audio(&tone).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        for m in &media {
+            m.poll();
+            m.pull_audio();
+        }
+    }
+    assert!(media[1].stats().0 > 20, "bob hears alice through the relay: {:?}", media[1].stats());
+
+    // Recording on bob's device; alice sees it.
+    bob.set_call_recording(&c.id, true).unwrap();
+    alice.sync(0).unwrap();
+    assert!(alice.active_call().unwrap().unwrap().participants.iter().any(|p| p.rec));
+    // A live stream: new participants join muted.
+    alice.set_call_muted_new(&c.id, true).unwrap();
+    assert!(bob.set_call_muted_new(&c.id, false).is_err(), "only admins");
+    bob.sync(0).unwrap();
+    assert!(bob.active_call().unwrap().unwrap().muted_new);
+    // A call link: an invite link that opens the call.
+    let link = alice.create_call_link(&g).unwrap();
+    assert!(link.starts_with(tree_client::calls::CALL_LINK_PREFIX));
+    let carol = env.device("carol");
+    let mut carol = carol;
+    carol.join_call_link(&link).unwrap();
+    alice.sync(0).unwrap();
+    carol.sync(0).unwrap();
+    alice.sync(0).unwrap();
+    carol.sync(0).unwrap();
+    assert!(carol.group_ids().unwrap().contains(&g), "joined the chat by the call link");
+    // The rating stays on this device.
+    bob.rate_call(&c.id, 4).unwrap();
+    assert_eq!(bob.call_rating(&c.id).unwrap(), Some(4));
+    // Without the relay the server says so.
+    let env2 = Env::new("calls-nosfu");
+    let dave = env2.device("dave");
+    assert!(!dave.call_relay_available());
 }

@@ -183,7 +183,7 @@ fun LiveShareBar(model: AppModel, platform: TreePlatform, media: RichState, chat
  * polls are anonymous and take no added options.
  */
 @Composable
-private fun PollDialog(model: AppModel, state: UiState, chat: Chat, onDone: () -> Unit) {
+internal fun PollDialog(model: AppModel, state: UiState, chat: Chat, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val channel = state.channel.isChannel
     var question by remember { mutableStateOf("") }

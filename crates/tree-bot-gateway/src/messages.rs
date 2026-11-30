@@ -22,7 +22,7 @@ use tree_client::location::LIVE_CHOICES;
 use tree_client::polls::{PollOptions, PollView};
 use tree_client::Session;
 
-use crate::{bad, bool_param, chat, chat_json, json_param, keyboard, str_param, user_json, ApiError, Shared};
+use crate::{bad, bool_param, chat, json_param, keyboard, str_param, ApiError, Shared};
 
 /// sendChatAction actions (api.html 12804). Only `typing` has an engine
 /// payload; the others are refused, not shown as typing.
@@ -87,15 +87,6 @@ fn refuse_extras(p: &Value, what: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// The bot as a User.
-fn bot_user(shared: &Shared) -> Value {
-    let me = shared.me.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    match me {
-        Some(i) => json!({ "id": i.account, "is_bot": true, "first_name": i.display_name(), "username": i.username }),
-        None => json!({ "id": shared.s().account_id(), "is_bot": true, "first_name": "bot" }),
-    }
-}
-
 /// A Poll (api.html 3182) from what this device holds.
 pub(crate) fn poll_json(v: &PollView) -> Value {
     let options: Vec<Value> = v.options.iter().enumerate().map(|(i, t)| json!({ "persistent_id": i.to_string(), "text": t, "voter_count": v.counts.get(i).copied().unwrap_or(0) })).collect();
@@ -123,49 +114,9 @@ pub(crate) fn poll_json(v: &PollView) -> Value {
     out
 }
 
-/// A Message (api.html Message) of this chat as this device holds it.
+/// A Message of this chat as this device holds it (every kind: `rich.rs`).
 pub(crate) fn message_json(shared: &Shared, s: &mut Session, gid: &[u8], id: &str) -> Result<Value, ApiError> {
-    let m = s.stored_message(gid, id)?.ok_or_else(|| bad("message not found"))?;
-    let from = if m.sender == s.member_id().to_hex() {
-        bot_user(shared)
-    } else {
-        match tree_client::MemberId::from_hex(&m.sender) {
-            Some(mid) => user_json(s, gid, &mid)?,
-            None => Value::Null,
-        }
-    };
-    let mut v = json!({ "message_id": m.id, "from": from, "chat": chat_json(s, gid)?, "date": m.received_at });
-    if let Some(t) = m.edited_at {
-        v["edit_date"] = json!(t);
-    }
-    match m.kind.as_str() {
-        "text" => {
-            v["text"] = json!(m.text);
-            let kb = tree_client::bots::message_buttons(&m);
-            if !kb.is_empty() {
-                v["reply_markup"] = json!({ "inline_keyboard": kb.iter().map(|r| r.iter().map(|b| json!({ "text": b.text, "callback_data": b.data })).collect::<Vec<_>>()).collect::<Vec<_>>() });
-            }
-        }
-        "poll" => {
-            if let Some(p) = s.poll(gid, id)? {
-                v["poll"] = poll_json(&p);
-            }
-        }
-        "location" => {
-            if let Some(l) = s.location(gid, id)? {
-                let mut loc = json!({ "latitude": l.lat, "longitude": l.lon });
-                if let Some(a) = l.accuracy_m {
-                    loc["horizontal_accuracy"] = json!(a as f64);
-                }
-                if let (true, Some(until)) = (l.live, l.live_until) {
-                    loc["live_period"] = json!(until - m.received_at);
-                }
-                v["location"] = loc;
-            }
-        }
-        _ => {}
-    }
-    Ok(v)
+    crate::rich::message_json(shared, s, gid, id)
 }
 
 /// deleteMessage: the bot's own message for everyone, or another member's
@@ -313,13 +264,40 @@ pub(crate) fn dispatch(shared: &Shared, method: &str, p: &Value) -> Option<Resul
                 return Err(bad("rich messages are not supported yet"));
             }
             let id = msg_id(p, "message_id")?;
-            let text = str_param(p, "text").filter(|t| !t.is_empty()).ok_or_else(|| bad("text is required"))?;
+            let raw = str_param(p, "text").filter(|t| !t.is_empty()).ok_or_else(|| bad("text is required"))?;
+            let (text, ents) = crate::parse::formatted(p, raw, "entities")?;
+            let kb = if p.get("reply_markup").is_some_and(|v| !v.is_null()) { Some(keyboard(p)?) } else { None };
             let mut s = shared.s();
             let gid = chat(&mut s, p)?;
-            if p.get("reply_markup").is_some_and(|v| !v.is_null()) && keyboard(p)? != s.buttons(&gid, &id)? {
-                return Err(bad("changing the buttons of a message is not supported yet"));
+            if s.stored_message(&gid, &id)?.is_some_and(|m| m.kind == "text" && m.text.as_deref() == Some(text.as_str()) && kb.as_ref().is_none_or(|k| tree_client::bots::message_buttons(&m) == *k) && tree_client::entities::stored(&m) == ents) {
+                return Err(bad("Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message"));
             }
-            s.edit(&gid, &id, text)?;
+            s.edit_bot_message(&gid, &id, Some(&text), Some(&ents), kb)?;
+            message_json(shared, &mut s, &gid, &id)
+        })(),
+        "editMessageCaption" => (|| {
+            no_inline(p)?;
+            let id = msg_id(p, "message_id")?;
+            let (text, ents) = crate::parse::formatted(p, str_param(p, "caption").unwrap_or(""), "caption_entities")?;
+            let kb = if p.get("reply_markup").is_some_and(|v| !v.is_null()) { Some(keyboard(p)?) } else { None };
+            let mut s = shared.s();
+            let gid = chat(&mut s, p)?;
+            if !s.stored_message(&gid, &id)?.is_some_and(|m| m.kind == "file") {
+                return Err(bad("Bad Request: there is no caption in the message to edit"));
+            }
+            s.edit_bot_message(&gid, &id, Some(&text), Some(&ents), kb)?;
+            message_json(shared, &mut s, &gid, &id)
+        })(),
+        "editMessageReplyMarkup" => (|| {
+            no_inline(p)?;
+            let id = msg_id(p, "message_id")?;
+            let kb = keyboard(p)?;
+            let mut s = shared.s();
+            let gid = chat(&mut s, p)?;
+            if s.stored_message(&gid, &id)?.is_some_and(|m| tree_client::bots::message_buttons(&m) == kb) {
+                return Err(bad("Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message"));
+            }
+            s.edit_bot_message(&gid, &id, None, None, Some(kb))?;
             message_json(shared, &mut s, &gid, &id)
         })(),
         "deleteMessage" => (|| {

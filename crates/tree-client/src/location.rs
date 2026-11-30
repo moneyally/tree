@@ -119,6 +119,22 @@ impl Session {
     }
 
     fn send_place(&mut self, gid: &[u8], lat: f64, lon: f64, accuracy_m: Option<u32>, label: Option<&str>, live: Option<u32>) -> Result<String, Error> {
+        self.send_place_full(gid, lat, lon, accuracy_m, label, live, None, None)
+    }
+
+    /// [`Self::send_place`] with a venue and a bot's buttons or "via" (`bot_kit.rs`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn send_place_full(
+        &mut self,
+        gid: &[u8],
+        lat: f64,
+        lon: f64,
+        accuracy_m: Option<u32>,
+        label: Option<&str>,
+        live: Option<u32>,
+        venue: Option<crate::bot_kit::Venue>,
+        bx: Option<crate::bot_kit::BotExtra>,
+    ) -> Result<String, Error> {
         self.location_allowed(gid)?;
         let (lat_e7, lon_e7) = (e7(lat, 90.0)?, e7(lon, 180.0)?);
         if accuracy_m.is_some_and(|a| a > MAX_ACCURACY) || label.is_some_and(|l| l.chars().count() > MAX_LABEL) {
@@ -128,9 +144,21 @@ impl Session {
         let label = label.map(str::trim).filter(|l| !l.is_empty()).map(str::to_string);
         let t = now();
         let stored = Stored { lat_e7, lon_e7, accuracy_m, label: label.clone(), live_until: live.map(|s| t + s as i64), stopped: false, updated_at: t };
-        let data = serde_json::to_vec(&stored).expect("JSON");
+        let mut data = serde_json::to_value(&stored).expect("JSON");
+        if let Some(v) = &venue {
+            data["venue"] = serde_json::to_value(v).expect("JSON");
+        }
+        if let Some(b) = &bx {
+            if !b.kb.is_empty() {
+                data["kb"] = serde_json::to_value(&b.kb).expect("JSON");
+            }
+            if let Some(v) = &b.via {
+                data["via"] = serde_json::json!(v);
+            }
+        }
+        let data = serde_json::to_vec(&data).expect("JSON");
         let me = self.member_id();
-        let p = Payload::Location(LocationInfo { id: id.clone(), lat_e7, lon_e7, accuracy_m, label: label.clone(), live_secs: live });
+        let p = Payload::Location(LocationInfo { id: id.clone(), lat_e7, lon_e7, accuracy_m, label: label.clone(), live_secs: live, venue, bx });
         self.queue_payload(gid, &p, Some(&id), |s| s.store(gid, &id, &me, "location", label, Some(data), None).map(|_| ()))?;
         if let Some(secs) = live {
             self.app_put(&live_key(gid, &id), Some(&LiveOut { until: t + secs as i64, last_sent: t, pending: None }))?;

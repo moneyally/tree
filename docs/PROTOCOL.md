@@ -2140,7 +2140,138 @@ names the bot's owner (`reported_bot_owner`); the owner's app shows the
 number of open reports. Bot moderation duties: **변호사 확인 필요**
 (STORE_CHECKLIST.md).
 
-### 8.17 Voice and video calls
+### 8.17 Stories (end-to-end encrypted)
+
+Stories as the reference app has them (`ui/Stories/*`: the circles above
+the chat list, the full-screen viewer, the camera and editor, the privacy
+sheet, views and reactions, stealth mode, "Posts" on the profile, the
+archive, channel stories), with the server holding only ciphertext that
+expires. Engine `crates/tree-client/src/stories.rs`, tests
+`crates/tree-client/tests/stories.rs`, server expiry
+`crates/tree-server/src/attachments.rs` (migration `0026_attachment_expiry.sql`).
+
+**A story** is one photo or video plus a caption (with entities), encrypted
+as an ordinary attachment (6.12): a fresh 32-byte file secret, its own
+key, padding, key commitment. The ciphertext is uploaded with an expiry
+(below). The story's description — the attachment reference with its
+secret, type, size and hashes, the caption, the poster's choices
+(lifetime, "Keep on My Page", "Allow Screenshots", album) — is a `story`
+payload (APP_PROTOCOL.md 12) that travels only inside MLS.
+
+**Who gets the key: the poster's existing 1:1 chats, one MLS message each.**
+The audience the poster picks (reference `StoryPrivacyBottomSheet`):
+
+| Option | Gets the `story` message |
+| --- | --- |
+| Everyone (`StoryPrivacyOptionEveryone`) | every accepted 1:1 chat, contact or not, except the "Hide my stories from" list and the story's exclusions |
+| Contacts (`StoryPrivacyOptionContacts`) | 1:1 chats with accepted, unblocked contacts, minus the story's exclusions |
+| Close Friends (`StoryPrivacyOptionCloseFriends`) | 1:1 chats with the accounts on the close-friends list (a device-local list, synced to own devices) |
+| Selected Contacts (`StoryPrivacyOptionSelectedContacts`) | 1:1 chats with the accounts picked for this story |
+
+Blocked accounts never get one. The account's own self group (8.14) also
+gets every story, so the poster's other devices show "My Story". A channel
+story (posted by a channel admin with the `post_stories` right, 6.11.4)
+goes to the channel's own MLS group: its audience is its members.
+
+*Why 1:1 chats and not one "story audience" group per account.* A shared
+MLS group would show every member the leaf of every other member: each
+viewer would learn the poster's whole audience (in effect the contact
+list), and every change of audience (a new close friend, an exclusion)
+would be a commit the server sees and every member learns. The audiences
+also differ per story (close friends vs. selected vs. everyone except),
+which would need a group per audience or a commit before most stories.
+The 1:1 chats already exist, are already end-to-end encrypted with forward
+secrecy and post-compromise security, and nobody but the two sides learns
+that a story went from one to the other. The cost is one small MLS message
+per allowed chat per story (the attachment is uploaded once); at the
+reference's limits (at most 100 live stories) this is the same fan-out as
+a profile photo change (APP_PROTOCOL.md 8.6). The reference's "Everyone"
+also reaches strangers who open the profile; Secretgram has no public
+profile to open, so "Everyone" ends at the people the user has a chat with.
+
+**Changes after posting.** Every sync compares, for each live or kept
+story, the chats that should have it with the chats that got it, and sends
+the difference: the story to chats newly allowed (a new contact, a privacy
+edit), `story_delete` to chats no longer allowed. An edit (caption,
+privacy, "Keep on My Page", album) sends the `story` payload again with the
+same id and a higher version; receivers replace what they had. Deleting
+sends `story_delete` everywhere and deletes the ciphertext on the server
+with the story's delete token (below).
+
+**Expiry.** Lifetimes are the reference's (`CaptionStory.periods`): 6, 12,
+24 or 48 hours; 24 hours free, the others with Secretgram Premium
+("Expiration Durations"). The upload carries `expires_in` = the lifetime;
+the server deletes the blob at that time (minute resolution), whatever
+else happens. Receivers drop the story at `min(posted_at, arrival) +
+lifetime` by their own clock and delete the cached media; a posted time in
+the future counts as the arrival. A story kept on the page ("Keep on My
+Page") is uploaded without an expiry (the server's 30-day attachment
+lifetime applies) and uploaded again after 20 days, its new reference sent
+as an edit, like a profile photo; receivers keep it under "Posts" until the
+poster removes it. The poster keeps its own expired stories (with their
+media) in its archive ("Archived Stories"), on its devices only.
+
+**Delete token.** The server stores no uploader for an attachment (6.12),
+so the poster proves it may delete one early with a token: a random 32
+bytes made per story, its SHA-256 sent with the upload (`delete_sha256`),
+the token itself only in the poster's encrypted profile.
+`DELETE /v1/attachments/{id}` with `{"token": …}` deletes the blob if the
+hash matches. The hash links nothing to anybody.
+
+**Views and reactions go back end-to-end encrypted, to the poster only.**
+Opening a story sends `story_view {id, to}` in the same 1:1 chat it came
+through (only the two sides are in it). Reactions (the heart and the
+reaction panel, `StoriesLikeButton`) are `story_react {id, emoji, to}`.
+In a channel the view and the reaction are addressed to the posting
+admin's member: devices send them only to that member's devices (the same
+routing as a bot's button answer, 8.16), so the other members get nothing.
+The server sees one more small, padded MLS message in a chat that already
+exists; it cannot tell a view from a typing notice or a text. The poster's
+devices keep the views list (`SelfStoryViewsPage`): who, when, which
+reaction. Without premium the list goes 24 hours after the story expires
+(`ExpiredViewsStub`); with premium it stays ("Permanent Views History").
+
+**Replies.** "Reply privately..." is a normal text in that 1:1 chat with
+`xr` naming the story (older apps show it as a quote), followed by
+`story_reply {story, msg}` that links the message to the story so both
+apps draw the story's picture above it.
+
+**Stealth mode (premium, a client behaviour).** "Hide My View"
+(`StealthModeAlert`): for the next 25 minutes this device sends no
+`story_view`, and for views it sent in the 5 minutes before, it sends
+`story_unview {ids, to}`, which the poster's devices apply (the
+reference's `stories_stealth_past_period` / `future_period`). Then a
+1-hour cooldown (`stealth_cooldown_period`). A reaction or reply during
+stealth still shows the viewer, as in the reference
+(`StealthModeConfirmMessage`). An unview is a request to an honest
+poster's app: a modified poster app can ignore it, as the reference's
+server could.
+
+**Receivers check** that a `story` came from a member of the chat who is
+not blocked, in an accepted chat (never a message request), in a 1:1 chat
+(exactly one other account), the self group (own devices) or a channel
+from an admin with `post_stories`; that the reference fits the attachment
+format and the size limit (photos 10 MiB, videos 64 MiB), that the
+caption fits the poster's limit (200 characters, 2048 with premium,
+entities only with premium), and that the lifetime is one of the four.
+Who the story belongs to is the account this device vouches for (5.4); an
+unvouched member's story is filed under that member, never under the
+account it claims, so nobody can post as one of the user's contacts.
+
+**Limits** (reference `MessagesController`): 50 live stories (100 with
+premium), 7 a week (70) and 30 a month (300) — counted by the poster's
+own devices.
+
+**What the server learns.** Blobs with an expiry (6, 12, 24 or 48 hours,
+or none) and a padded size, which may tell it that a blob is probably a
+story; when it was uploaded and fetched, by whom (as for any attachment);
+the number of MLS messages a device sent at about that time and into which
+of its chats (the fan-out size, as with any message). Not: who may see a
+story, its caption, who viewed it or reacted, or which messages are views.
+Hiding the fan-out (cover traffic) is out of scope at this stage
+(section 11).
+
+### 8.18 Voice and video calls
 
 1:1 calls in a 1:1 chat and group calls ("voice chats") in a group, voice
 and video, end-to-end encrypted. Reference behaviour: `VoIPService`,
@@ -2172,11 +2303,50 @@ canceller and Camera2 — written, **not compiled here: no Android SDK**).
 Size measured here (x86-64, unoptimised debug build): libopus 2.6 MB and OpenH264 2.8 MB of static archives before linking; the whole stripped `libtree_ffi.so` is 59 MB in that build (release builds are several times smaller; not measured here). The crates compile in this container with cmake and the vendored OpenSSL; no system library is needed.
 
 **Topology.** 1:1: one connection between the caller's device and the
-callee device that answered. Group calls: a mesh, one connection between
-every two participants, at most `MAX_PARTICIPANTS` = 8 (the reference has
-100 through its own media servers; a media server that forwards SFrame
-frames it cannot read is the way past 8 and is not built yet). Each frame
-is encrypted once and sent on every link.
+callee device that answered. Group calls: through the relay (`tree-sfu`)
+when the server names one (`GET /v1/calls/ice` says `sfu: true`; up to
+`MAX_PARTICIPANTS_SFU` = 1000), otherwise a mesh, one connection between
+every two participants, at most `MAX_PARTICIPANTS` = 8. The starter
+decides (`ring.sfu`) and everyone follows. Each frame is encrypted once and
+sent on every link.
+
+**The relay (SFU, `crates/tree-sfu`).** A separate service, not the API
+server. Each participant opens one WebRTC connection to it (the relay is
+ICE-lite; DTLS by OpenSSL through str0m) with one data channel `sframe`
+(RFC 8831, unordered, no retransmits) and sends `kind(1 byte: 0 audio, 1
+video) || SFrame ciphertext`; the relay copies each message to the other
+connections of the same room and nothing else: it holds no key, cannot
+decode a frame, stores nothing, logs no frame. Joining needs a token:
+`POST /v1/calls/sfu {room}` (signed) returns the relay URL and
+`<expiry>:<random>:<base64 HMAC-SHA256(SFU_SECRET, "tree-sfu-v1|" room "|"
+expiry "|" random)>` (1 hour); the device posts `{room, token, offer}` to
+`<url>/join` and gets the SDP answer. `room` = first 16 bytes of
+SHA-256("tree/sfu-room/v1" || call id), hex: the relay never learns the
+chat. Through the relay nobody can ask for a video keyframe, so senders
+make one every 2 s. Being our server, the relay sees participants' IP
+addresses (like the API server), but participants still never see each
+other's.
+
+**Live streams and recording.** A channel's call (admins start it) is a
+live stream: `ring.muted` makes new participants join muted by admin
+(listeners); admins switch it with `settings {muted}`
+(`VoipGroupAllCanSpeak` / `VoipGroupOnlyAdminsCanSpeak`) and unmute people
+(`mute {on: false}`), listeners raise a hand. Recording
+(`VoipGroupRecordCall`) happens on the recording participant's device:
+its engine writes what it plays plus its own microphone into a WAV file
+there; `state.rec` makes everyone show "Voice chat is being recorded". No
+server ever receives media to record.
+
+**Call links** (`GroupCallCreatedLink*`). A call link is an invite link of
+the chat (`invites.rs`, 30 days, 10,000 uses) written `tree://call/…`
+instead of `tree://join/…`: using it asks to join the chat; its admin's
+device adds the newcomer to the MLS group, and the app then joins the
+running call. A link alone never gives the call's keys: only the MLS
+group membership does. The "Create New Call" sheet shows the link, Copy,
+its QR code and "Open Call".
+
+**Rating.** The stars after a call stay on the device (`rate_call`); the
+reference sends them to its servers, Secretgram sends them nowhere.
 
 **Signalling** (`Payload::Call { c, op }`, `c` = 16 random bytes, hex):
 
@@ -2634,6 +2804,7 @@ the server cannot learn it from what it sees or stores.
 | Private channels (6.11.2) | protected | as any group: the channel flag, `channel.*` keys and comments are inside MLS | — |
 | Public groups and channels (8.15) | **not protected, by design** | everything in plaintext: names, @handles, descriptions, posts, comments, authors and their published names, subscribers, roles, bans, read requests per device | — (labelled "Public" in every app) |
 | Bots (8.16) | **not protected, by design**, for the bot's own data | a bot's account, owner, username, description, commands and switches; who contacted which bot; every message a bot's device sends is marked as the bot's (people's never); the bot (and its gateway's operator) reads what members send it (8.16 table) | — (labelled "bot" in every app) |
+| Stories (8.17) | **protected** (key over MLS, ciphertext with an expiry) | that a blob probably is a story (its expiry), its padded size and upload/fetch times; how many MLS messages a device sent at once and into which of its chats (the fan-out) | who may see it, the caption, who viewed or reacted, which messages are views |
 
 ---
 

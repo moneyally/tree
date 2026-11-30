@@ -62,6 +62,9 @@ dependencies {
     // QR codes: made and read with ZXing core (shared code); the camera
     // preview and frames come from CameraX. No on-device ML service.
     implementation("com.google.zxing:core:3.5.4")
+    // Passkeys through the system's Credential Manager (AndroidPasskeys.kt).
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("androidx.camera:camera-core:1.4.2")
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")

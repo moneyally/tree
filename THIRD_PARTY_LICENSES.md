@@ -47,3 +47,19 @@ drawn by the platform's own emoji font.
 | Emoji search keywords (ko, en): Unicode CLDR annotations and derived annotations, npm `cldr-annotations-full` / `cldr-annotations-derived-full` 49.0.0 | `apps/ui/src/main/resources/emoji/keywords-*.tsv` | Unicode License v3 (`apps/ui/src/main/resources/emoji/LICENSE-Unicode.txt`) — Copyright © 2001–2026 Unicode, Inc. |
 | Which code points need U+FE0F to show as colour emoji: `unicode-emoji-json` 0.9.0 (generated from the Unicode `emoji-test.txt`) | `apps/ui/src/main/kotlin/app/tree/ui/EmojiData.kt` `EMOJI_NEEDS_FE0F` | MIT (package); data Unicode License v3 |
 | Emoji category order and the skin-tone-capable list: values read from the reference messenger's open source (`EmojiData.java` `dataColored`/`data`/`emojiColored`, GPL-2.0) | `EmojiData.kt` `EMOJI_DATA`, `EMOJI_COLORED` | GPL-2.0 source, ported values (lists of Unicode characters); 변호사 확인 필요 |
+
+## Mini apps (W-miniapp)
+
+| Library | Where | License |
+| --- | --- | --- |
+| hpke-rs (+ rustcrypto backend) | tree-client: bots' sealed answers | MPL-2.0 |
+| aes-gcm | tree-client: CloudStorage items | Apache-2.0 OR MIT |
+| OpenJFX 21 (javafx-base, -graphics, -controls, -media, -web, -swing) | desktop app: the mini app WebView | GPL-2.0 with Classpath Exception |
+| openjfx-monocle (TestFX) | desktop tests only: headless JavaFX | GPL-2.0 with Classpath Exception |
+| androidx.webkit | Android app: WebMessageListener, profiles | Apache-2.0 |
+
+The mini app bridge's behaviour and event names follow the reference
+client's `BotWebViewContainer.java` (GPL-2.0-or-later); the code here is our
+own. The page-side script `apps/ui/src/main/resources/webapp/bridge.js` is our
+own implementation of the documented Mini Apps API, not the reference
+service's script.

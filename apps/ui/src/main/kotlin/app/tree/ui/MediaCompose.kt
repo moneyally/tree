@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.MusicNote
@@ -84,6 +85,7 @@ fun AttachSheet(model: AppModel, platform: TreePlatform, state: UiState, chat: C
     val scope = rememberCoroutineScope()
     val allowed = { key: String -> state.chatFeatures.none { it.key == key && !it.applied } }
     // Reference order (ChatAttachAlert): Gallery, File, Location, Poll, Contact, Music, Checklist; ours after.
+    val attachBots = rememberAttachBots(model)
     val tiles = buildList {
         if (allowed("chat.media")) add(Triple(Icons.Rounded.Image, t("사진", "Photo"), TreeColors.TileBlue) to { onEdit(false); onClose() })
         if (allowed("chat.media")) add(Triple(Icons.Rounded.InsertDriveFile, t("파일", "File"), TreeColors.TileSky) to { platform.pickAndSend(chat.id, AttachKind.FILE); onClose() })
@@ -94,6 +96,8 @@ fun AttachSheet(model: AppModel, platform: TreePlatform, state: UiState, chat: C
         if (allowed("chat.polls")) add(Triple(Icons.Rounded.Checklist, t("체크리스트", "Checklist"), TreeColors.TileTeal) to { todo = true })
         if (allowed("chat.media") && allowed("chat.view_once")) add(Triple(Icons.Rounded.Visibility, t("한 번 보기", "View once"), TreeColors.TileViolet) to { onEdit(true); onClose() })
         if (allowed("chat.events")) add(Triple(Icons.Rounded.Event, t("일정", "Event"), TreeColors.TileRed) to { event = true })
+        // Mini app bots last, as the reference's attachment menu (MiniAppLaunch.kt).
+        attachBots.forEach { b -> add(Triple(Icons.Rounded.Apps, b.name.ifEmpty { b.username }, TreeColors.TileIndigo) to { scope.launch { model.openAttachBot(b, chat.id) }; onClose() }) }
     }
     Column(Modifier.fillMaxWidth().padding(12.dp)) {
         tiles.chunked(4).forEach { row ->

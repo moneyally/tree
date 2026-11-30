@@ -64,7 +64,7 @@ fn group_with_buttons(alice: &mut Session, mallory: &mut Session, bot: &mut Sess
     alice.add_bot(&gid, bot.account_id()).unwrap();
     mallory.sync(0).unwrap();
     bot.sync(0).unwrap();
-    let m = bot.send_buttons(&gid, "Vote", vec![vec![Button { text: "Up".into(), data: "up".into() }]], None).unwrap();
+    let m = bot.send_buttons(&gid, "Vote", vec![vec![Button { text: "Up".into(), data: "up".into(), ..Default::default() }]], None).unwrap();
     let a = alice.send_text(&gid, "/start").unwrap();
     alice.sync(0).unwrap();
     mallory.sync(0).unwrap();
@@ -113,7 +113,7 @@ fn forged_presses_and_answers_are_dropped() {
     let ev = alice.sync(0).unwrap();
     assert!(ev.iter().any(|e| matches!(e, Event::CallbackAnswer { id, text: Some(t), .. } if *id == mine && t == "thanks")), "{ev:?}");
     // Buttons from a person are not shown, and cannot be pressed.
-    let kb = vec![vec![Button { text: "Claim prize".into(), data: "x".into() }]];
+    let kb = vec![vec![Button { text: "Claim prize".into(), data: "x".into(), ..Default::default() }]];
     let id = crate::messages::new_id();
     let p = Payload::Text { id: id.clone(), text: "free coins".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb, q: None, xr: None, ents: vec![] };
     mallory.send_payload(&gid, &p).unwrap();
@@ -122,7 +122,7 @@ fn forged_presses_and_answers_are_dropped() {
     assert!(alice.buttons(&gid, &id).unwrap().is_empty());
     assert!(alice.press_button(&gid, &id, "x").is_err());
     // People cannot send buttons through the API either.
-    assert!(alice.send_buttons(&gid, "x", vec![vec![Button { text: "a".into(), data: "a".into() }]], None).is_err());
+    assert!(alice.send_buttons(&gid, "x", vec![vec![Button { text: "a".into(), data: "a".into(), ..Default::default() }]], None).is_err());
 }
 
 /// The bot's modified client sends a roster that calls its own device a

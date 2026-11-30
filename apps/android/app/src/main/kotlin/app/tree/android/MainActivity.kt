@@ -1,5 +1,6 @@
 package app.tree.android
 
+import app.tree.shared.webapp.miniApps
 import android.Manifest
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -54,7 +55,7 @@ class MainActivity : ComponentActivity() {
                     askForNotifications()
                     // Push wake-ups: the endpoint the distributor gave earlier, or ask now.
                     Push.endpoint(this@MainActivity)?.let { model.device.registerPushEndpoint(it) } ?: Push.register(this@MainActivity)
-                    pendingLink?.let { link -> lifecycleScope.launch { model.joinLink(link) }; pendingLink = null }
+                    pendingLink?.let { link -> lifecycleScope.launch { if (link.startsWith("tree://app/")) model.miniApps.openLink(link) else model.joinLink(link) }; pendingLink = null }
                 }
             }
             // An unlock method no longer chosen leaves no wrapped key behind.

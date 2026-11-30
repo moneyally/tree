@@ -74,6 +74,13 @@ UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·
 - (고침) 게이트웨이 1,100개 테스트: 서버 도배 제한(429)에 걸려 메시지가 줄에 묶였던 것 → 테스트 서버 설정에서 보내기 제한을 올림.
 - 주의: 여러 작업 폴더가 같은 `target`을 쓰면 서로의 크레이트를 덮어써서 테스트가 엉뚱한 코드를 돌림 → 작업 폴더마다 자기 `CARGO_TARGET_DIR`.
 
+**미니앱(2026-11-29 W-miniapp):** 상태 `docs/BOTFATHER_SPEC.md` 5.2, 방식 7.4a, PC WebView 선택 근거 7.7.
+- 서버 `crates/tree-server/src/webapp.rs`(+`migrations/0040_webapp.sql`): initData를 **서버 자기 Ed25519 키**로 서명(토큰 안 씀, 공개키 `GET /v1/webapp/key`), query_id는 (봇·사람·기기·chat_instance)에 묶고 한 번만. 시험값은 `webapp::tests`(Node.js로 따로 검증).
+- 엔진 `crates/tree-client/src/webapp.rs`: 실행마다 X25519 키 → 봇 답은 HPKE 봉인 → 기기가 MLS로 "via @봇"(`Payload::WebApp`). CloudStorage는 서버에 HMAC 열쇠+AES-GCM 값만(열쇠는 `self_sync`로 내 기기끼리). `Button.web_app` 추가.
+- 게이트웨이 `crates/tree-bot-gateway/src/webapp.rs`: answerWebAppQuery·savePrepared*·setUserEmojiStatus·sendChatJoinRequestWebApp·answerChatJoinRequestQuery, 업데이트 web_app_data·users_shared·chat_join_request. 테스트 `tests/webapp.rs`.
+- 앱: 다리 `apps/shared/.../webapp/WebAppBridge.kt`(기준 `BotWebViewContainer.java` 이벤트 그대로) + 페이지 스크립트 `apps/ui/src/main/resources/webapp/bridge.js`(`window.Telegram.WebApp`·`window.Secretgram.WebApp`, 이름은 `WebAppNames.COMPAT` 한 곳 — 변호사 확인 필요), 시트 `MiniAppSheet.kt`, 띄우기 `MiniAppLaunch.kt`. PC는 JavaFX WebView(`apps/desktop/.../MiniAppWebView.kt`, 테스트는 Monocle 헤드리스), 안드로이드 `AndroidMiniApp.kt`(**SDK 없어 컴파일 못 해 봄**).
+- `/setattach`도 됨(첨부 메뉴 끝 봇 타일). 남음: 인라인 모드(answerInlineQuery 버튼), 답장 키보드 UI, 미니앱 약관 주소(`MINI_APP_TERMS_URL`, 정원 결정).
+
 **배경화면(2026-11-29, 정원 요청 "텔레그램 배경 전부, 프리미엄이면 상대에게도"):** 사양 `docs/WALLPAPER_PREMIUM_SPEC.md` A, 상태 `docs/PARITY_SCREENS.md` 4.2.
 - 화면 `apps/ui/.../Wallpapers.kt`: 대화 배경 목록·색 고르기·미리보기, 4색 움직이는 그라데이션(`image.cpp` 계산법), 우리 무늬 4개. 모델 `apps/shared/.../Wallpaper.kt`(기준 앱 색 값 전부), 전역은 `Look.wpDay/wpNight`, 대화별은 엔진 `crates/tree-client/src/wallpaper.rs`(나만 / 프리미엄이면 상대에게도, `Payload::Wallpaper`), 테스트 `tests/wallpaper.rs`.
 - 대화방 위·아래 페이드는 이제 배경색 칠하기가 아니라 메시지를 투명하게 지움(어떤 배경이든 맞음).

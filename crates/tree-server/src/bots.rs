@@ -616,6 +616,9 @@ pub const SETTINGS: &[&str] = &[
     "allows_users_to_create_topics",
     "has_topic_sidebar",
     "supports_join_request_queries",
+    // /setattach: the bot's main mini app is offered in the attachment menu
+    // (Secretgram's BotFather; the reference sets it in its own BotFather).
+    "attach_menu",
 ];
 
 /// ChatAdministratorRights fields (Bot API).

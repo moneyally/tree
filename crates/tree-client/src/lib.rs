@@ -53,6 +53,7 @@ pub mod storage_usage;
 pub mod topics;
 pub mod username;
 pub mod wallpaper;
+pub mod webapp;
 
 pub use requests::GroupStatus;
 pub use tree_core::storage::messages::StoredMessage;
@@ -274,6 +275,10 @@ pub enum Event {
     /// The bot answered this device's button press `id`: show `text` (as a
     /// dialog with `alert`), if any.
     CallbackAnswer { group: Vec<u8>, id: String, text: Option<String>, alert: bool },
+    /// Mini apps (`webapp.rs`): on a bot's device, what a person sent it
+    /// from a mini app (sendData, requestChat, write access); on a person's
+    /// device, a bot's setUserEmojiStatus this person allowed.
+    WebApp { group: Vec<u8>, from: MemberId, msg: webapp::WebAppMsg },
 }
 
 /// Recovery as the server has it (PROTOCOL.md 8.6).
@@ -1626,6 +1631,7 @@ impl Session {
             Some(Payload::CallbackAnswer { id, to, text, alert }) => self.on_callback_answer(gid, from, id, to, text, alert, events)?,
             // Only keeps a bot's ratchet in reach (`bots.rs`): nothing to do.
             Some(Payload::LaneTick) => {}
+            Some(Payload::WebApp(m)) => self.on_webapp(gid, from, m, events)?,
             Some(Payload::Franked { .. }) | None => events.push(Event::Dropped { reason: format!("unsupported message from {}", &from.to_hex()[..8]) }),
         }
         Ok(())

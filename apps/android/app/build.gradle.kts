@@ -57,6 +57,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.10.1")
+    // Mini apps: WebMessageListener, document-start scripts and per-bot profiles (AndroidMiniApp.kt).
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     // QR codes: made and read with ZXing core (shared code); the camera

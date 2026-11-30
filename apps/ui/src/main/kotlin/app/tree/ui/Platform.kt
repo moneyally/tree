@@ -98,6 +98,18 @@ interface TreePlatform {
     /** The app's font; null: the system's (Android, as the reference app). */
     val font: androidx.compose.ui.text.font.FontFamily? get() = null
 
+    /**
+     * The mini app's page (BOTFATHER_SPEC 3, 7.2): the platform's WebView,
+     * isolated per bot, https only, the bridge only for the top document of
+     * the mini app's origin. [covered]: the app draws a dialog or menu over
+     * it (a platform view may then show a still picture instead).
+     */
+    @androidx.compose.runtime.Composable
+    fun MiniAppWebView(page: app.tree.shared.webapp.MiniAppPage, covered: Boolean, modifier: androidx.compose.ui.Modifier) { MiniAppUnavailable(modifier) }
+
+    /** Haptics, sensors, biometrics, shortcuts and downloads for mini apps. */
+    val miniAppDevice: app.tree.shared.webapp.MiniAppDevice get() = app.tree.shared.webapp.MiniAppDevice()
+
 }
 
 /** PHOTO_ONCE: a picture the receiver can open once (chat.view_once). */

@@ -43,7 +43,7 @@ pub(crate) const SELF_GROUP: &str = "self/group";
 const TS: &str = "sync/ts/";
 const SEEN: &str = "sync/seen/";
 /// Chat-list keys that sync (`organize.rs`).
-const EXACT: &[&str] = &["folders", "muted", "archived", "pinned", crate::sessions::SESSION_TTL];
+const EXACT: &[&str] = &["folders", "muted", "archived", "pinned", crate::sessions::SESSION_TTL, crate::webapp::CLOUD_KEY];
 /// User settings that stay per device.
 const NOT_SYNCED: &[&str] = &["feature/user.recovery_phrase", "feature/user.app_lock"];
 /// Entries per `settings` message.

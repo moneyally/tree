@@ -322,7 +322,11 @@ class BotFather internal constructor(private val model: AppModel) {
             "/setprivacy" -> { waiting = Step.Choice(b, "privacy"); say(s("g_ask_privacy", status(b.bot.privacyMode)), enable) }
             "/setdirectory" -> { waiting = Step.Choice(b, "directory"); say(s("g_ask_directory", status(b.bot.directory)), enable) }
             "/setmenubutton" -> { waiting = Step.MenuUrl(b); say(Strings.t("g_ask_menu_url")) }
-            "/setattach" -> { active = null; say(Strings.t("g_attach_not_yet")) }
+            "/setattach" -> {
+                // The attachment menu opens the bot's main mini app (Configure Mini App first).
+                if (b.bot.mainAppUrl == null) { active = null; say(Strings.t("g_attach_need_app")) }
+                else { waiting = Step.Choice(b, "attach"); say(s("g_ask_attach", status("attach_menu" in b.bot.settings)), enable) }
+            }
             "/newapp" -> { waiting = Step.NewApp(b, Draft("app"), "title"); say(Strings.t("g_app_title")) }
             "/newgame" -> { waiting = Step.NewApp(b, Draft("game"), "title"); say(Strings.t("g_game_title")) }
             "/listapps", "/listgames" -> {
@@ -374,6 +378,7 @@ class BotFather internal constructor(private val model: AppModel) {
         active = null
         val ok = when (what) {
             "geo" -> model.editBot(acct, BotEdit(inlineGeo = on))
+            "attach" -> model.editBot(acct, BotEdit(settingsOn = if (on) listOf("attach_menu") else emptyList(), settingsOff = if (on) emptyList() else listOf("attach_menu")))
             "groups" -> model.setBotFeature(acct, "bot.join_groups", on)
             "privacy" -> model.setBotFeature(acct, "bot.privacy_mode", on)
             else -> model.setBotFeature(acct, "bot.directory", on)

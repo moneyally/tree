@@ -22,6 +22,7 @@ mod sticker_lists;
 mod settings_b5;
 pub use account::*;
 mod rights;
+mod webapp;
 pub use bots::*;
 pub use groups::*;
 pub use public::*;
@@ -363,6 +364,9 @@ pub enum TreeEvent {
     CallbackQuery { group: String, id: String, from: String, msg: String, data: String },
     /// The bot answered this device's button press `id`.
     CallbackAnswer { group: String, id: String, text: Option<String>, alert: bool },
+    /// Mini apps: a bot's emoji status this person allowed it to set
+    /// (`kind` "emoji_status", `json` {emoji, until}); others for bots.
+    WebApp { group: String, from: String, kind: String, json: String },
 }
 
 fn ids(v: Vec<MemberId>) -> Vec<String> {
@@ -390,6 +394,10 @@ impl From<Event> for TreeEvent {
             },
             Event::CallbackQuery { group, id, from, msg, data } => TreeEvent::CallbackQuery { group: h(group), id, from: from.to_hex(), msg, data },
             Event::CallbackAnswer { group, id, text, alert } => TreeEvent::CallbackAnswer { group: h(group), id, text, alert },
+            Event::WebApp { group, from, msg } => {
+                let v = serde_json::to_value(&msg).unwrap_or_default();
+                TreeEvent::WebApp { group: h(group), from: from.to_hex(), kind: v["w"].as_str().unwrap_or("").to_string(), json: v.to_string() }
+            }
             Event::Edited { group, id, from, text } => TreeEvent::Edited { group: h(group), id, from: from.to_hex(), text },
             Event::Deleted { group, id, from } => TreeEvent::Deleted { group: h(group), id, from: from.to_hex() },
             Event::Reaction { group, id, from, emoji, remove } => TreeEvent::Reaction { group: h(group), id, from: from.to_hex(), emoji, remove },

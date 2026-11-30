@@ -284,7 +284,10 @@ struct Lane {
 /// of text and 1 to [`MAX_BUTTON_DATA`] of data, no control characters.
 pub fn valid_keyboard(kb: &[Vec<Button>]) -> bool {
     let ok = |s: &str, max: usize| !s.is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control);
-    kb.len() <= MAX_ROWS && kb.iter().all(|r| !r.is_empty() && r.len() <= MAX_PER_ROW && r.iter().all(|b| ok(&b.text, MAX_BUTTON_TEXT) && ok(&b.data, MAX_BUTTON_DATA)))
+    // A web_app button carries an HTTPS URL and no data (Bot API WebAppInfo).
+    let web = |u: &Option<String>| u.as_deref().is_none_or(|u| u.starts_with("https://") && u.len() > 8 && u.len() <= 2048 && !u.chars().any(|c| c.is_control() || c.is_whitespace()));
+    let data_ok = |b: &Button| if b.web_app.is_some() { b.data.is_empty() } else { ok(&b.data, MAX_BUTTON_DATA) };
+    kb.len() <= MAX_ROWS && kb.iter().all(|r| !r.is_empty() && r.len() <= MAX_PER_ROW && r.iter().all(|b| ok(&b.text, MAX_BUTTON_TEXT) && data_ok(b) && web(&b.web_app)))
 }
 
 /// Adds the buttons to a stored text's data.
@@ -827,7 +830,7 @@ impl Session {
         if !self.chat_feature(gid, "chat.bots")?.0 {
             return Err(Error::Feature("LOCKED_BY_CHAT".into()));
         }
-        if !message_buttons(&m).iter().flatten().any(|b| b.data == data) {
+        if !message_buttons(&m).iter().flatten().any(|b| b.data == data && b.web_app.is_none()) {
             return Err(Error::Usage("that message has no such button".into()));
         }
         let qid = new_id();
@@ -870,7 +873,7 @@ impl Session {
         if m.sender != self.member_id().to_hex() || m.deleted {
             return drop(events, "not this bot's message");
         }
-        if !message_buttons(&m).iter().flatten().any(|b| b.data == data) {
+        if !message_buttons(&m).iter().flatten().any(|b| b.data == data && b.web_app.is_none()) {
             return drop(events, "no such button");
         }
         self.client.set_app_data(&query_key(gid, &id), Some(from.to_hex().as_bytes()))?;
@@ -1009,7 +1012,7 @@ mod tests {
     use super::*;
 
     fn b(t: &str, d: &str) -> Button {
-        Button { text: t.into(), data: d.into() }
+        Button { text: t.into(), data: d.into(), ..Default::default() }
     }
 
     #[test]

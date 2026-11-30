@@ -44,6 +44,7 @@ use tree_client::{BotInfo, Button, Error, Event, GroupStatus, MemberId, Session,
 mod form;
 mod messages;
 mod myself;
+mod webapp;
 
 /// Longest `getUpdates` wait (seconds).
 pub const MAX_TIMEOUT: u64 = 50;
@@ -355,6 +356,8 @@ fn queue_events(s: &mut Session, events: Vec<Event>, callback_mode: &str) -> Res
                 push_update(s, json!({ "callback_query": q }))?;
                 n += 1;
             }
+            // Mini apps: web_app_data, users_shared, chat_join_request (webapp.rs).
+            e @ (Event::WebApp { .. } | Event::JoinRequest { .. }) => n += webapp::queue(s, e)?,
             _ => {}
         }
     }
@@ -589,8 +592,13 @@ fn keyboard(p: &Value) -> Result<Vec<Vec<Button>>, ApiError> {
         let mut row = Vec::new();
         for b in r.as_array().ok_or_else(|| bad("inline_keyboard is rows of buttons"))? {
             let text = b["text"].as_str().ok_or_else(|| bad("a button needs text"))?;
-            let data = b["callback_data"].as_str().ok_or_else(|| bad("a button needs callback_data"))?;
-            row.push(Button { text: text.into(), data: data.into() });
+            // InlineKeyboardButton.web_app (WebAppInfo, HTTPS): opens the mini app.
+            if let Some(url) = b["web_app"]["url"].as_str() {
+                row.push(Button { text: text.into(), web_app: Some(url.into()), ..Default::default() });
+                continue;
+            }
+            let data = b["callback_data"].as_str().ok_or_else(|| bad("a button needs callback_data or web_app"))?;
+            row.push(Button { text: text.into(), data: data.into(), ..Default::default() });
         }
         out.push(row);
     }
@@ -605,7 +613,7 @@ fn close_gateway(shared: &Shared) {
 }
 
 fn dispatch(shared: &Shared, method: &str, p: &Value, files: &form::Files) -> Result<Value, ApiError> {
-    if let Some(r) = myself::dispatch(shared, method, p, files).or_else(|| messages::dispatch(shared, method, p)) {
+    if let Some(r) = myself::dispatch(shared, method, p, files).or_else(|| messages::dispatch(shared, method, p)).or_else(|| webapp::dispatch(shared, method, p)) {
         return r;
     }
     match method {
@@ -785,7 +793,7 @@ mod tests {
     #[test]
     fn keyboards_parse() {
         let p = json!({ "reply_markup": { "inline_keyboard": [[{ "text": "Yes", "callback_data": "y" }, { "text": "No", "callback_data": "n" }]] } });
-        assert_eq!(keyboard(&p).ok().unwrap(), vec![vec![Button { text: "Yes".into(), data: "y".into() }, Button { text: "No".into(), data: "n".into() }]]);
+        assert_eq!(keyboard(&p).ok().unwrap(), vec![vec![Button { text: "Yes".into(), data: "y".into(), ..Default::default() }, Button { text: "No".into(), data: "n".into(), ..Default::default() }]]);
         let s = json!({ "reply_markup": "{\"inline_keyboard\":[[{\"text\":\"A\",\"callback_data\":\"a\"}]]}" });
         assert_eq!(keyboard(&s).ok().unwrap().len(), 1);
         assert!(keyboard(&json!({})).ok().unwrap().is_empty());

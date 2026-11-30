@@ -247,10 +247,13 @@ pub struct NewBot {
 pub struct BotButton {
     pub text: String,
     pub data: String,
+    /// A mini app button (InlineKeyboardButton.web_app): the HTTPS URL it opens.
+    #[uniffi(default = None)]
+    pub web_app: Option<String>,
 }
 
 pub(crate) fn rows(kb: Vec<Vec<Button>>) -> Vec<Vec<BotButton>> {
-    kb.into_iter().map(|r| r.into_iter().map(|b| BotButton { text: b.text, data: b.data }).collect()).collect()
+    kb.into_iter().map(|r| r.into_iter().map(|b| BotButton { text: b.text, data: b.data, web_app: b.web_app }).collect()).collect()
 }
 
 #[uniffi::export]
@@ -373,7 +376,7 @@ impl TreeSession {
 
     /// A bot's device sends a text with buttons.
     pub fn send_buttons(&self, group: String, text: String, buttons: Vec<Vec<BotButton>>, reply_to: Option<String>) -> R<String> {
-        let kb = buttons.into_iter().map(|r| r.into_iter().map(|b| Button { text: b.text, data: b.data }).collect()).collect();
+        let kb = buttons.into_iter().map(|r| r.into_iter().map(|b| Button { text: b.text, data: b.data, web_app: b.web_app }).collect()).collect();
         Ok(self.s().send_buttons(&unhex(&group, "group")?, &text, kb, reply_to.as_deref())?)
     }
 

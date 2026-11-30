@@ -21,6 +21,7 @@ class TreeApplication : Application() {
     val model: AppModel by lazy {
         AppModel(scope).also { m ->
             m.notifier = { title, text -> Notifier.show(this, title, text) }
+            m.calls.devices = AndroidCallDevices(this)
         }
     }
 

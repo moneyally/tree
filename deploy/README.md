@@ -110,3 +110,19 @@ Caddyfile에 `log`를 켜지 말 것 (IP가 디스크에 남는다).
 ## 설정값
 
 `.env.example`에 전부 있다. 바꾼 뒤 `docker compose up -d`.
+
+## Calls: TURN relay (coturn)
+
+Calls connect peer to peer when both sides allow it and their networks let
+them; otherwise media goes through a TURN relay. The relay never sees media
+keys (docs/PROTOCOL.md 8.17).
+
+1. Run coturn with `deploy/coturn/turnserver.conf` on a host with a public
+   IP (set `external-ip`), open UDP 3478, TCP/UDP 5349 and UDP 49160-49999.
+2. Generate a secret once (`openssl rand -hex 32`) and give it to both:
+   `turnserver -c turnserver.conf --static-auth-secret=...` and the API
+   server's `TURN_SECRET`. Never commit it.
+3. API server environment: `TURN_URLS=turn:turn.example.org:3478?transport=udp,turns:turn.example.org:5349`,
+   `STUN_URLS=stun:turn.example.org:3478`, optional `TURN_TTL_SECS` (default 86400).
+4. Check: `GET /v1/calls/ice` (signed) returns the servers with a username
+   `<expiry>:<random>` and a credential coturn accepts.

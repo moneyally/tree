@@ -47,3 +47,16 @@ drawn by the platform's own emoji font.
 | Emoji search keywords (ko, en): Unicode CLDR annotations and derived annotations, npm `cldr-annotations-full` / `cldr-annotations-derived-full` 49.0.0 | `apps/ui/src/main/resources/emoji/keywords-*.tsv` | Unicode License v3 (`apps/ui/src/main/resources/emoji/LICENSE-Unicode.txt`) — Copyright © 2001–2026 Unicode, Inc. |
 | Which code points need U+FE0F to show as colour emoji: `unicode-emoji-json` 0.9.0 (generated from the Unicode `emoji-test.txt`) | `apps/ui/src/main/kotlin/app/tree/ui/EmojiData.kt` `EMOJI_NEEDS_FE0F` | MIT (package); data Unicode License v3 |
 | Emoji category order and the skin-tone-capable list: values read from the reference messenger's open source (`EmojiData.java` `dataColored`/`data`/`emojiColored`, GPL-2.0) | `EmojiData.kt` `EMOJI_DATA`, `EMOJI_COLORED` | GPL-2.0 source, ported values (lists of Unicode characters); 변호사 확인 필요 |
+
+## Calls (docs/PROTOCOL.md 8.17)
+
+| Component | License |
+| --- | --- |
+| str0m 0.26 (WebRTC: ICE, DTLS-SRTP, RTP) with the str0m-openssl backend | MIT OR Apache-2.0 |
+| OpenSSL (vendored, DTLS and SRTP; already used for SQLCipher) | Apache-2.0 |
+| sframe 2.1 (SFrame, RFC 9605) | MIT OR Apache-2.0 |
+| turn-client-proto 0.8, stun-proto 2 (TURN / STUN) | MIT OR Apache-2.0 |
+| libopus 1.3 via audiopus_sys 0.2 (built from source) | BSD-3-Clause (libopus), ISC (binding) |
+| Cisco OpenH264 via openh264 0.9 (built from source) | BSD-2-Clause. **H.264 patents:** Cisco pays the MPEG LA royalty only for its own downloaded binary; a build from source (as here) is not covered — 변호사 확인 필요 before shipping video, or download Cisco's binary at run time (the crate's `libloading` feature) |
+| Call-key emoji list: the 333 Unicode emoji of the reference messenger's `EncryptionKeyEmojifier.java` (GPL-2.0), and its mapping | GPL-2.0 source, ported values (Unicode characters); 변호사 확인 필요 |
+| coturn (deployed separately, `deploy/coturn/`) | BSD-3-Clause |

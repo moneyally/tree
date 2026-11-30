@@ -145,6 +145,29 @@ permissions and its own storage encryption:
 Android keeps none of these in backups (`no_backup.xml`). Spyware or
 someone with the unlocked device can read them, as anything the user sees.
 
+## Calls (PROTOCOL.md 8.17)
+
+- **Keys.** Call media is SFrame-encrypted under keys only members of the
+  chat's MLS epoch can export; the server and the TURN relay never hold
+  them. A member who leaves the chat cannot follow the call after the next
+  epoch (keys rotate with it; old ones are kept for two epochs only).
+- **Transport.** DTLS-SRTP (OpenSSL) with fingerprints carried inside
+  MLS-protected signalling. A relay or network attacker sees packet sizes
+  and timing (speech activity can leak through Opus packet sizes: VBR is
+  on, as in the reference; constant bit rate would hide it at a cost).
+- **IP addresses.** Direct connections reveal each side's IP address to
+  the other. Who may see it is the "Peer-to-Peer" rule (default: contacts);
+  otherwise only relay candidates are offered.
+- **Spam calls.** "Who can call me?" is enforced by the callee's own
+  device; blocked accounts never ring.
+- **Emoji.** The four emoji are derived from the epoch's exporter: equal
+  emoji mean both devices are in the same epoch of the same group. They
+  do not replace safety numbers (which check who is in the group).
+- **Not covered:** a malicious participant can record the call; group
+  calls beyond 8 participants need a media server (not built); replay
+  inside one SRTP session is stopped by SRTP's replay window, SFrame's own
+  replay check is not used.
+
 ## Out of scope for now
 
 Metadata protection beyond padding and contact discovery (there is none: no phone

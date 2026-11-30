@@ -115,6 +115,18 @@ pub struct Config {
     /// over all its requests (on top of the per-device bucket).
     pub bot_rate_per_sec: f64,
     pub bot_rate_burst: f64,
+    /// `STUN_URLS`: comma-separated `stun:` URLs the apps use to learn
+    /// their public address for calls (docs/PROTOCOL.md 8.17). Unset: none.
+    pub stun_urls: Vec<String>,
+    /// `TURN_URLS`: comma-separated `turn:` / `turns:` URLs of the call
+    /// relays (coturn). Unset: no relay (calls between NATs may fail).
+    pub turn_urls: Vec<String>,
+    /// `TURN_SECRET`: the relay's `static-auth-secret` (coturn
+    /// `use-auth-secret`), from the environment only; never in git.
+    pub turn_secret: Option<Secret>,
+    /// `TURN_TTL_SECS`: how long one set of relay credentials works
+    /// (default 86400, as the TURN REST API draft suggests).
+    pub turn_ttl_secs: u64,
 }
 
 /// A configured key: never printed by `Debug`.
@@ -135,6 +147,10 @@ impl std::fmt::Debug for Secret {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Secret(..)")
     }
+}
+
+fn env_list(name: &str) -> Vec<String> {
+    std::env::var(name).unwrap_or_default().split(',').map(|u| u.trim().to_string()).filter(|u| !u.is_empty()).collect()
 }
 
 fn env_opt(name: &str) -> Option<String> {
@@ -188,6 +204,10 @@ impl Default for Config {
             bot_token_key: None,
             bot_rate_per_sec: 10.0,
             bot_rate_burst: 200.0,
+            stun_urls: Vec::new(),
+            turn_urls: Vec::new(),
+            turn_secret: None,
+            turn_ttl_secs: 86400,
         }
     }
 }
@@ -298,6 +318,10 @@ impl Config {
             bot_token_key,
             bot_rate_per_sec: env_parse("BOT_RATE_PER_SEC", d.bot_rate_per_sec)?,
             bot_rate_burst: env_parse("BOT_RATE_BURST", d.bot_rate_burst)?,
+            stun_urls: env_list("STUN_URLS"),
+            turn_urls: env_list("TURN_URLS"),
+            turn_secret: env_opt("TURN_SECRET").map(Secret),
+            turn_ttl_secs: env_parse("TURN_TTL_SECS", d.turn_ttl_secs)?,
         };
         cfg.validate()?;
         Ok(cfg)
@@ -343,6 +367,15 @@ impl Config {
         }
         if !(self.bot_rate_per_sec > 0.0 && self.bot_rate_burst >= 1.0) {
             return Err(ConfigError("BOT_RATE_PER_SEC must be > 0 and BOT_RATE_BURST >= 1".into()));
+        }
+        if self.turn_urls.iter().any(|u| !(u.starts_with("turn:") || u.starts_with("turns:"))) || self.stun_urls.iter().any(|u| !u.starts_with("stun:")) {
+            return Err(ConfigError("TURN_URLS take turn:/turns: URLs, STUN_URLS stun: URLs".into()));
+        }
+        if !self.turn_urls.is_empty() && self.turn_secret.is_none() {
+            return Err(ConfigError("TURN_URLS needs TURN_SECRET".into()));
+        }
+        if !(60..=7 * 86400).contains(&self.turn_ttl_secs) {
+            return Err(ConfigError("TURN_TTL_SECS must be from 60 to 604800".into()));
         }
         if self.relay_max_bytes == 0 {
             return Err(ConfigError("RELAY_MAX_BYTES must be positive".into()));

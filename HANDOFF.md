@@ -85,6 +85,11 @@ UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·
 - 화면: `GroupRights.kt`(권한·예외·관리자·멤버), `GroupPages.kt`(종류·링크·모양·주제·방송 그룹), `GroupCreate.kt`(새 그룹 2단계, 새 채널 3단계), 라우트는 `Route.GroupAdmin(chat, "rights:<id>"…)` + `Route.NewChannel`.
 - 테스트: `cargo test -p tree-core`(group_rights 단위), `tree-client --test b6_rights`(8), PC `GroupRightsTest`(스크린샷 g01~g23).
 
+**통화(2026-11-30, 브랜치 claude/w-calls):** 설계 `docs/PROTOCOL.md` 8.17, 상태 `docs/PARITY_SCREENS.md` 43장.
+- 신호(울림·받기·거절·SDP·ICE)는 MLS 메시지(`Payload::Call`, `tree-client/src/calls.rs`), 미디어는 `crates/tree-call`(str0m WebRTC + OpenSSL DTLS-SRTP, SFrame RFC 9605 키 = MLS exporter, Opus, H.264). 서버는 TURN 자격만(`GET /v1/calls/ice`, coturn `deploy/coturn/`).
+- 화면 `apps/ui/.../CallScreens.kt`(1:1·암호 이모지·통화 기록·그룹 통화·통화 줄), 모델 `apps/shared/.../Calls.kt`, PC 장치 `DesktopCallDevices.kt`, 안드로이드 `AndroidCallDevices.kt`(미빌드).
+- 테스트: `cargo test -p tree-client --test calls`, `cargo test -p tree-call`, PC `CallsTest`(스크린샷 c01~c19). 그룹 통화는 메시 8명까지(미디어 서버 없음). H.264 특허는 변호사 확인 필요.
+
 **고스트 모드(W0):** 기능 5개, 전부 기본 꺼짐, 설정 → 고스트 모드(체크박스).
 `user.ghost_no_read`·`ghost_no_typing`·`ghost_offline`(보내지 않고 남의 것은 봄),
 `user.ghost_keep_deleted`·`ghost_keep_edits`(남이 지우거나 고친 원문을 기기 DB `tree_ghost`(스키마 v6)에만 보관,

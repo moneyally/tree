@@ -23,7 +23,7 @@ fun main() = application {
         state = androidx.compose.ui.window.rememberWindowState(width = 1180.dp, height = 800.dp),
     ) {
         val scope = rememberCoroutineScope()
-        val model = remember { AppModel(scope).also { it.notifier = ::notify } }
+        val model = remember { AppModel(scope).also { it.notifier = ::notify; it.calls.devices = DesktopCallDevices() } }
         val state by model.state.collectAsState()
         // Out of screen captures where the system allows it
         // (user.pc_screen_security, or an open chat that blocks screenshots).

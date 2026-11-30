@@ -171,6 +171,8 @@ internal fun ruleTitle(kind: String) = when (kind) {
     "birthday" -> t("생일", "Date of Birth")
     "bio" -> t("소개", "Bio")
     "invites" -> t("초대", "Invites")
+    "calls" -> t("통화", "Calls") // Calls
+    "p2p" -> t("통화 시 P2P", "Peer-to-Peer in Calls") // PrivacyP2P (title, PrivacyControlActivity.java:552)
     else -> kind
 }
 
@@ -402,6 +404,8 @@ private fun sectionTitle(kind: String) = when (kind) {
     "birthday" -> t("내 생일을 볼 수 있는 사람", "Who can see my birthday?") // 8178
     "bio" -> t("내 소개를 볼 수 있는 사람", "Who can see my bio?") // 3619
     "invites" -> t("나를 그룹에 추가할 수 있는 사람", "Who can add me to group chats?") // WhoCanAddMe 3702
+    "calls" -> t("나에게 전화할 수 있는 사람", "Who can call me?") // WhoCanCallMe
+    "p2p" -> t("P2P 사용 대상", "Use peer-to-peer with") // P2PEnabledWith
     else -> ""
 }
 
@@ -413,6 +417,9 @@ private fun detailText(kind: String) = when (kind) {
     "birthday" -> t("내 생일을 볼 수 있는 사람을 세세하게 정할 수 있어요.", "You can restrict who can see you birthday with granular precision.") // 8179
     "invites" -> t("나를 그룹과 채널에 추가할 수 있는 사람을 세세하게 정할 수 있어요.", "You can restrict who can add you to groups and channels with granular precision.") // 3703
     "messages" -> t("모르는 사람의 대화를 받지 않을 수 있어요.", "You can restrict incoming messages to only contacts.") // PrivacyMessagesInfo 3605, without Premium
+    "calls" -> t("나에게 전화할 수 있는 사람을 제한할 수 있어요.", "You can restrict who can call you.") // WhoCanCallMeInfo
+    // PrivacyCallsP2PHelp, with Secretgram's relays for the reference's servers.
+    "p2p" -> t("P2P를 끄면 IP 주소가 드러나지 않도록 모든 통화가 Secretgram 중계 서버를 거쳐요. 음질이 조금 낮아질 수 있어요.", "Disabling peer-to-peer will relay all calls through Secretgram relays to avoid revealing your IP address, but may slightly decrease audio quality.")
     else -> t("내 마지막 접속과 온라인을 공유하지 않는 사람의 것은 나도 볼 수 없어요.", "You won't see Last Seen and Online statuses for people with whom you don't share yours.") // CustomHelp 3691 (no approximate times)
 }
 
@@ -427,6 +434,8 @@ private fun shareDetailText(kind: String, audience: String) = when (kind) {
     "bio" -> t("내 소개를 볼 수 있는 사람을 세세하게 정할 수 있어요.", "You can restrict who can see you bio with granular precision.") // PrivacyBioInfo 3620
     "birthday" -> t("예외로 위 설정을 덮어쓸 사람을 추가할 수 있어요.", "You can add users or entire groups as exception that will override the settings above.") // 8180
     "invites" -> t("이 사람들은 위 설정과 상관없이 나를 그룹과 채널에 추가할 수 있거나 없어요.", "These users will or will not be able to add you to groups and channels regardless of the settings above.") // 3706
+    "calls" -> t("이 사람들은 위 설정과 상관없이 나에게 전화할 수 있거나 없어요.", "These users will or will not be able to call you regardless of the settings above.") // CustomCallInfo
+    "p2p" -> t("이 사람들과의 통화는 위 설정과 상관없이 P2P를 쓰거나 쓰지 않아요.", "Peer-to-peer in calls will or will not be used with these users regardless of the settings above.") // CustomP2PInfo
     else -> t("예외로 위 설정을 덮어쓸 사람을 추가할 수 있어요.", "You can add users or entire groups as exceptions that will override the settings above.") // CustomShareSettingsHelp 3695
 }
 
@@ -478,12 +487,18 @@ private fun PrivacyControlScreen(model: AppModel, nav: TreeNav, state: UiState, 
             }
             LinkCaption(detailText(kind), null)
             if (r?.exceptions == true) {
-                val allow = kind == "invites"
+                val allow = kind == "invites" || kind == "calls" || kind == "p2p"
                 CardGroup(title = t("예외 추가", "Add exceptions")) {
                     if (audience != "everybody") ValueRow(if (allow) t("항상 허용", "Always Allow") else t("항상 공유", "Always Share With"), usersValue(always.size)) { picking = "always" }
                     if (audience != "nobody") ValueRow(if (allow) t("허용 안 함", "Never Allow") else t("공유 안 함", "Never Share With"), usersValue(never.size)) { picking = "never" }
                 }
                 LinkCaption(shareDetailText(kind, audience), null)
+            }
+            if (kind == "calls") {
+                // PrivacyControlActivity.java:1582-1586: p2pSectionRow, p2pRow ("Use Peer-to-Peer with"), p2pDetailRow.
+                CardGroup(title = t("P2P", "Peer-to-Peer")) { // PrivacyP2PHeader
+                    ValueRow(t("P2P 사용 대상", "Use Peer-to-Peer with"), AccountPrivacy.ruleLabel(acc.rules["p2p"])) { nav.push(Route.Account("rule:p2p")) } // PrivacyP2P2
+                }
             }
             if (kind == "last_seen" && hideRead != null && (audience != "everybody" || never.isNotEmpty())) {
                 CardGroup { SwitchRow(t("읽은 시간 숨기기", "Hide Read Time"), null, hide) { hide = it } } // HideReadTime 7689

@@ -16,6 +16,7 @@ path = "src/bin/uniffi-bindgen.rs"
 [dependencies]
 tree-client = { path = "../tree-client" }
 tree-core = { path = "../tree-core" }
+tree-call = { path = "../tree-call" }
 uniffi = { version = "0.29", features = ["cli"] }
 thiserror = "2"
 hex = "0.4"

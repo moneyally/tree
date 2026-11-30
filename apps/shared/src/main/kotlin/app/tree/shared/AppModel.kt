@@ -210,6 +210,8 @@ class AppModel(
     /** @BotFather, the in-app helper for bots and sticker packs. */
     val botFather = BotFather(this)
     val wallpapers = ChatWallpapers(this)
+    /** Voice and video calls (Calls.kt). */
+    val calls = Calls(this, scope)
     /** Devices screen and auto-lock (Sessions.kt). */
     val sessions = SessionsModel(this)
     /** Profile, privacy rules, default auto-delete timer, recent searches (AccountPrivacy.kt). */
@@ -436,6 +438,7 @@ class AppModel(
     private suspend fun maybeNotify(group: String, silent: Boolean, text: String?) = device.notify(group, silent, text)
 
     private suspend fun onEvent(e: TreeEvent) {
+        calls.onEvent(e)
         when (e) {
             is TreeEvent.ChatWallpaper -> wallpapers.load(e.group)
             is TreeEvent.Text -> {

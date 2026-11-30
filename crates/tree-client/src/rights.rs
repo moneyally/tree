@@ -293,7 +293,7 @@ impl Session {
         if !self.may_edit_post(gid, &me, id)? {
             return Err(Error::Feature("NOT_ADMIN".into()));
         }
-        self.queue_payload(gid, &Payload::Edit { id: id.into(), text: text.into(), ents: Vec::new() }, None, |s| {
+        self.queue_payload(gid, &Payload::Edit { id: id.into(), text: text.into(), ents: Vec::new(), kb: None }, None, |s| {
             Ok(s.client.edit_message(gid, id, text, now(), None)?)
         })?;
         Ok(())

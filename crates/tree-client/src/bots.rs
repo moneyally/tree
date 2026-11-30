@@ -89,6 +89,9 @@ fn members_key(g: &[u8]) -> String {
 fn press_key(g: &[u8], id: &str) -> String {
     format!("botpress/{}/{id}", hex::encode(g))
 }
+pub(crate) fn press_key_pub(g: &[u8], id: &str) -> String {
+    press_key(g, id)
+}
 fn query_key(g: &[u8], id: &str) -> String {
     format!("botquery/{}/{id}", hex::encode(g))
 }
@@ -282,12 +285,9 @@ struct Lane {
 /// Fits the button limits: at most [`MAX_ROWS`] rows of at most
 /// [`MAX_PER_ROW`] buttons, each with 1 to [`MAX_BUTTON_TEXT`] characters
 /// of text and 1 to [`MAX_BUTTON_DATA`] of data, no control characters.
+/// Every button fits its kind ([`crate::bot_kit::valid_button`]).
 pub fn valid_keyboard(kb: &[Vec<Button>]) -> bool {
-    let ok = |s: &str, max: usize| !s.is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control);
-    // A web_app button carries an HTTPS URL and no data (Bot API WebAppInfo).
-    let web = |u: &Option<String>| u.as_deref().is_none_or(|u| u.starts_with("https://") && u.len() > 8 && u.len() <= 2048 && !u.chars().any(|c| c.is_control() || c.is_whitespace()));
-    let data_ok = |b: &Button| if b.web_app.is_some() { b.data.is_empty() } else { ok(&b.data, MAX_BUTTON_DATA) };
-    kb.len() <= MAX_ROWS && kb.iter().all(|r| !r.is_empty() && r.len() <= MAX_PER_ROW && r.iter().all(|b| ok(&b.text, MAX_BUTTON_TEXT) && data_ok(b) && web(&b.web_app)))
+    kb.len() <= MAX_ROWS && kb.iter().all(|r| !r.is_empty() && r.len() <= MAX_PER_ROW && r.iter().all(crate::bot_kit::valid_button))
 }
 
 /// Adds the buttons to a stored text's data.
@@ -302,11 +302,9 @@ pub(crate) fn with_kb(data: Option<Vec<u8>>, kb: &[Vec<Button>]) -> Option<Vec<u
 
 /// The buttons of a stored message (a bot's text), if any.
 pub fn message_buttons(m: &StoredMessage) -> Vec<Vec<Button>> {
-    m.data
-        .as_deref()
-        .and_then(|d| serde_json::from_slice::<Value>(d).ok())
-        .and_then(|v| serde_json::from_value(v["kb"].clone()).ok())
-        .unwrap_or_default()
+    let Some(v) = m.data.as_deref().and_then(|d| serde_json::from_slice::<Value>(d).ok()) else { return Vec::new() };
+    // Texts and other kinds keep them as `kb`; an own file inside its `bx`.
+    serde_json::from_value(v["kb"].clone()).ok().filter(|k: &Vec<Vec<Button>>| !k.is_empty()).or_else(|| serde_json::from_value(v["bx"]["kb"].clone()).ok()).unwrap_or_default()
 }
 
 /// Is `text` a command for the bot `username`: `/cmd` (every bot in the
@@ -731,7 +729,19 @@ impl Session {
             return Ok((all.into_iter().filter(|d| lane.bots.contains_key(d)).collect(), false));
         }
         let roster = self.roster(gid)?;
-        if let Payload::Callback { bot: m, .. } | Payload::CallbackAnswer { to: m, .. } = &p {
+        if let Payload::Callback { bot: m, .. }
+        | Payload::CallbackAnswer { to: m, .. }
+        | Payload::InlineQuery { bot: m, .. }
+        | Payload::InlineResults { to: m, .. }
+        | Payload::InlineChosen { bot: m, .. }
+        | Payload::StoryView { to: m, .. }
+        | Payload::StoryUnview { to: m, .. }
+        | Payload::StoryReact { to: m, .. } = &p
+        {
+            // A story view in a 1:1 chat names nobody: everyone (both sides).
+            if m.is_empty() {
+                return Ok((all, false));
+            }
             let target = roster.get(m).cloned();
             return Ok((all.into_iter().filter(|d| Some(d) == target.as_ref()).collect(), false));
         }
@@ -830,31 +840,44 @@ impl Session {
         if !self.chat_feature(gid, "chat.bots")?.0 {
             return Err(Error::Feature("LOCKED_BY_CHAT".into()));
         }
-        if !message_buttons(&m).iter().flatten().any(|b| b.data == data && b.web_app.is_none()) {
+        if !message_buttons(&m).iter().flatten().any(|b| b.kind() == "callback" && b.data == data) {
             return Err(Error::Usage("that message has no such button".into()));
         }
         let qid = new_id();
         self.client.set_app_data(&press_key(gid, &qid), Some(m.sender.as_bytes()))?;
-        self.send_payload(gid, &Payload::Callback { id: qid.clone(), msg: id.to_string(), data: data.to_string(), bot: m.sender })?;
+        self.send_payload(gid, &Payload::Callback { id: qid.clone(), msg: id.to_string(), data: data.to_string(), bot: m.sender, game: false })?;
         Ok(qid)
     }
 
     /// The bot answers press `id` (only the presser gets it): `text` shown
     /// to them (`alert`: as a dialog), or nothing.
     pub fn answer_callback(&mut self, gid: &[u8], id: &str, text: Option<&str>, alert: bool) -> Result<(), Error> {
+        self.answer_callback_url(gid, id, text, alert, None)
+    }
+
+    /// [`Self::answer_callback`] with a URL the presser's app opens: only
+    /// for a press of a game button (api.html answerCallbackQuery `url`).
+    pub fn answer_callback_url(&mut self, gid: &[u8], id: &str, text: Option<&str>, alert: bool, url: Option<&str>) -> Result<(), Error> {
         let key = query_key(gid, id);
+        if url.is_some_and(|u| !(u.starts_with("https://") || u.starts_with("http://")) || u.len() > 2048) {
+            return Err(Error::Usage("the url is an http(s) address".into()));
+        }
+        if url.is_some() && self.client.app_data(&format!("botgameq/{}/{id}", hex::encode(gid)))?.is_none() {
+            return Err(Error::Usage("URL_INVALID: a url answers only a game button".into()));
+        }
         let to = self.client.app_data(&key)?.and_then(|v| String::from_utf8(v).ok()).ok_or_else(|| Error::Usage("no such button press".into()))?;
         if text.is_some_and(|t| t.chars().count() > MAX_ANSWER) {
             return Err(Error::Usage(format!("an answer has at most {MAX_ANSWER} characters")));
         }
-        self.send_payload(gid, &Payload::CallbackAnswer { id: id.to_string(), to, text: text.map(str::to_string), alert })?;
+        self.send_payload(gid, &Payload::CallbackAnswer { id: id.to_string(), to, text: text.map(str::to_string), alert, url: url.map(str::to_string) })?;
         self.client.set_app_data(&key, None)?;
+        self.client.set_app_data(&format!("botgameq/{}/{id}", hex::encode(gid)), None)?;
         Ok(())
     }
 
     /// A press of one of this device's buttons (the bot's side).
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn on_callback(&mut self, gid: &[u8], from: MemberId, id: String, msg: String, data: String, bot: String, events: &mut Vec<Event>) -> Result<(), Error> {
+    pub(crate) fn on_callback(&mut self, gid: &[u8], from: MemberId, id: String, msg: String, data: String, bot: String, game: bool, events: &mut Vec<Event>) -> Result<(), Error> {
         let drop = |events: &mut Vec<Event>, why: &str| -> Result<(), Error> {
             events.push(Event::Dropped { reason: format!("button press: {why}") });
             Ok(())
@@ -873,17 +896,32 @@ impl Session {
         if m.sender != self.member_id().to_hex() || m.deleted {
             return drop(events, "not this bot's message");
         }
-        if !message_buttons(&m).iter().flatten().any(|b| b.data == data && b.web_app.is_none()) {
-            return drop(events, "no such button");
-        }
+        let game_name = if game {
+            if !message_buttons(&m).iter().flatten().any(|b| b.game) {
+                return drop(events, "no game button");
+            }
+            match crate::bot_kit::message_game(&m) {
+                Some(gm) => Some(gm.short),
+                None => return drop(events, "not a game message"),
+            }
+        } else {
+            if !message_buttons(&m).iter().flatten().any(|b| b.kind() == "callback" && b.data == data) {
+                return drop(events, "no such button");
+            }
+            None
+        };
         self.client.set_app_data(&query_key(gid, &id), Some(from.to_hex().as_bytes()))?;
-        events.push(Event::CallbackQuery { group: gid.to_vec(), id, from, msg, data });
+        if game {
+            self.client.set_app_data(&format!("botgameq/{}/{id}", hex::encode(gid)), Some(b"1"))?;
+        }
+        events.push(Event::CallbackQuery { group: gid.to_vec(), id, from, msg, data, game: game_name });
         Ok(())
     }
 
     /// A bot's answer to a press of this device.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn on_callback_answer(&mut self, gid: &[u8], from: MemberId, id: String, to: String, text: Option<String>, alert: bool, events: &mut Vec<Event>) -> Result<(), Error> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn on_callback_answer(&mut self, gid: &[u8], from: MemberId, id: String, to: String, text: Option<String>, alert: bool, url: Option<String>, events: &mut Vec<Event>) -> Result<(), Error> {
         let key = press_key(gid, &id);
         let pressed_bot = self.client.app_data(&key)?.and_then(|v| String::from_utf8(v).ok());
         if to != self.member_id().to_hex() || pressed_bot.as_deref() != Some(from.to_hex().as_str()) || !valid_query_id(&id) {
@@ -894,8 +932,11 @@ impl Session {
             events.push(Event::Dropped { reason: "button answer: malformed".into() });
             return Ok(());
         }
+        // A URL only for a press of a game button, and only a web address.
+        let url = url.filter(|u| (u.starts_with("https://") || u.starts_with("http://")) && u.len() <= 2048 && !u.chars().any(char::is_control));
+        let url = if url.is_some() && self.was_game_press(gid, &id)? { url } else { None };
         self.client.set_app_data(&key, None)?;
-        events.push(Event::CallbackAnswer { group: gid.to_vec(), id, text, alert });
+        events.push(Event::CallbackAnswer { group: gid.to_vec(), id, text, alert, url });
         Ok(())
     }
 
@@ -1012,7 +1053,7 @@ mod tests {
     use super::*;
 
     fn b(t: &str, d: &str) -> Button {
-        Button { text: t.into(), data: d.into(), ..Default::default() }
+        Button::callback(t, d)
     }
 
     #[test]
@@ -1057,12 +1098,12 @@ mod tests {
 
     #[test]
     fn payloads_round_trip() {
-        let c = Payload::Callback { id: "0".repeat(32), msg: "m".into(), data: "d".into(), bot: "b".into() };
+        let c = Payload::Callback { id: "0".repeat(32), msg: "m".into(), data: "d".into(), bot: "b".into(), game: false };
         assert_eq!(Payload::decode(&c.encode()), Some(c.clone()));
         assert!(!c.is_franked_kind());
-        let a = Payload::CallbackAnswer { id: "0".repeat(32), to: "t".into(), text: None, alert: false };
+        let a = Payload::CallbackAnswer { id: "0".repeat(32), to: "t".into(), text: None, alert: false, url: None };
         assert_eq!(String::from_utf8(a.encode()).unwrap(), format!(r#"{{"t":"callback_answer","id":"{}","to":"t"}}"#, "0".repeat(32)));
-        let t = Payload::Text { id: "1".into(), text: "x".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![vec![b("A", "a")]], q: None, xr: None, ents: vec![] };
+        let t = Payload::Text { id: "1".into(), text: "x".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![vec![b("A", "a")]], q: None, xr: None, ents: vec![], bx: None };
         assert_eq!(Payload::decode(&t.encode()), Some(t));
     }
 }

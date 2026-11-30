@@ -12,6 +12,10 @@ use tree_client::{CommitOutcome, Event, FileInfo, GroupStatus, LinkStatus, Media
 uniffi::setup_scaffolding!();
 
 mod account;
+mod bot_kit;
+mod link_preview;
+mod recovery_password;
+mod passkeys;
 mod bots;
 mod device;
 mod groups;
@@ -19,6 +23,7 @@ mod public;
 mod rich;
 mod rich_media;
 mod sticker_lists;
+mod stories;
 mod settings_b5;
 pub use account::*;
 mod rights;
@@ -180,6 +185,7 @@ impl From<Attachment> for FileInfo {
             cents: f.caption_entities.into_iter().map(Into::into).collect(),
             album: f.album,
             spoiler: f.spoiler,
+            bx: None,
         }
     }
 }
@@ -361,9 +367,26 @@ pub enum TreeEvent {
     /// the community `community`.
     CommunityMemberAdded { community: String, group: String, member: String },
     /// A bot's device only: a member pressed one of its buttons.
-    CallbackQuery { group: String, id: String, from: String, msg: String, data: String },
-    /// The bot answered this device's button press `id`.
-    CallbackAnswer { group: String, id: String, text: Option<String>, alert: bool },
+    CallbackQuery { group: String, id: String, from: String, msg: String, data: String, game: Option<String> },
+    /// The bot answered this device's button press `id` (`url`: a game to open).
+    CallbackAnswer { group: String, id: String, text: Option<String>, alert: bool, url: Option<String> },
+    /// A bot's device only: an inline query.
+    InlineQuery { group: String, id: String, from: String, query: String, offset: String, chat_type: String },
+    /// The bot answered this device's inline query `id` typed in `group` (`inline_answer`).
+    InlineResults { group: String, id: String },
+    /// A bot's device only: a chosen inline result.
+    InlineChosen { group: String, from: String, query_id: String, result: String, query: String },
+    /// A bot's device only: users (accounts) or a chat picked for request `request`.
+    Shared { group: String, from: String, request: i64, users: Vec<String>, chat: Option<String> },
+    /// A die arrived (`dice` checks its face).
+    Dice { group: String, id: String, from: String, emoji: String, value: u32 },
+    /// A bot's game arrived.
+    Game { group: String, id: String, from: String, title: String },
+    /// The bot set `user`'s score in game message `game`.
+    GameScore { group: String, game: String, user: String, score: i64 },
+    /// Stories changed (`stories.rs`): `posted`, `deleted`, `viewed`,
+    /// `reaction` or `reply`; `notify` for a new story not muted.
+    Story { group: String, owner: String, id: String, kind: String, notify: bool },
     /// Mini apps: a bot's emoji status this person allowed it to set
     /// (`kind` "emoji_status", `json` {emoji, until}); others for bots.
     WebApp { group: String, from: String, kind: String, json: String },
@@ -387,13 +410,21 @@ impl From<Event> for TreeEvent {
                 request,
                 formatted,
                 mentions_me,
-                preview: preview.map(|p| Preview { url: p.url, title: p.title, description: p.description }),
+                preview: preview.map(Preview::from),
                 silent,
                 bot,
                 buttons: bots::rows(buttons),
             },
-            Event::CallbackQuery { group, id, from, msg, data } => TreeEvent::CallbackQuery { group: h(group), id, from: from.to_hex(), msg, data },
-            Event::CallbackAnswer { group, id, text, alert } => TreeEvent::CallbackAnswer { group: h(group), id, text, alert },
+            Event::CallbackQuery { group, id, from, msg, data, game } => TreeEvent::CallbackQuery { group: h(group), id, from: from.to_hex(), msg, data, game },
+            Event::CallbackAnswer { group, id, text, alert, url } => TreeEvent::CallbackAnswer { group: h(group), id, text, alert, url },
+            Event::InlineQuery { group, id, from, query, offset, chat_type, location: _ } => TreeEvent::InlineQuery { group: h(group), id, from: from.to_hex(), query, offset, chat_type },
+            Event::InlineResults { group, id } => TreeEvent::InlineResults { group: h(group), id },
+            Event::InlineChosen { group, from, query_id, result, query } => TreeEvent::InlineChosen { group: h(group), from: from.to_hex(), query_id, result, query },
+            Event::Shared { group, from, request, users, chat } => TreeEvent::Shared { group: h(group), from: from.to_hex(), request, users: users.into_iter().map(|u| u.account).collect(), chat: chat.map(|c| c.id) },
+            Event::Dice { group, id, from, emoji, value } => TreeEvent::Dice { group: h(group), id, from: from.to_hex(), emoji, value },
+            Event::Game { group, id, from, title } => TreeEvent::Game { group: h(group), id, from: from.to_hex(), title },
+            Event::GameScore { group, game, user, score } => TreeEvent::GameScore { group: h(group), game, user: user.to_hex(), score },
+            Event::Story { group, owner, id, kind, notify } => TreeEvent::Story { group: h(group), owner, id, kind, notify },
             Event::WebApp { group, from, msg } => {
                 let v = serde_json::to_value(&msg).unwrap_or_default();
                 TreeEvent::WebApp { group: h(group), from: from.to_hex(), kind: v["w"].as_str().unwrap_or("").to_string(), json: v.to_string() }
@@ -571,6 +602,11 @@ pub struct Message {
     pub contact_account: Option<String>,
     /// A message of another chat this answers, as the sender copied it.
     pub ext_reply: Option<ExtReplyInfo>,
+    /// Sent "via @bot" (an inline result): the bot's account.
+    pub via: Option<String>,
+    /// The sender's link preview (link_preview.rs).
+    #[uniffi(default = None)]
+    pub preview: Option<Preview>,
 }
 
 /// One formatted range of a text (tree_client::entities::Entity): `kind` is
@@ -669,6 +705,8 @@ impl From<tree_client::StoredMessage> for Message {
             .flatten()
             .and_then(|v| v["account"].as_str().map(str::to_string));
         Message {
+            via: tree_client::bot_kit::message_via(&m),
+            preview: tree_client::link_preview::stored_preview(&m).map(Preview::from),
             contact_account,
             buttons: bots::rows(tree_client::bots::message_buttons(&m)),
             topic: tree_client::topics::message_topic(&m),
@@ -681,7 +719,8 @@ impl From<tree_client::StoredMessage> for Message {
             entities: tree_client::entities::stored(&m).into_iter().map(TextEntity::from).collect(),
             quote: meta.quote,
             ext_reply: meta.ext_reply.map(|x| ExtReplyInfo { name: x.name, text: x.text, chat: x.chat }),
-            who: meta.name,
+            // A game score line: the player (member hex).
+            who: if m.kind == "game_score" { m.data.as_deref().and_then(|d| serde_json::from_slice::<serde_json::Value>(d).ok()).and_then(|v| v["user"].as_str().map(str::to_string)) } else { meta.name },
             file,
             group: hex::encode(&m.group_id),
             id: m.id,
@@ -850,6 +889,15 @@ pub struct Preview {
     pub url: String,
     pub title: String,
     pub description: Option<String>,
+    /// Site name, picture, above the text, small picture (link_preview.rs).
+    #[uniffi(default = None)]
+    pub site: Option<String>,
+    #[uniffi(default = None)]
+    pub image: Option<link_preview::PreviewPicture>,
+    #[uniffi(default = false)]
+    pub above: bool,
+    #[uniffi(default = false)]
+    pub small: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -1301,13 +1349,12 @@ impl TreeSession {
             formatted,
             mentions: mentions.iter().map(|m| member(m)).collect::<R<_>>()?,
             all,
-            preview: preview.map(|p| tree_client::payload::LinkPreview { url: p.url, title: p.title, description: p.description }),
+            preview: preview.map(TryInto::try_into).transpose()?,
             topic: None,
             reply_to: None,
             quote: None,
             ext_reply: None,
-            entities: Vec::new(),
-        };
+            entities: Vec::new(), bot: None };
         Ok(self.s().send_text_with(&unhex(&group, "group")?, &text, &o)?)
     }
 

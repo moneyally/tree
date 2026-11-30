@@ -90,6 +90,8 @@ sealed class Route {
     data class Stickers(val page: String = "stickers") : Route()
     /** Account and privacy screens (AccountScreens.kt): `rule:<kind>`, `blocked`, `autodelete`, `ttlchats:<s>`, `username`. */
     data class Account(val page: String) : Route()
+    /** Stories (StoriesUi.kt): `view:<owner>`, `item:<owner>/<id>`, `new`, `new:<channel>`, `archive`, `posts:<owner>`, `close`, `hidefrom`. */
+    data class Story(val page: String) : Route()
 }
 
 enum class Tab(val ko: String, val en: String, val on: ImageVector, val off: ImageVector) {
@@ -138,7 +140,11 @@ fun TreeUi(model: AppModel, platform: TreePlatform, nav: TreeNav, dark: Boolean?
         TreeTheme(dark = night, font = platform.font, theme = look.currentTheme(night), accent = look.accents[look.currentTheme(night)]) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Box(Modifier.fillMaxSize()) { ProvideMiniAppLinks(model) {
-                    if (!state.signedIn) Onboarding(model, platform) else Signed(model, platform, nav, state)
+                    if (!state.signedIn) {
+                        Onboarding(model, platform)
+                        // "Add Account" (LoginActivity for a free account): back returns to the account it came from.
+                        LocalAccounts.current?.let { acc -> if (acc.state.collectAsState().value.adding != null) AddingBar(acc) }
+                    } else Signed(model, platform, nav, state)
                     if (state.signedIn) MiniAppHost(model, platform, nav, night)
                     Toast(model, state)
                 } }
@@ -163,6 +169,8 @@ private fun Signed(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         if (state.open != want) model.openChat(want)
         if (top is Route.Home && nav.tab == Tab.CONTACTS) model.loadContacts()
     }
+    // The story viewer and camera take the whole window, as in the reference (StoryViewer).
+    if (top is Route.Story && storyFullScreen(top.page)) { StoryRoute(model, platform, nav, state, top.page); return }
     // Responsive, as the reference app on tablets and computers: from 720 dp
     // wide, the tabs stay on the left and whatever is opened shows on the right.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -202,6 +210,7 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
         is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
         is Route.Stickers -> StickersScreen(model, platform, nav, state, top.page)
         is Route.Account -> AccountScreen(model, platform, nav, state, top.page)
+        is Route.Story -> StoryRoute(model, platform, nav, state, top.page)
         is Route.NewGroup -> GroupCreateFlow(model, platform, nav, state)
         is Route.NewChannel -> ChannelCreateFlow(model, platform, nav, state)
         is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let {
@@ -227,6 +236,8 @@ private fun HomeTabs(model: AppModel, platform: TreePlatform, nav: TreeNav, stat
         // The chat list draws its own, under its compose button (the button sits above the fade).
         if (nav.tab != Tab.CHATS) TabsFade(Modifier.align(Alignment.BottomCenter))
         FloatingTabBar(model, platform, nav, state, Modifier.align(Alignment.BottomCenter))
+        // "Long tap to switch accounts" above the profile tab (AccountsUi.kt).
+        AccountSwitchHint(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 72.dp, end = 8.dp))
     }
 }
 
@@ -273,7 +284,7 @@ private fun FloatingTabBar(model: AppModel, platform: TreePlatform, nav: TreeNav
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
                     .background(if (selected) selIcon.copy(alpha = 0.09f) else androidx.compose.ui.graphics.Color.Transparent)
                     // Long press (MainTabsActivity.java:335-338): chats → folders, contacts → its menu.
-                    .combinedClickable(onClick = { nav.tab = tab; nav.home() }, onLongClick = { if (tab == Tab.CHATS || tab == Tab.CONTACTS) menu = true }),
+                    .combinedClickable(onClick = { nav.tab = tab; nav.home() }, onLongClick = { if (tab == Tab.CHATS || tab == Tab.CONTACTS || tab == Tab.PROFILE) menu = true }),
             ) {
                 TabLongMenu(model, nav, state, tab, menu) { menu = false }
                 if (tab == Tab.PROFILE) Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp)) { Avatar(state.name, state.account, 22.dp, image = myPhoto) }
@@ -310,7 +321,7 @@ internal fun nowMinutes(): Int = java.time.LocalTime.now().let { it.hour * 60 + 
  */
 @Composable
 private fun TabLongMenu(model: AppModel, nav: TreeNav, state: UiState, tab: Tab, open: Boolean, onDismiss: () -> Unit) {
-    androidx.compose.material3.DropdownMenu(open, onDismiss) {
+    if (tab != Tab.PROFILE) androidx.compose.material3.DropdownMenu(open, onDismiss) {
         when (tab) {
             Tab.CHATS -> {
                 (listOf<Pair<String?, String>>(null to t("모든 대화", "All Chats")) + state.folders.map { it.name to folderLabel(it) }).forEach { (key, label) ->
@@ -325,6 +336,8 @@ private fun TabLongMenu(model: AppModel, nav: TreeNav, state: UiState, tab: Tab,
             else -> {}
         }
     }
+    // Profile: the account selector (MainTabsActivity.java:338, openAccountSelector), AccountsUi.kt.
+    if (tab == Tab.PROFILE) AccountSelector(open, nav, onDismiss)
 }
 
 /** A folder's name as the tabs show it (built-in folders by their kind). */

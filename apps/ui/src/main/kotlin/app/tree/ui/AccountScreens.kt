@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Devices
@@ -223,6 +224,8 @@ fun EditAccountScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, sta
                 else SettingsRow(t("생일 추가", "Add Birthday"), null, Icons.Rounded.Cake, TreeColors.TileBlue, onClick = { picking = true })
             }
             LinkCaption(birthdayInfo(acc.rules["birthday"])) { nav.push(Route.Account("rule:birthday")) }
+            // Add Account, the other accounts, Log Out (UserInfoActivity.fillItems 422-447), AccountsUi.kt.
+            AccountListAndLogout(model, nav)
             ours()
         }
     }
@@ -356,14 +359,22 @@ internal fun usernameError(v: String): String? {
  * are not in Secretgram (docs/PARITY_SCREENS.md 5). [ours] follows.
  */
 @Composable
-fun PrivacySettingsBody(model: AppModel, nav: TreeNav, state: UiState, ours: @Composable () -> Unit) {
+fun PrivacySettingsBody(model: AppModel, nav: TreeNav, state: UiState, platform: TreePlatform? = null, ours: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { model.account.load(); model.loadContacts(); model.loadDevices() }
     val acc by model.account.state.collectAsState()
     val f = { k: String -> state.features.firstOrNull { it.key == k } }
+    // PrivacySettingsActivity.updateRows 728-740: Two-Step Verification first (PasswordOn / PasswordOff).
+    val twoStep by androidx.compose.runtime.produceState<Boolean?>(null) { value = model.twoStep.info() != null }
     CardGroup(title = t("보안", "Security")) {
+        ValueRow(t("2단계 인증", "Two-Step Verification"), when (twoStep) { true -> t("켬", "On"); false -> t("끔", "Off"); null -> "" }, Icons.Rounded.Key, TreeColors.TileOrange) { nav.push(Route.Settings("two_step")) }
         ValueRow(t("메시지 자동 삭제", "Auto-Delete Messages"), acc.defaultTtl?.let { AccountPrivacy.ttlLabel(it) } ?: t("끔", "Off"), Icons.Rounded.Timer, TreeColors.TileIndigo) { nav.push(Route.Account("autodelete")) }
         ValueRow(t("암호 잠금", "Passcode Lock"), if (f("user.app_lock")?.applied == true) t("켬", "On") else t("끔", "Off"), Icons.Rounded.Lock, TreeColors.TileGreen) { nav.push(Route.Settings("security")) }
+        // Passkeys only where the system has a passkey manager (PrivacySettingsActivity.java:732), PasskeysUi.kt.
+        if (platform?.passkeyProvider != null) {
+            val keys by androidx.compose.runtime.produceState<List<uniffi.tree_ffi.PasskeyRow>?>(null) { value = model.passkeys.list() }
+            ValueRow(t("패스키", "Passkeys"), keys?.let { k -> if (k.size == 1) k[0].name else if (k.isNotEmpty()) "${k.size}" else t("끔", "Off") } ?: "", Icons.Rounded.Key, TreeColors.TileBlue) { nav.push(Route.Settings("passkeys")) }
+        }
         val blocked = state.contacts.count { it.blocked }
         ValueRow(t("차단한 사용자", "Blocked Users"), if (blocked == 0) t("없음", "None") else "$blocked", Icons.Rounded.Block, TreeColors.TileRed) { nav.push(Route.Account("blocked")) }
         ValueRow(t("활성 세션", "Active Sessions"), "${state.devices.size.coerceAtLeast(1)}", Icons.Rounded.Devices, TreeColors.TileSky) { nav.push(Route.Settings("devices")) }

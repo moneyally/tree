@@ -4,6 +4,8 @@ import app.tree.shared.*
 import app.tree.shared.webapp.LaunchKind
 import app.tree.shared.webapp.MiniJson
 import app.tree.shared.webapp.miniApps
+import app.tree.ui.openGame
+import app.tree.ui.openWebAppButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import uniffi.tree_ffi.BotButton
@@ -88,15 +90,31 @@ class MiniAppModelTest {
         val g = assertNotNull(alice.newChat())
         assertTrue(alice.addBot(g, "@ma_shop_bot"))
         bot.sync(0u)
-        bot.sendButtons(g, "Open the shop", listOf(listOf(BotButton("Shop", "", "https://shop.example.com/btn"))), null)
+        bot.sendButtons(g, "Open the shop", listOf(listOf(BotButton(text = "Shop", data = "", kind = "web_app", url = "https://shop.example.com/btn"))), null)
         var seen = false
-        repeat(40) { if (!seen) { alice.syncNow(); seen = alice.session!!.history(g, 20u).any { it.buttons.any { r -> r.any { b -> b.webApp == "https://shop.example.com/btn" } } } } }
+        repeat(40) { if (!seen) { alice.syncNow(); seen = alice.session!!.history(g, 20u).any { it.buttons.any { r -> r.any { b -> b.kind == "web_app" && b.url == "https://shop.example.com/btn" } } } } }
         assertTrue(seen, "the web_app button arrived")
         val info = assertNotNull(alice.session!!.botInfo(botAccount))
         assertTrue(alice.miniApps.open(info, "https://shop.example.com/btn", LaunchKind.INLINE_BUTTON, group = g, buttonText = "Shop"))
         val q = assertNotNull(alice.miniApps.page.value!!.queryId)
         assertEquals(q, verify(alice.miniApps.page.value!!.initData, botAccount, key)!!["query_id"])
         alice.miniApps.close()
+
+        // A reply keyboard's web_app button: no query id (sendData answers instead).
+        assertTrue(alice.openWebAppButton(botAccount, "https://shop.example.com/kb", g, "Order", LaunchKind.KEYBOARD))
+        assertEquals(null, alice.miniApps.page.value!!.queryId)
+        assertEquals("Order", alice.miniApps.page.value!!.buttonText)
+        alice.miniApps.close()
+        // The inline mode's results button: no chat.
+        assertTrue(alice.openWebAppButton(botAccount, "https://shop.example.com/inline", null, "Open", LaunchKind.INLINE_MODE))
+        assertEquals(null, verify(alice.miniApps.page.value!!.initData, botAccount, key)!!["chat_instance"])
+        alice.miniApps.close()
+        // A game's URL (answerCallbackQuery url) opens in the sheet, unsigned; not http.
+        assertTrue(alice.openGame(botAccount, "https://games.example.com/play", g))
+        assertEquals(LaunchKind.GAME, alice.miniApps.page.value!!.kind)
+        assertEquals("", alice.miniApps.page.value!!.initData)
+        alice.miniApps.close()
+        assertTrue(!alice.openGame(botAccount, "http://games.example.com/play", g))
 
         // BotFather /setattach (needs the main app); the flag reaches people's apps.
         assertTrue(alice.editBot(botAccount, BotEdit(settingsOn = listOf("attach_menu"))))

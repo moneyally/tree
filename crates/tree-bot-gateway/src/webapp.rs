@@ -3,7 +3,8 @@
 //! savePreparedKeyboardButton, setUserEmojiStatus,
 //! sendChatJoinRequestWebApp, answerChatJoinRequestQuery (setChatMenuButton
 //! and getChatMenuButton are in `myself.rs`), and the updates a mini app
-//! makes: `message.web_app_data`, `message.users_shared` / `chat_shared`,
+//! makes: `message.web_app_data` (users_shared / chat_shared from requestChat
+//! come as the keyboard buttons' `Shared` updates, lib.rs),
 //! `message.write_access_allowed`, `chat_join_request` (with `query_id`).
 //!
 //! **End to end.** The server has no chat keys, so answerWebAppQuery does
@@ -127,20 +128,13 @@ pub(crate) fn queue(s: &mut Session, e: Event) -> Result<usize, tree_client::Err
     match e {
         Event::WebApp { group, from, msg } => {
             let mut m = json!({
-                "message_id": hex::encode(rand_id()),
+                "message_id": tree_client::bot_kit::new_message_id(),
                 "from": user_json(s, &group, &from)?,
                 "chat": chat_json(s, &group)?,
                 "date": crate::now(),
             });
             match msg {
                 WebAppMsg::Data { data, button_text } => m["web_app_data"] = json!({ "data": data, "button_text": button_text }),
-                WebAppMsg::Shared { request_id, users, chat } => match chat {
-                    Some(mut c) => {
-                        c["request_id"] = json!(request_id);
-                        m["chat_shared"] = c;
-                    }
-                    None => m["users_shared"] = json!({ "request_id": request_id, "users": users }),
-                },
                 WebAppMsg::WriteAllowed { from_request, web_app_name } => {
                     let mut w = json!({ "from_request": from_request });
                     if let Some(n) = web_app_name {
@@ -175,15 +169,4 @@ pub(crate) fn queue(s: &mut Session, e: Event) -> Result<usize, tree_client::Err
         }
         _ => Ok(0),
     }
-}
-
-/// A message id for a service update: unique per gateway (time and a
-/// counter, hashed to the engine's 16-byte id shape).
-fn rand_id() -> [u8; 16] {
-    use sha2::Digest;
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let d = sha2::Sha256::new().chain_update(b"tree/gateway/service-id").chain_update(t.to_be_bytes()).chain_update(n.to_be_bytes()).finalize();
-    d[..16].try_into().expect("16 bytes")
 }

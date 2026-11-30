@@ -15,6 +15,8 @@ hmac = "0.12"
 # Push wake-ups to allowed gateways only (no redirects).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 base64 = "0.22"
+# Passkeys: ES256 assertion signatures (WebAuthn), audited RustCrypto crate.
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
 hex = "0.4"
 subtle = "2"
 getrandom = "0.2"

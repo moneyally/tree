@@ -10,6 +10,7 @@ pub mod account;
 pub mod admin_log;
 pub mod api;
 pub mod bot_api;
+pub mod bot_kit;
 pub mod bots;
 pub mod channel;
 pub mod checklist;
@@ -24,18 +25,21 @@ pub mod groups;
 pub mod history_share;
 pub mod invites;
 pub mod link;
+pub mod link_preview;
 pub mod links;
 pub mod location;
 pub mod media;
 pub mod messages;
 pub mod organize;
 pub mod outbox;
+pub mod passkeys;
 pub mod payload;
 pub mod premium;
 pub mod pins;
 pub mod polls;
 pub mod profile;
 pub mod public;
+pub mod recovery_password;
 pub mod refresh;
 pub mod relay;
 pub mod requests;
@@ -50,6 +54,7 @@ pub mod stickers;
 pub mod sticker_lists;
 pub mod storage_clean;
 pub mod storage_usage;
+pub mod stories;
 pub mod topics;
 pub mod username;
 pub mod wallpaper;
@@ -271,13 +276,48 @@ pub enum Event {
     CommunityMemberAdded { community: Vec<u8>, group: Vec<u8>, member: MemberId },
     /// A bot's device only: `from` pressed button `data` under this bot's
     /// message `msg`; answer with [`Session::answer_callback`] and `id`.
-    CallbackQuery { group: Vec<u8>, id: String, from: MemberId, msg: String, data: String },
+    CallbackQuery {
+        group: Vec<u8>,
+        id: String,
+        from: MemberId,
+        msg: String,
+        data: String,
+        /// A press of the game button: the game's short name (answer with
+        /// its URL, [`Session::answer_callback_url`]).
+        game: Option<String>,
+    },
     /// The bot answered this device's button press `id`: show `text` (as a
     /// dialog with `alert`), if any.
-    CallbackAnswer { group: Vec<u8>, id: String, text: Option<String>, alert: bool },
+    CallbackAnswer {
+        group: Vec<u8>,
+        id: String,
+        text: Option<String>,
+        alert: bool,
+        /// A game's URL to open (a press of a game button only).
+        url: Option<String>,
+    },
+    /// A bot's device only: inline query `id` from `from` ([`Session::answer_inline`]).
+    InlineQuery { group: Vec<u8>, id: String, from: MemberId, query: String, offset: String, chat_type: String, location: Option<(i64, i64)> },
+    /// The bot answered this device's inline query `id` typed in `group`
+    /// ([`Session::inline_answer`]).
+    InlineResults { group: Vec<u8>, id: String },
+    /// A bot's device only: `from` chose result `result` of query `query_id`.
+    InlineChosen { group: Vec<u8>, from: MemberId, query_id: String, result: String, query: String },
+    /// A bot's device only: `from` picked users or a chat for request `request`.
+    Shared { group: Vec<u8>, from: MemberId, request: i64, users: Vec<bot_kit::SharedUser>, chat: Option<bot_kit::SharedChat> },
+    /// A die arrived ([`Session::dice`] checks its face).
+    Dice { group: Vec<u8>, id: String, from: MemberId, emoji: String, value: u32 },
+    /// A bot's game arrived.
+    Game { group: Vec<u8>, id: String, from: MemberId, title: String },
+    /// The bot set `user`'s score in game message `game`.
+    GameScore { group: Vec<u8>, game: String, user: MemberId, score: i64 },
+    /// Stories changed (`stories.rs`): `kind` is `posted` (new or edited),
+    /// `deleted`, `viewed` or `reaction` (an own story, `owner` is this
+    /// account) or `reply`. `notify`: a new story the user did not mute.
+    Story { group: Vec<u8>, owner: String, id: String, kind: String, notify: bool },
     /// Mini apps (`webapp.rs`): on a bot's device, what a person sent it
-    /// from a mini app (sendData, requestChat, write access); on a person's
-    /// device, a bot's setUserEmojiStatus this person allowed.
+    /// from a mini app (sendData, write access); on a person's device, a
+    /// bot's setUserEmojiStatus this person allowed.
     WebApp { group: Vec<u8>, from: MemberId, msg: webapp::WebAppMsg },
 }
 
@@ -813,6 +853,10 @@ impl Session {
         let v = self.api.recovery_apply(&self.creds, &rk.public_key(), &rk.sign_set(account), cur.as_ref())?;
         let st = RecoveryStatus::from_json(&v);
         self.record_recovery(&st)?;
+        // A new phrase has no recovery password (recovery_password.rs); once it is in effect.
+        if st.pending.is_none() && self.recovery_password()?.is_some() {
+            self.forget_recovery_password()?;
+        }
         Ok((p, st))
     }
 
@@ -1446,14 +1490,23 @@ impl Session {
                     events.push(Event::Dropped { reason: "from a blocked account".into() });
                     return Ok(());
                 }
+                let extra = bot_kit::payload_extra(&p);
                 if rich_media::is_rich_media(&p) {
                     self.on_rich_media(gid, from, p, franking, events)?;
                 } else {
                     self.on_message(gid, from, p, franking, events)?;
                 }
+                // Buttons, a reply keyboard or "via" (`bot_kit.rs`).
+                if let Some((id, bx, mentions)) = extra {
+                    self.apply_bot_extra(gid, &from, &id, bx, &mentions)?;
+                }
             }
             Some(p @ (Payload::Pin { .. } | Payload::Poll(_) | Payload::Vote { .. } | Payload::PollClose { .. } | Payload::PollOption { .. })) => {
-                self.on_rich(gid, from, p, franking, events)?
+                let extra = bot_kit::payload_extra(&p);
+                self.on_rich(gid, from, p, franking, events)?;
+                if let Some((id, bx, mentions)) = extra {
+                    self.apply_bot_extra(gid, &from, &id, bx, &mentions)?;
+                }
             }
             Some(Payload::Topic { id, name, closed, x }) => self.on_topic(gid, from, id, name, closed, x, events)?,
             Some(Payload::Topics { list }) => self.on_topic_list(gid, from, list, events)?,
@@ -1627,11 +1680,34 @@ impl Session {
                 }
             }
             Some(Payload::Settings { s }) => self.on_settings(gid, from, s, events)?,
-            Some(Payload::Callback { id, msg, data, bot }) => self.on_callback(gid, from, id, msg, data, bot, events)?,
-            Some(Payload::CallbackAnswer { id, to, text, alert }) => self.on_callback_answer(gid, from, id, to, text, alert, events)?,
+            Some(Payload::Callback { id, msg, data, bot, game }) => self.on_callback(gid, from, id, msg, data, bot, game, events)?,
+            Some(Payload::CallbackAnswer { id, to, text, alert, url }) => self.on_callback_answer(gid, from, id, to, text, alert, url, events)?,
+            Some(
+                p @ (Payload::InlineQuery { .. }
+                | Payload::InlineResults { .. }
+                | Payload::InlineChosen { .. }
+                | Payload::Shared { .. }
+                | Payload::Dice { .. }
+                | Payload::Game(_)
+                | Payload::GameScore { .. }),
+            ) => {
+                if self.blocked_sender(gid, &from)? {
+                    events.push(Event::Dropped { reason: "from a blocked account".into() });
+                    return Ok(());
+                }
+                self.on_bot_kit(gid, from, p, franking, events)?
+            }
             // Only keeps a bot's ratchet in reach (`bots.rs`): nothing to do.
             Some(Payload::LaneTick) => {}
             Some(Payload::WebApp(m)) => self.on_webapp(gid, from, m, events)?,
+            Some(
+                p @ (Payload::Story(_)
+                | Payload::StoryDelete { .. }
+                | Payload::StoryView { .. }
+                | Payload::StoryUnview { .. }
+                | Payload::StoryReact { .. }
+                | Payload::StoryReply { .. }),
+            ) => self.on_story_payload(gid, from, p, events)?,
             Some(Payload::Franked { .. }) | None => events.push(Event::Dropped { reason: format!("unsupported message from {}", &from.to_hex()[..8]) }),
         }
         Ok(())

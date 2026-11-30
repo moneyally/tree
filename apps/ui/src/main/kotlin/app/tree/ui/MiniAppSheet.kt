@@ -102,6 +102,16 @@ fun MiniAppHost(model: AppModel, platform: TreePlatform, nav: TreeNav, dark: Boo
     remember(platform) { apps.device = platform.miniAppDevice }
     LaunchedEffect(dark) { apps.theme = WebAppTheme.params(dark) }
     LaunchedEffect(uri) { apps.openUrl = { u -> runCatching { uri.openUri(u) } } }
+    // shareToStory (stories.rs): the page's picture opens the story editor; the sheet waits minimised.
+    val story by apps.story.collectAsState()
+    LaunchedEffect(story) {
+        val d = story ?: return@LaunchedEffect
+        apps.takeStory()
+        val img = platform.decodeImage(d.bytes, 2560)
+        if (img == null) { model.notice(Strings.t("wa_story_unsupported")); return@LaunchedEffect }
+        StoryShare.put(rasterOf(img), d.caption)
+        nav.push(Route.Story("new"))
+    }
     val p = page ?: return
     var accepted by remember(p.bot.account) { mutableStateOf(!apps.needsDisclaimer(p.bot.account)) }
     if (!accepted) {
@@ -128,7 +138,7 @@ fun MiniAppSheet(model: AppModel, platform: TreePlatform, nav: TreeNav, page: Mi
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     var menu by remember { mutableStateOf(false) }
-    var collapsed by remember { mutableStateOf(false) }
+    val collapsed by apps.collapsed.collectAsState()
     LaunchedEffect(ui.closed) { if (ui.closed) apps.close() }
     LaunchedEffect(collapsed) { page.bridge.visibility(!collapsed) }
 
@@ -148,7 +158,7 @@ fun MiniAppSheet(model: AppModel, platform: TreePlatform, nav: TreeNav, page: Mi
         if (collapsed) {
             // Minimised: a bar at the bottom with the bot's name (reference BottomSheetTabs).
             Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(headerBg).clickable { collapsed = false }.padding(horizontal = 16.dp),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(headerBg).clickable { apps.collapse(false) }.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(page.bot.name.ifEmpty { page.bot.username }, color = headerFg, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
@@ -168,7 +178,7 @@ fun MiniAppSheet(model: AppModel, platform: TreePlatform, nav: TreeNav, page: Mi
                     if (!full) Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFE1E4E8)))
                     MiniAppHeader(page, ui, headerFg, menu, onMenu = { menu = it },
                         onBack = { if (!page.bridge.pressBack()) { if (page.bridge.requestClose()) apps.close() } },
-                        onCollapse = { collapsed = true },
+                        onCollapse = { apps.collapse(true) },
                         menuContent = {
                             MiniAppMenu(model, platform, nav, page, ui, onDismiss = { menu = false })
                         })

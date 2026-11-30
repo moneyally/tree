@@ -156,7 +156,7 @@ fn mini_apps_end_to_end() {
     assert_eq!(answers.len(), 1);
     assert_eq!((answers[0].query_id.as_str(), answers[0].group.as_deref()), (q.as_str(), Some(gid.as_slice())));
     let mid = alice.webapp_send_result(&gid, &bot, &answers[0].result).unwrap();
-    assert_eq!(alice.message_via(&gid, &mid).unwrap().as_deref(), Some("shop_bot"));
+    assert_eq!(alice.message_via(&gid, &mid).unwrap().as_deref(), Some(bot.as_str()), "marked via the bot (bot_kit BotExtra.via)");
     assert!(alice.webapp_answers().unwrap().is_empty(), "handed out once");
     update(&g, &token, "the via message", |u| u["message"]["text"] == "Ordered 2 coffees");
 
@@ -169,9 +169,10 @@ fn mini_apps_end_to_end() {
     assert!(alice.webapp_send_data(&gid, &bot, &"x".repeat(4097), "Order").is_err());
 
     // requestChat result: users_shared.
-    alice.webapp_send_shared(&gid, &bot, "7", vec![json!({ "user_id": "u1", "first_name": "Bo" })], None).unwrap();
+    let shared = tree_client::bot_kit::SharedUser { account: "BBBBBBBBBBBBBBBBBBBBBB".into(), name: Some("Bo".into()), username: None };
+    alice.webapp_send_shared(&gid, &bot, "btn1", 7, vec![shared], None).unwrap();
     let u = update(&g, &token, "users_shared", |u| u["message"]["users_shared"].is_object());
-    assert_eq!(u["message"]["users_shared"]["request_id"], json!("7"));
+    assert_eq!(u["message"]["users_shared"]["request_id"], json!(7));
 
     // Prepared messages (sealed to the latest launch) and buttons.
     let pm = ok(&g, &token, "savePreparedInlineMessage", json!({ "user_id": alice.account_id(), "result": article, "allow_user_chats": true }));

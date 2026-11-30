@@ -65,6 +65,12 @@ interface TreePlatform {
      */
     fun pickPhotos(onPicked: (List<PickedPhoto>) -> Unit) { pickPhotoToEdit { r, n -> onPicked(listOf(PickedPhoto(r, n))) } }
 
+    /** This device has a camera the story camera can use (StoryRecorder). */
+    val hasCamera: Boolean get() = false
+
+    /** Takes one photo with the camera: its pixels, or null when cancelled or refused. */
+    fun takePhoto(onTaken: (app.tree.shared.media.Raster?) -> Unit) { onTaken(null) }
+
     /** Pixels as something Compose can draw. */
     fun rasterBitmap(r: app.tree.shared.media.Raster): androidx.compose.ui.graphics.ImageBitmap? = null
 
@@ -94,6 +100,9 @@ interface TreePlatform {
      * sensor, lastBrightnessValue); null where the device has no sensor.
      */
     val ambientLight: kotlinx.coroutines.flow.StateFlow<Float?>? get() = null
+
+    /** The system's passkey manager; null where there is none (the Passkeys row is then hidden, as in the reference). */
+    val passkeyProvider: app.tree.shared.PasskeyProvider? get() = null
 
     /** The app's font; null: the system's (Android, as the reference app). */
     val font: androidx.compose.ui.text.font.FontFamily? get() = null

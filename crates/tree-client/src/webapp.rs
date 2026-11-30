@@ -10,7 +10,8 @@
 //!   (RFC 9180, base mode) so the server only stores ciphertext.
 //! * **Answers** ([`Session::webapp_answers`]): `answerWebAppQuery` results
 //!   come back sealed; the device opens them and sends the message itself
-//!   through MLS, marked "via @bot" ([`WebAppMsg::ViaText`]).
+//!   through MLS, marked "via @bot" (the Text payload's `bot.via`, as
+//!   inline results are, `bot_kit.rs`).
 //! * **sendData** ([`Session::webapp_send_data`]): a `web_app_data` service
 //!   message to the bot in the 1:1 chat ([`WebAppMsg::Data`]).
 //! * **CloudStorage**: on the server as opaque items: an HMAC of the key and
@@ -64,9 +65,6 @@ pub enum WebAppMsg {
     /// `WebApp.sendData` from a keyboard button's mini app: the bot gets a
     /// `web_app_data` service message (Bot API WebAppData). Person to bot.
     Data { data: String, button_text: String },
-    /// A message the person sends from a bot's answer (answerWebAppQuery,
-    /// shareMessage): shown with "via @bot".
-    ViaText { id: String, text: String, via: String },
     /// setUserEmojiStatus: the bot asks the person's devices to set this
     /// emoji status (none: remove); applied only where the person allowed
     /// the bot (requestEmojiStatusAccess). Bot to person.
@@ -75,15 +73,6 @@ pub enum WebAppMsg {
         emoji: Option<String>,
         #[serde(default)]
         until: i64,
-    },
-    /// requestChat / a request_users or request_chat button: what the person
-    /// chose, for the bot (Bot API UsersShared / ChatShared).
-    Shared {
-        request_id: String,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        users: Vec<Value>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        chat: Option<Value>,
     },
     /// requestWriteAccess allowed (Bot API WriteAccessAllowed).
     WriteAllowed {
@@ -314,21 +303,42 @@ impl Session {
         Ok(out)
     }
 
-    /// Sends a bot's InlineQueryResult as this person's message, "via @bot".
+    /// Sends a bot's InlineQueryResult as this person's message, "via @bot"
+    /// (the same marking inline results get, `bot_kit::BotExtra::via`), with
+    /// the result's url and web_app buttons (a person's message cannot carry
+    /// callback buttons for a bot).
     pub fn webapp_send_result(&mut self, gid: &[u8], bot_account: &str, result: &Value) -> Result<String, Error> {
         let text = result_text(result).ok_or_else(|| Error::Usage("the result has no message to send".into()))?;
-        let via = self.cached_bot(bot_account)?.map(|b| b.username).unwrap_or_else(|| bot_account.to_string());
-        let id = crate::messages::new_id();
-        let me = self.member_id();
-        let p = Payload::WebApp(WebAppMsg::ViaText { id: id.clone(), text: text.clone(), via: via.clone() });
-        let data = Some(serde_json::to_vec(&json!({ "via": via })).expect("JSON"));
-        self.queue_payload(gid, &p, Some(&id), |s| s.store(gid, &id, &me, "text", Some(text.clone()), data, None).map(|_| ()))?;
-        Ok(id)
+        let mut kb: Vec<Vec<crate::payload::Button>> = Vec::new();
+        for row in result["reply_markup"]["inline_keyboard"].as_array().into_iter().flatten() {
+            let r: Vec<crate::payload::Button> = row
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|b| {
+                    let t = b["text"].as_str()?;
+                    if let Some(u) = b["url"].as_str() {
+                        return Some(crate::payload::Button::link(t, u));
+                    }
+                    let mut x = crate::payload::Button::link(t, "");
+                    x.web_app = Some(b["web_app"]["url"].as_str()?.to_string());
+                    Some(x)
+                })
+                .collect();
+            if !r.is_empty() {
+                kb.push(r);
+            }
+        }
+        if !crate::bots::valid_keyboard(&kb) {
+            kb.clear();
+        }
+        let o = crate::TextOptions { bot: Some(crate::bot_kit::BotExtra { via: Some(bot_account.to_string()), ..Default::default() }), ..Default::default() };
+        self.send_text_kb(gid, &text, &o, kb)
     }
 
-    /// The bot a message was sent "via" (answerWebAppQuery, shareMessage).
+    /// The bot a message was sent "via" (answerWebAppQuery, shareMessage, inline results).
     pub fn message_via(&self, gid: &[u8], id: &str) -> Result<Option<String>, Error> {
-        Ok(self.client.message(gid, id)?.and_then(|m| m.data).and_then(|d| serde_json::from_slice::<Value>(&d).ok()).and_then(|v| v["via"].as_str().map(str::to_string)))
+        Ok(self.client.message(gid, id)?.as_ref().and_then(crate::bot_kit::message_via))
     }
 
     /// The 1:1 chat with bot `account` this device is in, if any.
@@ -376,10 +386,16 @@ impl Session {
         Ok(())
     }
 
-    /// requestChat / request_users results to the bot (UsersShared, ChatShared).
-    pub fn webapp_send_shared(&mut self, gid: &[u8], bot: &str, request_id: &str, users: Vec<Value>, chat: Option<Value>) -> Result<(), Error> {
+    /// requestChat results to the bot (UsersShared / ChatShared): the same
+    /// `Shared` payload a request_users / request_chat keyboard button sends
+    /// (`bot_kit.rs`), naming the prepared button (`webapp:<id>`) instead of
+    /// a keyboard message.
+    pub fn webapp_send_shared(&mut self, gid: &[u8], bot: &str, button_id: &str, request: i64, users: Vec<crate::bot_kit::SharedUser>, chat: Option<crate::bot_kit::SharedChat>) -> Result<(), Error> {
         self.bot_direct(gid, bot)?;
-        self.send_payload(gid, &Payload::WebApp(WebAppMsg::Shared { request_id: request_id.into(), users, chat }))?;
+        if users.len() > 10 || (users.is_empty() == chat.is_none()) {
+            return Err(Error::Usage("users or one chat".into()));
+        }
+        self.send_payload(gid, &Payload::Shared { req: request, msg: format!("{}{button_id}", crate::bot_kit::WEBAPP_SHARED), users, chat })?;
         Ok(())
     }
 
@@ -566,16 +582,6 @@ impl Session {
     pub(crate) fn on_webapp(&mut self, gid: &[u8], from: tree_core::MemberId, m: WebAppMsg, events: &mut Vec<Event>) -> Result<(), Error> {
         let sender_bot = self.bot_member(gid, &from)?;
         match m {
-            WebAppMsg::ViaText { id, text, via } => {
-                // An ordinary text of the sender, then marked "via".
-                let p = Payload::Text { id: id.clone(), text, fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![], q: None, xr: None, ents: vec![] };
-                self.on_message(gid, from, p, None, events)?;
-                if let Some(msg) = self.client.message(gid, &id)? {
-                    let mut d: Value = msg.data.as_deref().and_then(|d| serde_json::from_slice(d).ok()).unwrap_or_else(|| json!({}));
-                    d["via"] = json!(via.chars().take(64).collect::<String>());
-                    self.client.set_message_data(gid, &id, Some(&serde_json::to_vec(&d).expect("JSON")))?;
-                }
-            }
             WebAppMsg::EmojiStatus { emoji, until } => {
                 // Only from a bot this person allowed, in the 1:1 with it.
                 let Some(bot) = sender_bot else { return Ok(()) };
@@ -584,7 +590,7 @@ impl Session {
                 }
             }
             // Person to bot: only a bot's device acts on these.
-            other @ (WebAppMsg::Data { .. } | WebAppMsg::Shared { .. } | WebAppMsg::WriteAllowed { .. }) => {
+            other @ (WebAppMsg::Data { .. } | WebAppMsg::WriteAllowed { .. }) => {
                 if self.bot_self()?.is_some() && sender_bot.is_none() {
                     events.push(Event::WebApp { group: gid.to_vec(), from, msg: other });
                 }
@@ -693,9 +699,7 @@ mod tests {
     fn webapp_messages_round_trip() {
         for m in [
             WebAppMsg::Data { data: "x".into(), button_text: "Order".into() },
-            WebAppMsg::ViaText { id: "01".into(), text: "hi".into(), via: "shop_bot".into() },
             WebAppMsg::EmojiStatus { emoji: Some("5368324170671202286".into()), until: 0 },
-            WebAppMsg::Shared { request_id: "1".into(), users: vec![json!({ "user_id": "a" })], chat: None },
             WebAppMsg::WriteAllowed { from_request: true, web_app_name: None },
         ] {
             let p = Payload::WebApp(m.clone());

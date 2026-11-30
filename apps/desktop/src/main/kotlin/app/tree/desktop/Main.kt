@@ -23,7 +23,10 @@ fun main() = application {
         state = androidx.compose.ui.window.rememberWindowState(width = 1180.dp, height = 800.dp),
     ) {
         val scope = rememberCoroutineScope()
-        val model = remember { AppModel(scope).also { it.notifier = ::notify } }
+        // Every account on this computer is its own encrypted profile and model (Accounts.kt);
+        // the screens show the selected one, with a fresh screen stack after a switch.
+        val accounts = remember { Accounts(scope, java.io.File(profilePath()).parentFile) { m -> m.notifier = ::notify; m.accountNotifier = ::notifyFor } }
+        val model by accounts.active.collectAsState()
         val state by model.state.collectAsState()
         // Out of screen captures where the system allows it
         // (user.pc_screen_security, or an open chat that blocks screenshots).
@@ -41,11 +44,13 @@ fun main() = application {
                 if (s > 0) { delay(s * 1000L + 1000); model.cameBack() }
             }
         }
-        val platform = remember { DesktopPlatform(model, scope) }
-        val nav = remember { app.tree.ui.TreeNav() }
+        val platform = remember(model) { DesktopPlatform(model, scope, accounts.pathOf(accounts.slotOf(model) ?: 0)) }
+        val nav = remember(model) { app.tree.ui.TreeNav() }
         // Downloads and the network kind, once a profile is open.
-        LaunchedEffect(state.signedIn) { if (state.signedIn) desktopMedia(model) }
-        app.tree.ui.TreeUi(model, platform, nav)
+        LaunchedEffect(model, state.signedIn) { if (state.signedIn) desktopMedia(model) }
+        androidx.compose.runtime.CompositionLocalProvider(app.tree.ui.LocalAccounts provides accounts) {
+            app.tree.ui.TreeUi(model, platform, nav)
+        }
     }
 }
 
@@ -63,6 +68,10 @@ private val tray: java.awt.TrayIcon? by lazy {
 private fun notify(title: String, text: String?) {
     tray?.displayMessage(title, text ?: "", java.awt.TrayIcon.MessageType.NONE)
 }
+
+/** With several accounts open, the account's name before the text (NotificationsController.java:4341-4345 "Name・"). */
+private fun notifyFor(title: String, text: String?, account: String?) =
+    notify(title, if (account != null) "$account・${text ?: ""}" else text)
 
 /** The app icon: the logo's mark on its tile, drawn once (window and tray). */
 private object AppIcon : androidx.compose.ui.graphics.painter.Painter() {

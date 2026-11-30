@@ -96,11 +96,39 @@ fun BotMenuPill(model: AppModel, state: UiState, chat: Chat) {
 /** A web_app inline button (InlineKeyboardButton.web_app) opens the bot's mini app; others are pressed. */
 suspend fun AppModel.pressBotButton(group: String, m: Message, row: Int, col: Int, state: UiState): Boolean {
     val b = m.buttons.getOrNull(row)?.getOrNull(col) ?: return false
-    val url = b.webApp
-    if (url == null) return pressButton(group, m.id, b.data)
-    val account = state.members.firstOrNull { it.id == m.sender }?.bot ?: return false
+    if (b.kind != "web_app") return pressButton(group, m.id, b.data)
+    val account = m.via ?: state.members.firstOrNull { it.id == m.sender }?.bot ?: return false
+    return openWebAppButton(account, b.url ?: return false, group, b.text, LaunchKind.INLINE_BUTTON)
+}
+
+/**
+ * A web_app button of bot [account]: an inline button (its query the bot
+ * may answer), a reply keyboard button (sendData back to [group]), the
+ * inline mode's results button (no chat).
+ */
+suspend fun AppModel.openWebAppButton(account: String, url: String, group: String?, text: String, kind: LaunchKind): Boolean {
     val bot = runCatching { session?.botInfo(account) }.getOrNull() ?: return false
-    return miniApps.open(bot, url, LaunchKind.INLINE_BUTTON, group = group, buttonText = b.text)
+    return miniApps.open(bot, url, kind, group = group, buttonText = text)
+}
+
+/** A game's URL (answerCallbackQuery `url`) in the mini app sheet. */
+suspend fun AppModel.openGame(account: String, url: String, group: String?): Boolean {
+    val bot = runCatching { session?.botInfo(account) }.getOrNull() ?: return false
+    return miniApps.openGame(bot, url, group)
+}
+
+/** A story started from a mini app (shareToStory), for the story editor (StoriesUi.kt). */
+object StoryShare {
+    @Volatile private var pending: Pair<app.tree.shared.media.Raster, String>? = null
+    fun put(r: app.tree.shared.media.Raster, caption: String) { pending = r to caption }
+    fun take(): Pair<app.tree.shared.media.Raster, String>? = pending.also { pending = null }
+}
+
+/** An ImageBitmap's pixels as the editor's Raster (at most what decodeImage gave). */
+fun rasterOf(b: androidx.compose.ui.graphics.ImageBitmap): app.tree.shared.media.Raster {
+    val px = IntArray(b.width * b.height)
+    b.readPixels(px, 0, 0, b.width, b.height)
+    return app.tree.shared.media.Raster(b.width, b.height, px)
 }
 
 /** "Open App" for a bot with a main mini app (profile, BotFather Configure Mini App). */

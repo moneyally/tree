@@ -67,11 +67,11 @@ fn a_wrong_pack_reference_does_not_break_the_pack() {
     alice.send_sticker(&g, &pack.id, 0).unwrap();
     mallory.sync(0).unwrap();
     // mallory names the same pack id with a wrong key, after alice's sticker.
-    mallory.send_unchecked(&g, &Payload::Sticker { id: "bb01".into(), pack: bogus.clone(), index: 0, emoji: "😀".into() }).unwrap();
+    mallory.send_unchecked(&g, &Payload::Sticker { id: "bb01".into(), pack: bogus.clone(), index: 0, emoji: "😀".into(), bx: None }).unwrap();
     bob.sync(0).unwrap();
     assert_eq!(bob.sticker_image(&pack.id, 0).unwrap(), png(1), "the reference that opens the pack is used");
     // Once a reference worked, later wrong ones are not even kept.
-    mallory.send_unchecked(&g, &Payload::Sticker { id: "bb02".into(), pack: bogus, index: 0, emoji: "😀".into() }).unwrap();
+    mallory.send_unchecked(&g, &Payload::Sticker { id: "bb02".into(), pack: bogus, index: 0, emoji: "😀".into(), bx: None }).unwrap();
     bob.sync(0).unwrap();
     assert_eq!(bob.sticker_image(&pack.id, 0).unwrap(), png(1));
 }
@@ -135,7 +135,7 @@ fn stickers_and_custom_emoji() {
     settle(&mut [&mut bob, &mut carol]);
     assert!(locked(alice.send_sticker(&g, &pack.id, 0)));
     assert!(locked(bob.react_sticker(&g, &text, &pack.id, 0, false)));
-    let p = Payload::Sticker { id: "aa11".into(), pack: tree_client::stickers::parse_pack_link(&pack.link).unwrap(), index: 0, emoji: "😀".into() };
+    let p = Payload::Sticker { id: "aa11".into(), pack: tree_client::stickers::parse_pack_link(&pack.link).unwrap(), index: 0, emoji: "😀".into(), bx: None };
     bob.send_unchecked(&g, &p).unwrap();
     assert!(dropped(&alice.sync(0).unwrap(), "chat.stickers"));
     assert!(dropped(&carol.sync(0).unwrap(), "chat.stickers"));
@@ -221,7 +221,7 @@ fn locations_and_live_locations() {
 
     // Expiry by the receiver's own clock (a short live location, sent as
     // a modified client could).
-    let short = LocationInfo { id: "5e0a".into(), lat_e7: 10, lon_e7: 20, accuracy_m: None, label: None, live_secs: Some(2) };
+    let short = LocationInfo { id: "5e0a".into(), lat_e7: 10, lon_e7: 20, accuracy_m: None, label: None, live_secs: Some(2), venue: None, bx: None };
     alice.send_unchecked(&g, &Payload::Location(short)).unwrap();
     bob.sync(0).unwrap();
     assert!(bob.location(&g, "5e0a").unwrap().unwrap().live);
@@ -230,7 +230,7 @@ fn locations_and_live_locations() {
     assert!(!v.live && v.ended, "an expired live location stops showing as live");
     alice.send_unchecked(&g, &Payload::LiveLocation { id: "5e0a".into(), lat_e7: 1, lon_e7: 1, accuracy_m: None, stop: false }).unwrap();
     assert!(dropped(&bob.sync(0).unwrap(), "ended"));
-    let too_long = LocationInfo { id: "5e0b".into(), lat_e7: 0, lon_e7: 0, accuracy_m: None, label: None, live_secs: Some(9 * 3600) };
+    let too_long = LocationInfo { id: "5e0b".into(), lat_e7: 0, lon_e7: 0, accuracy_m: None, label: None, live_secs: Some(9 * 3600), venue: None, bx: None };
     alice.send_unchecked(&g, &Payload::Location(too_long)).unwrap();
     assert!(dropped(&bob.sync(0).unwrap(), "malformed location"));
 
@@ -243,7 +243,7 @@ fn locations_and_live_locations() {
     assert!(alice.update_live_location(&g, &sharing, 3.0, 3.0, None).is_err(), "no longer shared");
     assert!(locked(alice.send_location(&g, 1.0, 1.0, None, None)));
     assert!(locked(alice.start_live_location(&g, 1.0, 1.0, None, 900)));
-    let l = LocationInfo { id: "5e0c".into(), lat_e7: 0, lon_e7: 0, accuracy_m: None, label: None, live_secs: None };
+    let l = LocationInfo { id: "5e0c".into(), lat_e7: 0, lon_e7: 0, accuracy_m: None, label: None, live_secs: None, venue: None, bx: None };
     bob.send_unchecked(&g, &Payload::Location(l)).unwrap();
     assert!(dropped(&alice.sync(0).unwrap(), "chat.location"));
     assert!(dropped(&carol.sync(0).unwrap(), "chat.location"));

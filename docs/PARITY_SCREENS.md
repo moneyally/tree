@@ -43,7 +43,7 @@
 | 대화 탭 길게 누르기 → 폴더 목록(`FilterAllChats` "All Chats" + 폴더) | 팝업 모서리 28dp, 그림자 6dp | ✅ (팝업 모양은 기본 메뉴) | `AppRoot.kt` `TabLongMenu` |
 | 연락처 탭 길게 → `NewContact` "New Contact", `VoipChatRecentCalls` "Recent calls" | | 🟡 새 연락처(QR·아이디) ✅, 최근 통화 ⛔ 통화 없음 | `AppRoot.kt` `TabLongMenu` |
 | 통화 탭 길게 → `GroupCallCreate2` "Create New Call", `HideCallTab` | | 🔴 | |
-| 프로필 탭 길게 → 계정 목록 + `AddAccount` "Add Account" | | 🔴 여러 계정 없음(계정 하나만) | |
+| 프로필 탭 길게 → 계정 목록 + `AddAccount` "Add Account" | 230×48 행, 사진 32(선택 1.33dp 테두리·0.833배), 이름 16sp, 팝업 모서리 28 (`MainTabsActivity.openAccountSelector` 622-750), 힌트 `SwitchAccountHint` 3번(1180-1207) | ✅ 계정 바꾸기·계정 추가·한도 시트(3개, 프리미엄 4개), 잠긴 계정은 잠금 문장 창 | `AccountsUi.kt` `AccountSelector`, `Accounts.kt` |
 
 ---
 
@@ -57,8 +57,8 @@
 | 머리 | 사진·이름·전화·아이디, 카메라 버튼, 이모지 상태 | — | ✅ 큰 머리(사진 90dp 가운데, 카메라 32dp, 이름 22sp, @아이디 13sp, `SettingsActivity.java:370-457`), 이모지 상태 🔴, 전화 ⛔ | `SettingsExtras.kt` `SettingsTop` |
 | 액션바 | 설정 검색(`SettingsFaqSearchTitle`, `SettingsRecent` "Recent searches", `SettingsNoResults`) | — | ✅ 이름으로 모든 설정 찾기 + 경로("설정 > 대화 설정"), 최근 검색, 결과 없음. FAQ 웹 검색은 ⛔(웹 FAQ 없음) | `SettingsExtras.kt` `settingsIndex`, `SettingsSearchResults` |
 | 액션바 | QR 코드 / 로그아웃 | — | ✅ 왼쪽 QR(프로필 탭으로), ⋮ → 로그아웃 | `SettingsExtras.kt` `SettingsTop` |
-| 제안 카드 | `GraceSuggestionTitle`, `CheckPhoneNumber`, `YourPasswordHeader` | — | ⛔ 전화·비밀번호 없음 | |
-| 계정 목록 | `SettingsAccounts` "Accounts" | — | 🔴 | |
+| 제안 카드 | `GraceSuggestionTitle`, `CheckPhoneNumber`, `YourPasswordHeader` | — | `YourPasswordHeader` ✅(2단계 비밀번호를 30일마다 확인 — 주기는 기준 서버가 정해서 기준 소스에 없음, 우리 값), `CheckPhoneNumber` ⛔ 전화 없음, `GraceSuggestion` 💰 | `TwoStepUi.kt` `PasswordSuggestionCard` |
+| 계정 목록 | `SettingsAccounts` "Accounts" | — | ✅ 다른 계정 48dp 행(사진 28·이름 15 굵게·안 읽음 수·화살표, `SettingsActivity.AccountCell` 1095-1265) | `AccountsUi.kt` `SettingsAccountsGroup` |
 | 1 | `SettingsAccount` "Account" / `SettingsAccountInfo` | BLUE | ✅ | `AccountPage` |
 | 2 | `SettingsChat` "Chat Settings" / `SettingsChatInfo` | ORANGE | ✅ | `"chats"` → `LookPage` |
 | 3 | `SettingsPrivacySecurity` "Privacy and Security" | GREEN | ✅ | `"privacy"` |
@@ -92,8 +92,8 @@
 | 개인 채널 `EditProfileChannelTitle` "Personal channel" | | 🔴 | |
 | 영업시간·위치 `EditProfileHours`, `EditProfileLocation` | 비즈니스 | 💰 | |
 | 자동 응답 봇 `EditProfileChatAutomation` | | 🔴(봇 게이트웨이로 가능) | |
-| `AddAccount` "Add Account", `SettingsAccounts` 목록 | | 🔴 | |
-| `LogOut` "Log out" (빨강) | `LogoutActivity`: `AlternativeOptions`, `AddAnotherAccount`, `SetPasscode`, `ClearCache`, `ChangePhoneNumber`, `AreYouSureLogout` | ✅ 다른 방법(앱 잠금·캐시 지우기·문의) + 로그아웃 + 확인 창. 로그아웃 = 이 기기에서 프로필 닫기(잠금 문장으로 다시 열림). 계정 추가 🔴(여러 계정 없음), 전화번호 바꾸기 ⛔ | `SettingsExtras.kt` `LogoutPage`, `AppModel.logOut` |
+| `AddAccount` "Add Account", `SettingsAccounts` 목록 | `UserInfoActivity.fillItems` 422-447 + `AddAccountInfo1/2` | ✅ 계정 추가(파랑) → 가입/연결 화면(뒤로 가기), 다른 계정 목록, 프리미엄 안내 문장, 로그아웃(빨강) | `AccountsUi.kt` `AccountListAndLogout` |
+| `LogOut` "Log out" (빨강) | `LogoutActivity`: `AlternativeOptions`, `AddAnotherAccount`, `SetPasscode`, `ClearCache`, `ChangePhoneNumber`, `AreYouSureLogout` | ✅ 다른 방법(앱 잠금·캐시 지우기·문의) + 로그아웃 + 확인 창. 로그아웃 = 이 기기에서 프로필 닫기(잠금 문장으로 다시 열림). `AddAnotherAccount` ✅(맨 위, `LogoutActivity.java:81`), 로그아웃하면 다음 계정으로, 전화번호 바꾸기 ⛔ | `SettingsExtras.kt` `LogoutPage`, `AppModel.logOut` |
 | (우리만) 복구 문구 만들기·끄기, 계정 ID, 계정 삭제 | | ✅ | `AccountPage` |
 
 ---
@@ -157,10 +157,10 @@
 
 | 구역 / 순서 | 항목 (키 = English) | 아이콘 | 우리 상태 | 우리 위치 |
 |---|---|---|---|---|
-| 보안 `SecurityTitle` | `TwoStepVerification` "Two-Step Verification" | msg2_permissions | ⛔ 전화 로그인 없음(복구 문구로 대신 ✅) | `AccountPage` |
+| 보안 `SecurityTitle` | `TwoStepVerification` "Two-Step Verification" (맨 위, `PrivacySettingsActivity.java:728-731`) | msg2_permissions | ✅ 켬/끔 → 8장 | `AccountScreens.kt`, `TwoStepUi.kt` |
 | | `AutoDeleteMessages` "Auto-Delete Messages" → 9장 | msg2_autodelete | ✅ 값(끔/1주…) | `AccountScreens.kt` `PrivacySettingsBody` |
 | | `Passcode` "Passcode Lock" → 6장 | | ✅ 앱 잠금 | `SecurityBlock`, android `DeviceScreens.kt` `AppLockSettings` |
-| | `Passkey` "Passkeys" → `PasskeysActivity` (`PasskeyAdd`, `PasskeyTopInfo`, `PasskeyDeleteTitle`) | | 🔴 | |
+| | `Passkey` "Passkeys" → `PasskeysActivity` (`PasskeyAdd`, `PasskeyTopInfo`, `PasskeyDeleteTitle`) | | ✅ 시스템 패스키 관리자가 있을 때만(기준과 같음 :732) → 8장. 안드로이드 코드 미검증(SDK 없음) | `PasskeysUi.kt` |
 | | 로그인 이메일 `EmailLogin…` | | ⛔ | |
 | | `BlockedUsers` "Blocked Users" → `PrivacyUsersActivity` | msg2_block2 | ✅ 값(없음/수), 화면(사용자 차단·`BlockedUsersInfo`·목록·차단 해제) | `AccountScreens.kt` `BlockedUsersScreen` |
 | | `SessionsTitle` "Active Sessions" (+ `SessionsSettingsInfo`) | msg2_devices | ✅ 기기 수 + 설명, 기기 화면 | `PrivacySettingsBody`, `DevicesPage` |
@@ -227,8 +227,11 @@
 ## 8. 2단계 인증 `TwoStepVerificationActivity` / 패스키 `PasskeysActivity`
 | 항목 | 우리 상태 |
 |---|---|
-| `YourPassword`, `EnterPassword`, `ForgotPassword`, `YourEmailInfo`, `CancelReset` | ⛔ 대신 복구 문구(`AccountPage`) ✅ |
-| `PasskeyAdd` "Add Passkey", `PasskeyInfo`, 삭제 | 🔴 (`docs/PARITY.md` W9) |
+| 소개 `SetAdditionalPasswordInfo` + `TwoStepVerificationSetPassword` → `CreatePassword` → `ReEnterPassword` (`PasswordDoNotMatch`) → `PasswordHint` (`PasswordAsHintError`, Skip) → `RecoveryEmailTitle` → (우리) 복구 문구 → `TwoStepVerificationPasswordSet` / `TwoStepVerificationPasswordReturnSettings` | ✅ 순서 그대로. "SMS 코드" 자리는 복구 문구: 비밀번호는 문구에 더해져(Argon2id 64MiB·3회 + HKDF), 비밀번호 없이는 문구만으로 계정을 못 되찾음. 힌트는 문구에서 만든 키로 AES-256-GCM 봉인해 서버에 둠(서버는 못 읽음). 복구 이메일 ⛔ — 서버가 계정과 연결된 주소를 알게 돼서 받지 않고 화면에서 그 이유를 말하고 건너뛰기만 | `TwoStepUi.kt`, `tree-core/src/recovery.rs`, `tree-client/src/recovery_password.rs`, 서버 `recovery_password.rs` |
+| 켠 뒤: `PleaseEnterCurrentPassword` → `ChangePassword`, `TurnPasswordOff` (`TurnPasswordOffQuestionTitle`/`TurnPasswordOffQuestion`/`Disable`), `SetRecoveryEmail`, `EnabledPasswordText` | ✅ (비밀번호 확인은 기기 안 검증값, 바꾸기·끄기는 현재 비밀번호+문구로 서버가 바로 적용). 이메일 행은 ⛔ 설명 |
+| 새 기기 로그인: `YourPassword`, `LoginPasswordText`, 힌트, `ForgotPassword` | ✅ 시작 화면 "복구 문구로 계정 되찾기" → 비밀번호 필요하면 힌트와 함께 묻기. 잊었으면: 로그인된 기기에서 새 문구(7일 뒤 적용 — 기준의 7일 재설정과 같은 대기) |
+| `YourPasswordHeader` 카드 (`YourPasswordRememberNo`/`Yes`) | ✅ 30일마다(주기는 기준 소스에 없음) |
+| `PasskeyAdd` "Add Passkey", `PasskeyTopInfo`, 행(`PasskeyCreatedOn`/`PasskeyLastUsedOn`), 삭제(`PasskeyDeleteTitle`/`PasskeyDeleteText`), `PasskeyNoOptionsTitle`, 패스키로 로그인 `StartTextPasskey` | ✅ 서버 WebAuthn(ES256·EdDSA, 챌린지 1회·5분, RP 해시, 사용자 확인 비트, 카운터, `PASSKEY_RP_ID` 없으면 꺼짐) + 엔진 테스트 통과. 안드로이드 Credential Manager(`AndroidPasskeys.kt`)는 SDK가 없어 미컴파일·미검증. PC: 시스템 패스키 API 없음 → 기준처럼 행 숨김. `PasskeyFeature*` 소개 시트·`PasskeyPopup` 카드 🟡(행에서 바로 추가) |
 
 ## 9. 메시지 자동 삭제 기본값 `AutoDeleteMessagesActivity`
 | 항목 | 우리 상태 |
@@ -258,11 +261,11 @@
 
 | 구역 | 항목 (키 = English) | 우리 상태 |
 |---|---|---|
-| 계정 | `AllAccounts` "All Accounts" / `ShowNotificationsForInfo` | ⛔ 계정 여러 개 없음 (기준도 계정 2개 이상일 때만) |
+| 계정 | `AllAccounts` "All Accounts" / `ShowNotificationsForInfo` | ✅ 계정 2개 이상일 때만(`NotificationsSettingsActivity.java:170-178`), 끄면 지금 계정만 알림. 알림에 계정 이름(`NotificationsController.java:4341`, 안드로이드 subText) |
 | `NotificationsForChats` | `NotificationsPrivateChats` "Private Chats" (msg_openprofile) → 12장 | ✅ 64dp 행·회색 아이콘·켬/끔/예외 수·스위치(예외 있으면 `NotificationsExceptionsAlert`), PC 알림에 적용 |
 | | `NotificationsGroups` "Groups" (msg_groups) | ✅ |
 | | `NotificationsChannels` "Channels" (msg_channel) | ✅ |
-| | `NotificationStories` "Stories" (msg_menu_stories) | 🟡 설정만 저장 (스토리 기능 없음) |
+| | `NotificationStories` "Stories" (msg_menu_stories) | 🟡 설정만 저장 (스토리는 있음, 45장 — 이 행이 알림을 막지는 않음) |
 | | `NotificationReactions` "Reactions" (`NotificationReactionsMessages`/`…Stories`) | 🟡 설정만 저장 (반응 알림 이벤트 없음) |
 | 통화 `VoipNotificationSettings` | `Vibrate`, `VoipSettingsRingtone` "Ringtone" | 🟡 저장만 (통화 기능 없음) |
 | 배지 `BadgeNumber` "Badge Counter" | `BadgeNumberShow` "Enabled", `BadgeNumberMutedChats` "Include Muted Chats", `BadgeNumberUnread` "Count Unread Messages" | ✅ 규칙 `Notify.badge`(NotificationsController.java:1787), PC 작업 표시줄 배지(지원하는 OS만: macOS), 안드로이드 런처 배지 🔴. 앱 안 탭 배지는 그대로 |
@@ -420,7 +423,7 @@
 | 기능 (English) | 우리에서 같은 기능 | 상태 |
 |---|---|---|
 | Doubled limits | 한도 자체가 거의 없음 | 🟡 준비 중 |
-| Upgraded Stories | 스토리 없음 | 🔴 준비 중 |
+| Upgraded Stories | 스토리(45장): Priority Order(프리미엄 먼저) ✅, Stealth Mode ✅, Higher quality ✅(원본), Permanent Views History ✅, Expiration Durations ✅, Save Stories to Gallery ✅, Longer Captions ✅(2048), Links and Formatting ✅ 엔진(편집기 서식 막대는 🟡) | ✅ |
 | 4Gb Upload Size | 2 GiB (`config.rs` DEFAULT_MAX_ATTACHMENT) | 🟡 준비 중 |
 | Faster Download Speed | 해당 없음 | 🔴 준비 중 |
 | Voice-to-Text Conversion | | 🔴 준비 중 |
@@ -458,7 +461,7 @@
 | 암호 잠금 자물쇠 아이콘 | 잠금 켜면 보임 | ✅ 앱 잠금 켜면 보이고 누르면 바로 잠금 (`DialogsActivity.java:3193`) | `ChatList.kt` 머리 |
 | 다운로드 아이콘 `DownloadsTabs` | 받는 중일 때 | 🔴 받기 목록 화면 없음 | |
 | 검색 | | ✅ | |
-| 스토리 줄(`DialogStoriesCell`), 내 스토리 `AddStory`, 메뉴 `ArchivedStories`, `SavedStories`, `StoryCameraHint` | | ⛔ 스토리 기능 없음(45장) | |
+| 스토리 줄(`DialogStoriesCell`), 내 스토리 `AddStory`, 메뉴 `ArchivedStories`, `SavedStories`, `StoryCameraHint` | | ✅ (45장) `StoryCameraHint` 🟡 | `StoriesUi.kt` `StoriesRow` |
 | "+"/더보기 메뉴: `SwitchThemeToDay`/`SwitchThemeToNight`, `NewGroup` "New Group", `SavedMessages` "Saved Messages", `WalletAttachMoney`, 봇 메뉴, `Settings`, 프록시 `MenuProxyTitle` | | 🟡 연필 단추 메뉴에 새 그룹·QR 친구·새 채널·링크 참여·나에게 메모 | `ChatListScreen` FAB 메뉴 |
 | 새 메시지 둥근 단추(연필) `NewMessageTitle` → 연락처 고르기(새 그룹·새 채널·연락처) + 위에 카메라(스토리) 단추 | FAB 56dp | 🟡 연필 → 메뉴(연락처 고르기 화면 없음) | |
 | 상단 알림 카드: `PasskeyPopupTitle`, `GraceTitle`, `BirthdaySetupTitle` "Add your birthday!" | | 🔴 | |
@@ -504,7 +507,7 @@
 |---|---|---|
 | 목록 맨 위 "Archived Chats" 행(보관 아이콘 사진, 안 읽은 수), 당겨 내리면 보이는 숨김 보관함, 길게: `PinInTheList`/`HideAboveTheList`, `ArchiveSettings`, `HowDoesItWork` | ✅ 행, 길게 메뉴 셋 다, 숨기면 목록이 보관함 다음부터 시작(위로 당기면 보임) + 알림 `ArchiveHidden`/`ArchivePinned`, "어떻게 작동하나요?" = `ArchiveHintHeader1-3` | `ChatList.kt` `ArchiveHelpDialog` |
 | 보관함 설정 `ArchiveSettingsActivity`: `ArchiveSettingUnmutedFolders` "Unmuted chats" → "Always keep archived", `ArchiveSettingUnmutedChats` "Chats from folders" → "Always keep archived", `NewChatsFromNonContacts` → `NewChatsFromNonContactsCheck` "Automatically archive" | 🟡 새 메시지 오면 보관 해제 `user.unarchive_on_message`(엔진) | 
-| 보관된 스토리 `ArchivedStories` | 🔴 |
+| 보관된 스토리 `ArchivedStories` | ✅ 보관함 안 스토리 줄(숨긴 사람) + 내 보관 스토리 화면 (45장) |
 
 ### 25.7 검색 `SearchViewPager` / `FiltersView`
 | 탭 (키 = English) | 우리 상태 | 우리 위치 |
@@ -615,7 +618,7 @@
 | 인용 표시(말풍선 안 `QuoteSpan`, 세로 줄 + 따옴표 아이콘) | ✅ 인용 엔티티(`blockquote`): 3dp 줄·배경 10/12%·모서리 5·14sp·따옴표 표시(ChatMessageCell.java:14083-14156), 펼치는 인용(`expandable_blockquote`, 3줄로 접힘 + 화살표, QuoteSpan.COLLAPSE_LINES), 예전 `> ` 서식·답장 인용도 그대로 | `RichBubble.kt` `QuoteBox`, `ChatExtras.kt` `messageText`, `ReplyQuote` |
 | 답장 미리보기 줄 `ReplyMessageLine` (색 막대, 이름 색, 무늬 이모지) | 🟡 단색 막대 | `ReplyQuote` |
 | 전달 시트: `ShowSendersName`/`HideSendersName`, `ShowSenderNames`/`HideSenderNames`, `ShowCaption`/`HideCaption`, `ChangeRecipient`, `DoNotForward` | 🔴 | |
-| 링크 미리보기 시트: `MessageOptionsLinkTitle` "Link Preview", `LinkAbove`/`LinkBelow`, `LinkMediaLarger`/`LinkMediaSmaller`, `DoNotLinkPreview` | 🔴 (엔진 `user.link_preview` 있음, 만들기 🔴) | |
+| 입력창 위 링크 줄(`GettingLinkInfo`, 사이트 이름/제목/설명, 닫기) + 링크 미리보기 시트: `MessageOptionsLinkTitle` "Link Preview", `MessageOptionsLinkSubtitle`, `LinkAbove`/`LinkBelow`, `LinkMediaLarger`/`LinkMediaSmaller`, `ApplyChanges`, `DoNotLinkPreview` | ✅ 보내는 기기가 페이지를 직접 가져옴(서버는 링크를 모름; 사이트는 보내는 사람 주소를 봄), 사진은 1280px JPEG로 다시 그려 암호화 첨부, 받는 쪽은 서버에서만 받음. 말풍선 카드: 3dp 줄·사이트/제목 14 굵게·설명 14·큰 사진 또는 48dp 작은 사진(`ChatMessageCell` 7347). 영상 미리보기(`LinkVideoLarger`) 🟡 사진만, 카드가 글 아래일 때 시간이 카드 위에 붙음(기준은 카드 아래) 🟡 | `LinkPreviewUi.kt`, `LinkPreviews.kt`, `tree-client/src/link_preview.rs` |
 | 전달된 메시지 표시 "Forwarded from …" | 🟡 "전달된 메시지"(누구에게서인지 없음) | `MessageBubble` |
 
 ### 26.7 입력창 `ChatActivityEnterView`
@@ -718,7 +721,7 @@
 | 액션: `ProfileActionsEditPhoto2` "Set Photo", `ProfileActionsEditUsername` "Username", `ProfileActionsEditInfo` "Edit Info", `Settings`, `ProfileActionsAddStory` | ✅ 사진 설정·정보 수정·설정 3개 | `ProfileScreen` `ActionCard` |
 | 메뉴: `EditInfo`, `AddPhoto` "Set new photo", `ProfileColorEdit` "Change profile color", `ProfileUsernameEdit`, `ProfileCopyLink` "Copy link to profile", `LogOut` | 🟡 링크 복사·새로 만들기(QR) | `ProfileScreen` QR 카드 |
 | 사진 메뉴: `SetAsMain`, `SaveToGallery`, `EditPhoto` "Open in editor", `Delete` | 🟡 길게 = 사진 지우기 | |
-| 스토리 탭(`ProfileStories` "Posts", `ProfileArchivedStories`), 선물 탭 `ProfileGifts`, 저장 음악 | 🔴/💰 | |
+| 스토리 탭(`ProfileStories` "Posts", `ProfileArchivedStories`), 선물 탭 `ProfileGifts`, 저장 음악 | 스토리 ✅(45장 `ProfileStoriesCard`) / 선물 💰 / 저장 음악 🔴 | |
 
 ## 28. 프로필(그룹) `ProfileActivity` (chatId, 그룹)
 | 항목 (키 = English) | 우리 상태 | 우리 위치 |
@@ -752,7 +755,7 @@
 | `SharedMusicTab2` "Music" | ✅ 목록 | `SharedMediaList` |
 | `SharedGIFsTab2` "GIFs" | ✅ 격자 | `SharedMediaList` |
 | `SharedGroupsTab2` "Groups" (공통 그룹) | 🔴 | |
-| `ProfileStories` "Posts" / `ProfileArchivedStories` | 🔴 | |
+| `ProfileStories` "Posts" / `ProfileArchivedStories` | ✅ (45장) | |
 | `SavedDialogsTab` "Chats" / `SavedMessagesTab2` "Saved" (저장한 메시지) | 🔴 | |
 | `SimilarChannelsTab` / `SimilarBotsTab` / `ProfileBotPreviewTab` | 🔴 | |
 | `ProfileGifts` "Gifts" | 💰 | |
@@ -811,7 +814,7 @@
 | `EditAdminEditMessages` "Edit Messages of Others" | 관리자 | ✅ 다른 관리자 게시물 수정, 받는 기기 검사 | `edit_messages`, `edit_post` |
 | `EditAdminDeleteMessages`/`EditAdminGroupDeleteMessages` | 관리자 | ✅ | `delete_messages` |
 | `ChannelManageMessages` 묶음(채널) | 관리자 | 🟡 묶음 펼침 없이 세 줄로 | |
-| `ChannelManageStories`, `EditAdminPostStories/EditStories/DeleteStories` | 관리자 | 🔴 스토리 없음(45장) | |
+| `ChannelManageStories`, `EditAdminPostStories/EditStories/DeleteStories` | 관리자 | ✅ 엔진 권한 비트 + 권한 화면 세 줄 (45장) | |
 | `EditAdminBanUsers` | 관리자 | ✅ 내보낸 사람·제한·예외·멤버 권한·느린 모드 | `ban_users` |
 | `EditAdminAddUsersViaLink`/`EditAdminAddUsers` | 관리자 | ✅ | `invite_users` |
 | `EditAdminPinMessages` | 관리자 | ✅ | `pin_messages` |
@@ -954,8 +957,23 @@
 | 새 방송 목록 `NewBroadcastList` | 🔴 | |
 
 ## 45. 스토리 `Stories/*`
+끝단 암호화 설계: `docs/PROTOCOL.md` 8.17, 메시지 형식 `docs/APP_PROTOCOL.md` 12. 엔진 `crates/tree-client/src/stories.rs`(테스트 `tests/stories.rs` 3개), 서버 만료·삭제 토큰 `crates/tree-server/src/attachments.rs` + `migrations/0026_attachment_expiry.sql`(테스트 `tests/attachment_expiry.rs`), FFI `crates/tree-ffi/src/stories.rs`, 모델 `apps/shared/.../Stories.kt`, 화면 `apps/ui/.../StoriesUi.kt`, PC 테스트·스크린샷 `StoriesTest`(stories-01~10 낮/밤).
+
 | 화면 / 항목 (키 = English) | 우리 상태 |
 |---|---|
+| 목록 위 스토리 줄 `DialogStoriesCell` (85dp, 칸 70dp, 사진 48dp, 이름 11sp/"My Story" 10sp, 고리: 안 봄 그라데이션 `stories_circle_dialog1/2` / 봄 회색 1.3dp / 친한 친구 초록 `closeFriends1/2`, 내 것 없으면 + 원) | ✅ `StoriesRow`, `StoryAvatar` (ThemeColors.java:873-876, night.attheme:532-535, DialogStoriesCell.java:112-142,1913-1922, StoriesUtilities.java:251,620,771). 길게 누르기 메뉴(메시지·프로필·알림 끄기·`ArchivePeerStories` 숨기기 / 내 것: `AddStory`·`SavedStories`·`ArchivedStories`) ✅. 숨긴 사람은 보관함 화면 줄에 ✅. 스크롤 시 제목 옆으로 접히는 애니메이션 🟡(줄이 목록과 함께 그대로 위에 있음) |
+| 보기 `StoryViewer`/`PeerStoriesView`: 진행 막대(5dp·간격 2dp·높이 2dp), 사진 10초, 눌러 넘기기(왼쪽 1/3 뒤로), 길게 멈춤, 옆으로 밀어 다음 사람, 아래로 밀어 닫기, 답장 `ReplyPrivately` "Reply privately...", 반응(하트 `StoriesLikeButton` + 길게 반응 목록, `ReactionSent`), 메뉴 `Mute`, `ArchivePeerStories` "Hide Stories", `SaveToGallery`(프리미엄·허용된 것만), `StealthModeButton` "Hide My View", 신고, 채널은 `StoryReplyDisabled` | ✅ `StoryViewerScreen` (StoryLinesDrawable.java:78-161, PeerStoriesView.java:227,1275,1308,1332,6657-6685). 동영상 스토리 재생 🟡(PC에 동영상 재생기 없음: 아이콘만, 안드로이드도 아직), `CopyLink`/`BotShare`(공개 링크 없음, 기준 소스에 있으나 우리 서버에 공개 스토리 없음) 🟡, `TranslateMessage` 🔴(번역 기능 자체 없음), `StoryQualityIncrease` ✅(원본 그대로 보냄) |
+| 내 것: `EditStory`(설명), 공개 범위 바꾸기, `SaveToProfile`/`ArchiveStory`, 삭제 `DeleteStoryTitle`, 본 사람 목록 `SelfStoryViewsPage`(반응 표시, `NobodyViews`, 만료 24시간 뒤 `ExpiredViewsStub`, 프리미엄은 계속) | ✅ (보는 사람 정렬 `StoryViewsSortDescription`·검색 🟡) |
+| 올리기 `StoryRecorder`: 갤러리 / 카메라(안드로이드 시스템 카메라 `TakePicturePreview`, PC는 카메라 없음), 9:16 편집 화면, 그리기(기준 색 9개 PersistColorPalette.java:17-25)·글·돌리기·되돌리기, 캡션 `AddCaption`(200자, 프리미엄 2048), 기간 `StoryPeriodHint` 6/12/24/48시간(24시간 외 프리미엄, `StoryPeriodPremium`), `StoryUploading` | ✅ `StoryEditorScreen` (CaptionStory.java:63,116-122). 안드로이드 카메라 코드는 SDK 없어 컴파일 확인 못 함. 영상 녹화·라이브·이중 카메라·콜라주·음악·스티커/위치/링크/날씨/반응 위젯 🟡(기준 그림·애니메이션은 못 가져옴, 위젯 자리는 다음 단계) |
+| 공개 범위 `StoryPrivacyBottomSheet`: `StoryPrivacyOptionEveryone`/`Contacts`(+"exclude people"/`StoryPrivacyOptionExcludePeople`), `CloseFriends`/`SelectedContacts`("edit list"/`StoryPrivacyOptionPeople`), 제외 `StoryPrivacyAlertExcludedContactsTitle`, 친한 친구 `StoryPrivacyButtonSaveCloseFriends` "Save List", `StoryPrivacyAlertBlocklistTitle` "Hide my stories from"(`StoryBlockList`), `StoryAllowScreenshots`, `StoryKeep` "Keep on My Page"(`StoryKeepInfo`/`StoryEnableKeep`), `StoryPrivacyButtonPost` "Post Story", 수정 `StoryPrivacyAlertEditTitle` + "Save Settings" | ✅ `StoryPrivacySheet` — 끝단 암호화로 허용된 1:1 대화에만 키가 감(서버·제외된 사람은 못 엶, 테스트로 확인) |
+| 앨범 `StoriesAlbum` | 🟡 엔진·전송·"Posts" 앨범 칩 ✅, 앨범 만들기 화면 없음(엔진 `albums` 인자로만) |
+| 프로필의 스토리: `ProfileStories` "Posts", `ProfileActionsAddStory`, `ProfileArchivedStories`/`ArchivedStories`("Only you can see archived stories…"), `NoPublicStoriesTitle2`, `NoArchivedStoriesTitle`, `StoriesAddPost` | ✅ `ProfileStoriesCard`, `StoryGridScreen` (내 프로필·상대 1:1 정보·채널 정보) |
+| 스텔스 모드 `StealthModeAlert`: 지난 5분 보기 취소·앞으로 25분 안 보냄·1시간 대기(`stories_stealth_*`), `StealthModeOn`, 프리미엄만 | ✅ (MessagesController.java:1691-1699) |
+| 채널 스토리 (`ChannelManageStories`: `EditAdminPostStories`/`EditStories`/`DeleteStories`) | ✅ 엔진 권한 비트 `post_stories`·`edit_stories`·`delete_stories`(group_rights.rs), 관리자 권한 화면 세 줄(`GroupRights.kt`, 기준은 "Manage Stories" 접는 묶음 — 우리는 펼친 세 줄), 채널 정보 "스토리 추가", 본 것·반응은 올린 관리자 기기에만 |
+| 알림 `NotificationStory` "%s shared a story with you", 사람별 알림 끄기 | ✅ (알림 설정의 "Stories" 행은 11장 그대로 🟡 저장만) |
+| 한도 `storyExpiringLimit` 50/100, 주 7/70, 월 30/300 | ✅ 엔진 (`STORIES_TOO_MUCH`) |
+
+---|---|
 | 목록 위 스토리 줄 `DialogStoriesCell` (내 것 + 연락처, 고리 색: 안 봄 그라데이션 / 봄 회색 / 친한 친구 초록) | 🔴 |
 | 보기 `StoryViewer`/`PeerStoriesView`: 진행 막대, 눌러 넘기기, 길게 멈춤, 답장 `ReplyPrivately` "Reply privately...", 반응(하트 `StoriesLikeButton`), 메뉴 `Mute`, `ArchivePeerStories` "Hide Stories", `SaveToGallery`, `CopyLink`, `BotShare`, `TranslateMessage`, `ReportChat`, `StealthModeButton` "Hide My View", `StoryQualityIncrease`, 내 것: `EditStory`, `ViewStatistics`, 본 사람 목록 `SelfStoryViewsPage` | 🔴 |
 | 올리기 `StoryRecorder`: 사진/영상/라이브, 이중 카메라, 콜라주, 그리기·글·스티커·위치·링크·날씨·반응 위젯, 음악, 캡션 `AddCaption`, 기간 `StoryPeriodHint`(6/12/24/48시간, `StoryPeriodKeep`) | 🔴 |

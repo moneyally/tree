@@ -7,6 +7,7 @@ import app.tree.shared.webapp.WebAppActions
 import app.tree.shared.webapp.WebAppBridge
 import app.tree.shared.webapp.WebAppDialog
 import app.tree.shared.webapp.WebAppTheme
+import app.tree.shared.webapp.miniApps
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -46,6 +47,11 @@ class WebAppBridgeTest {
         }
         override fun writeAllowed(done: (Boolean) -> Unit) = done(false)
         override fun allowWrite(done: (Boolean) -> Unit) { calls += "allowWrite"; done(true) }
+        override fun shareToStory(mediaUrl: String, text: String?, link: String?) { calls += "story:$mediaUrl:$text:$link" }
+        override fun serverless(name: String, input: Any?, done: (Any?, Map<String, Any?>?) -> Unit) {
+            calls += "serverless:$name"
+            if (name == "order") done(mapOf("ok" to true), null) else done(null, mapOf("type" to "ENDPOINT_NOT_FOUND"))
+        }
     }
 
     private fun bridge() = WebAppBridge("bot1", "Shop", origin, actions, { scripts += it }, { clock })
@@ -203,6 +209,49 @@ class WebAppBridgeTest {
         assertEquals("home_screen_checked" to mapOf<String, Any?>("status" to "unsupported"), last())
         post(b, "web_app_biometry_get_info")
         assertEquals(false, last().second["available"])
+    }
+
+    @Test
+    fun storiesAndServerless() {
+        val b = bridge()
+        post(b, "web_app_share_to_story", mapOf("media_url" to "https://cdn.example/p.jpg", "text" to "Hi", "widget_link" to mapOf("url" to "https://x.example", "name" to "X")))
+        assertTrue(calls.none { it.startsWith("story:") }, "a tap first (BotWebViewContainer.java:2492)")
+        b.userGesture()
+        post(b, "web_app_share_to_story", mapOf("media_url" to "https://cdn.example/p.jpg", "text" to "Hi", "widget_link" to mapOf("url" to "https://x.example", "name" to "X")))
+        assertTrue("story:https://cdn.example/p.jpg:Hi:https://x.example" in calls)
+        post(b, "web_app_invoke_custom_method", mapOf("req_id" to "s1", "method" to "serverless.call", "params" to mapOf("name" to "order", "input" to mapOf("n" to 2))))
+        assertEquals("custom_method_invoked" to mapOf<String, Any?>("req_id" to "s1", "result" to mapOf("ok" to true)), last())
+        post(b, "web_app_invoke_custom_method", mapOf("req_id" to "s2", "method" to "serverless.call", "params" to mapOf("name" to "nope")))
+        assertEquals(mapOf<String, Any?>("type" to "ENDPOINT_NOT_FOUND"), last().second["error"])
+    }
+
+    @Test
+    fun serverlessCallsTheBotOwnersServer() {
+        val seen = mutableListOf<String>()
+        val srv = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        srv.createContext("/serverless/") { ex ->
+            seen += ex.requestURI.path + "|" + ex.requestHeaders.getFirst("X-Secretgram-Init-Data") + "|" + ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            val (code, body) = if (ex.requestURI.path.endsWith("/order")) 200 to """{"result":{"total":7}}""" else 404 to "{}"
+            ex.sendResponseHeaders(code, body.length.toLong()); ex.responseBody.use { it.write(body.toByteArray()) }
+        }
+        srv.start()
+        try {
+            val url = "http://127.0.0.1:${srv.address.port}/app"
+            val bot = uniffi.tree_ffi.Bot(account = "b", username = "x_bot", description = "", commands = emptyList(), privacyMode = true, joinGroups = true, inline = false, directory = false, name = "X",
+                about = "", userpic = null, descriptionPic = null, inlinePlaceholder = "", inlineGeo = false, inlineFeedback = 0u, menuType = "default", menuText = null, menuUrl = null, mainAppUrl = null, mainAppMode = null, settings = emptyList())
+            val page = app.tree.shared.webapp.MiniAppPage(bot, LaunchKind.MAIN, null, null, url, "query_id=Q&signature=s", null, bridge(), "fullsize")
+            val ma = app.tree.shared.AppModel(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)).miniApps
+            val (r, e) = ma.callServerless(page, "order", mapOf("n" to 2))
+            assertEquals(mapOf<String, Any?>("total" to 7.0), r)
+            assertNull(e)
+            assertEquals("/serverless/order|query_id=Q&signature=s|{\"input\":{\"n\":2}}", seen.single())
+            val (r2, e2) = ma.callServerless(page, "missing", null)
+            assertNull(r2)
+            assertEquals("ENDPOINT_NOT_FOUND", e2?.get("type"))
+            assertEquals("ENDPOINT_INVALID", ma.callServerless(page, "../x", null).second?.get("type"), "names stay one path segment")
+        } finally {
+            srv.stop(0)
+        }
     }
 
     @Test

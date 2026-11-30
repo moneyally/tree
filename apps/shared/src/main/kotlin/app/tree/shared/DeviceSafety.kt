@@ -142,11 +142,17 @@ class DeviceSafety internal constructor(private val model: AppModel) {
         val plan = model.call { it.notificationPlan(group, silent) } ?: return
         if (!plan.notify) return
         val chat = model.state.value.chats.firstOrNull { it.id == group } ?: Chat(group, group.take(8), "", null, 0)
+        // Several accounts (Accounts.kt): "All Accounts" off → only the selected one notifies
+        // (NotificationsController.java:385); each account uses its own settings file.
+        val acc = model.accountContext
+        if (acc != null && !acc.isActive && !acc.notifyWhenInactive) return
         // The device's Notifications and Sounds settings (NotifySettings.kt).
-        val out = Notify.decide(Notifies.state.value, chat, chat.title, text, plan.showText, model.foreground, open, System.currentTimeMillis() / 1000) ?: return
+        val prefs = acc?.notifyPrefs ?: Notifies.state.value
+        val out = Notify.decide(prefs, chat, chat.title, text, plan.showText, model.foreground, open, System.currentTimeMillis() / 1000)?.let { o -> acc?.label?.let { o.copy(account = it) } ?: o } ?: return
         if (out.banner) model.countNotification()
         val ex = model.notifyOut
-        if (ex != null) ex(out) else if (out.banner) model.notifier?.invoke(out.title, out.text)
+        val labelled = model.accountNotifier
+        if (ex != null) ex(out) else if (out.banner) { if (labelled != null) labelled(out.title, out.text, out.account) else model.notifier?.invoke(out.title, out.text) }
     }
 
     /** The endpoint a push distributor gave this app (null: none any more); the server sends only "wake" there. */

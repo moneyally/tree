@@ -106,11 +106,6 @@ impl TreeSession {
         Ok(self.s().webapp_send_result(&unhex(&group, "group")?, &bot, &json(&result_json, "result")?)?)
     }
 
-    /// The bot a message was sent via, if any.
-    pub fn message_via(&self, group: String, id: String) -> R<Option<String>> {
-        Ok(self.s().message_via(&unhex(&group, "group")?, &id)?)
-    }
-
     /// The 1:1 chat with a bot, if this device has one.
     pub fn bot_chat(&self, bot: String) -> R<Option<String>> {
         Ok(self.s().bot_chat(&bot)?.map(hex::encode))
@@ -132,15 +127,16 @@ impl TreeSession {
         Ok(self.s().webapp_send_data(&unhex(&group, "group")?, &bot, &data, &button_text)?)
     }
 
-    /// requestChat results to the bot: `users_json` an array of SharedUser,
-    /// `chat_json` a ChatShared (or none).
-    pub fn webapp_send_shared(&self, group: String, bot: String, request_id: String, users_json: String, chat_json: Option<String>) -> R<()> {
-        let users = match json(&users_json, "users")? {
-            Value::Array(a) => a,
-            _ => Vec::new(),
+    /// requestChat results to the bot (prepared button `button_id`, its
+    /// `request_id`): `users_json` an array of {account, name, username},
+    /// `chat_json` {id, title} (or none).
+    pub fn webapp_send_shared(&self, group: String, bot: String, button_id: String, request: i64, users_json: String, chat_json: Option<String>) -> R<()> {
+        let users: Vec<tree_client::bot_kit::SharedUser> = serde_json::from_value(json(&users_json, "users")?).map_err(|_| TreeError::Usage { reason: "users".into() })?;
+        let chat = match chat_json.as_deref() {
+            Some(c) => Some(serde_json::from_value::<tree_client::bot_kit::SharedChat>(json(c, "chat")?).map_err(|_| TreeError::Usage { reason: "chat".into() })?),
+            None => None,
         };
-        let chat = chat_json.as_deref().map(|c| json(c, "chat")).transpose()?;
-        Ok(self.s().webapp_send_shared(&unhex(&group, "group")?, &bot, &request_id, users, chat)?)
+        Ok(self.s().webapp_send_shared(&unhex(&group, "group")?, &bot, &button_id, request, users, chat)?)
     }
 
     /// A prepared inline message for shareMessage(id).

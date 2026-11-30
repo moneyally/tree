@@ -43,9 +43,12 @@ pub mod limits;
 pub mod links;
 pub mod messages;
 pub mod premium;
+pub mod dice;
 pub mod public;
 pub mod push;
 pub mod recovery;
+pub mod recovery_password;
+pub mod passkeys;
 pub mod relay;
 pub mod reports;
 pub mod usernames;
@@ -274,7 +277,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/uploads", post(attachments::create))
         .route("/v1/uploads/{id}", get(attachments::status).delete(attachments::cancel))
         .route("/v1/uploads/{id}/{index}", put(attachments::put_part))
-        .route("/v1/attachments/{id}", get(attachments::download))
+        .route("/v1/attachments/{id}", get(attachments::download).delete(attachments::delete))
         .route("/v1/usernames/apply", post(usernames::apply))
         .route("/v1/usernames/release", post(usernames::release))
         .route("/v1/usernames/lookup", post(usernames::lookup))
@@ -290,6 +293,13 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/recovery/apply", post(recovery::apply))
         .route("/v1/recovery/release", post(recovery::release))
         .route("/v1/recovery/recover", post(recovery::recover))
+        .route("/v1/recovery/password", put(recovery_password::set).delete(recovery_password::clear))
+        .route("/v1/recovery/password/{lookup}", get(recovery_password::hint))
+        .route("/v1/passkeys", get(passkeys::list).post(passkeys::add))
+        .route("/v1/passkeys/options", get(passkeys::options))
+        .route("/v1/passkeys/login/options", post(passkeys::login_options))
+        .route("/v1/passkeys/login", post(passkeys::login))
+        .route("/v1/passkeys/{id}", delete(passkeys::delete))
         .route("/v1/push", post(push::set).delete(push::clear))
         .route("/v1/franking", post(reports::frank))
         .route("/v1/reports", post(reports::report).get(reports::list))
@@ -310,6 +320,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/public/directory", get(public::directory))
         .route("/v1/public/subscriptions", get(public::subscriptions))
         .route("/v1/public/reports", post(public::report))
+        .route("/v1/dice/key", get(dice::key))
+        .route("/v1/dice", post(dice::throw))
         .route("/v1/premium/key", get(premium::key))
         .route("/v1/premium", get(premium::status))
         .route("/v1/premium/purchase", post(premium::purchase))
@@ -405,7 +417,7 @@ pub async fn purge_expired(state: &AppState, now: i64) -> Result<u64, sqlx::Erro
     )
     .execute(&state.db)
     .await?;
-    let files = attachments::purge(state, cutoff).await?;
+    let files = attachments::purge(state, cutoff, now).await?;
     let uploads = attachments::purge_uploads(state, now).await?;
     let invites = invites::purge(&state.db, now).await?;
     let links = links::purge(&state.db, now).await?;

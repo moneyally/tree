@@ -280,6 +280,31 @@ impl Api {
         Ok(Creds { account_id: field(&v, "account_id")?, device_id: field(&v, "device_id")?, key: key.clone() })
     }
 
+    /// A signed request of this device; the answer's JSON or the server's error.
+    pub fn signed(&self, c: &Creds, method: Method, path: &str, body: Option<&Value>) -> Result<Value, Error> {
+        self.call(c, method, path, body)?.ok()
+    }
+
+    /// A public request (no device yet): the answer's JSON or the server's error.
+    pub fn public_post(&self, path: &str) -> Result<Value, Error> {
+        self.assert_not_receiving(path);
+        let resp = self.http.post(format!("{}{}", self.base, path)).send().map_err(|e| Error::Network(e.to_string()))?;
+        let status = resp.status();
+        let text = resp.text().map_err(|e| Error::Network(e.to_string()))?;
+        let body = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::Null) };
+        Reply { status, body }.ok()
+    }
+
+    /// A new device joins the account of a passkey with its assertion
+    /// (fields base64url, as WebAuthn gives them); like [`Api::recover`].
+    pub fn passkey_login(&self, key: &SigningKey, id: &str, authenticator_data: &str, client_data: &str, signature: &str, pow_bits: u32) -> Result<Creds, Error> {
+        let public = key.verifying_key().to_bytes();
+        let nonce = solve_pow(&public, pow_bits);
+        let body = json!({ "id": id, "authenticator_data": authenticator_data, "client_data": client_data, "signature": signature, "auth_pub": b64(&public), "pow_nonce": nonce });
+        let v = self.request(key, "", Method::POST, "/v1/passkeys/login", Some(&body))?.ok()?;
+        Ok(Creds { account_id: field(&v, "account_id")?, device_id: field(&v, "device_id")?, key: key.clone() })
+    }
+
     /// A request with a bot token instead of a device signature (the
     /// gateway's registration, PROTOCOL.md 8.16).
     pub fn with_bot_token(&self, method: Method, path: &str, token: &str, body: Option<&Value>) -> Result<Value, Error> {
@@ -386,6 +411,33 @@ impl Api {
         self.call(c, Method::POST, "/v1/recovery/release", Some(&body))?.ok()
     }
 
+    /// Two-step verification: stores the phrase's lookup id and the sealed hint.
+    pub fn recovery_password_set(&self, c: &Creds, lookup: &[u8; 32], sealed_hint: &[u8]) -> Result<Value, Error> {
+        let body = json!({ "lookup": hex::encode(lookup), "hint": b64(sealed_hint) });
+        self.call(c, Method::PUT, "/v1/recovery/password", Some(&body))?.ok()
+    }
+
+    pub fn recovery_password_clear(&self, c: &Creds) -> Result<Value, Error> {
+        self.call(c, Method::DELETE, "/v1/recovery/password", None)?.ok()
+    }
+
+    /// The sealed hint behind a lookup id (no sign-in: a new device asks);
+    /// `None` when that phrase has no password.
+    pub fn recovery_password_hint(&self, lookup: &[u8; 32]) -> Result<Option<Vec<u8>>, Error> {
+        let path = format!("/v1/recovery/password/{}", hex::encode(lookup));
+        self.assert_not_receiving(&path);
+        let resp = self.http.get(format!("{}{}", self.base, path)).send().map_err(|e| Error::Network(e.to_string()))?;
+        let status = resp.status();
+        if status == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let v: Value = resp.json().map_err(|e| Error::Network(e.to_string()))?;
+        if !status.is_success() {
+            return Err(Error::Server { status: status.as_u16(), code: v["code"].as_str().unwrap_or("").to_string() });
+        }
+        Ok(Some(crate::api::unb64(v["hint"].as_str().unwrap_or(""))?))
+    }
+
     /// The server's premium public key (no sign-in), base64.
     pub fn premium_key(&self) -> Result<String, Error> {
         self.assert_not_receiving("/v1/premium/key");
@@ -450,6 +502,27 @@ impl Api {
     /// Starts an upload of `size` ciphertext bytes (PROTOCOL.md 6.12).
     pub fn upload_create(&self, c: &Creds, size: u64) -> Result<UploadStatus, Error> {
         UploadStatus::from_json(&self.call(c, Method::POST, "/v1/uploads", Some(&json!({ "size": size })))?.ok()?)
+    }
+
+    /// Starts an upload that the server deletes `expires_in` seconds after
+    /// it completes (stories, PROTOCOL.md 8.17), and that the holder of the
+    /// token behind `delete_sha256` may delete early.
+    pub fn upload_create_expiring(&self, c: &Creds, size: u64, expires_in: Option<i64>, delete_sha256: Option<&[u8; 32]>) -> Result<UploadStatus, Error> {
+        let mut body = json!({ "size": size });
+        if let Some(e) = expires_in {
+            body["expires_in"] = json!(e);
+        }
+        if let Some(h) = delete_sha256 {
+            body["delete_sha256"] = json!(hex::encode(h));
+        }
+        UploadStatus::from_json(&self.call(c, Method::POST, "/v1/uploads", Some(&body))?.ok()?)
+    }
+
+    /// Deletes an attachment early with its delete token (`404`: gone, or
+    /// not this token).
+    pub fn attachment_delete(&self, c: &Creds, id: &str, token: &[u8]) -> Result<(), Error> {
+        self.call(c, Method::DELETE, &format!("/v1/attachments/{id}"), Some(&json!({ "token": hex::encode(token) })))?.ok()?;
+        Ok(())
     }
 
     /// Where an upload stands (`404` once purged).

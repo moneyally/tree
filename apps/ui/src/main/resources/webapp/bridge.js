@@ -366,13 +366,20 @@
   };
   LocationManager.openSettings = function () { postEvent('web_app_open_location_settings'); return LocationManager; };
 
-  // ---- Serverless (a hosting product of the reference service; not offered) ------
+  // ---- Serverless: the bot owner's own endpoints, called by the app -----------
+  // (a POST to <mini app origin>/serverless/<name> with the launch's initData;
+  // MiniApps.callServerless). Promise and callback.
   var Serverless = {
     call: function (name, input, cb) {
       if (typeof input === 'function') { cb = input; input = undefined; }
-      var err = { message: 'Serverless endpoints are not available in this app', type: 'UNSUPPORTED', status: 501, parameters: { name: name } };
-      if (cb) setTimeout(function () { cb(err, null); });
-      return typeof Promise !== 'undefined' ? Promise.reject(err) : undefined;
+      var p = typeof Promise !== 'undefined' ? new Promise(function (ok, no) {
+        custom('serverless.call', { name: String(name), input: input === undefined ? null : input }, function (e, r) {
+          if (cb) cb(e || null, e ? null : r);
+          if (e) no(e); else ok(r);
+        });
+      }) : null;
+      if (p) p.catch(function () {});
+      return p;
     },
   };
 

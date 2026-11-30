@@ -129,6 +129,8 @@ fun ProfileScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: 
             ActionCard(Icons.Rounded.Settings, t("설정", "Settings"), Modifier.weight(1f)) { nav.tab = Tab.SETTINGS }
         }
         Spacer(Modifier.height(6.dp))
+        // Stories: Add Story, Posts, Archived Posts (ProfileActionsAddStory, ProfileStories; StoriesUi.kt).
+        ProfileStoriesCard(model, platform, nav, state.account, mine = true)
         CardGroup {
             InfoLine(username?.let { "@$it" } ?: t("아이디를 정해 보세요", "Pick a username"), t("아이디", "Username"), Icons.Rounded.AlternateEmail) { nav.push(Route.Settings("account")) }
             RowDivider(20.dp)
@@ -327,6 +329,8 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         }
         // A person's bio and birthday (ProfileActivity rows; AccountScreens.kt).
         if (chat.others <= 1 && !chat.channel) PeerAboutCard(model, chat, others)
+        // The person's or channel's stories and "Posts" (ProfileStories; StoriesUi.kt).
+        (if (chat.channel) "c:${chat.id}" else chat.peer)?.let { ProfileStoriesCard(model, platform, nav, it, mine = false, postTo = chat.id.takeIf { chat.channel && admin }) }
         CardGroup {
             val peer = others.mapNotNull { it.account }.distinct().singleOrNull()?.takeIf { chat.others <= 1 && !chat.channel }
             val contact = peer?.let { a -> state.contacts.firstOrNull { it.account == a } }

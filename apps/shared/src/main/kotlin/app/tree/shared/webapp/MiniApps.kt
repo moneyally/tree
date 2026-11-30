@@ -29,7 +29,12 @@ import uniffi.tree_ffi.Bot
 enum class LaunchKind(val wire: String) {
     MAIN("main"), KEYBOARD("keyboard"), INLINE_BUTTON("inline_button"), MENU("menu"),
     INLINE_MODE("inline_mode"), DIRECT("direct"), ATTACH("attach"), JOIN_REQUEST("join_request"), SETTINGS("settings"),
+    /** A game (answerCallbackQuery `url`): a plain page in the sheet, no launch data (not signed). */
+    GAME("game"),
 }
+
+/** A story to make from a mini app's media (shareToStory): the bytes, caption and link. */
+class StoryDraft(val bytes: ByteArray, val mime: String, val caption: String)
 
 /** What the platform adds to the bridge (haptics, sensors, biometrics, shortcuts, files). */
 open class MiniAppDevice {
@@ -78,6 +83,16 @@ class MiniApps internal constructor(private val model: AppModel) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var poll: Job? = null
 
+    private val _collapsed = MutableStateFlow(false)
+    /** The sheet is minimised to a bar (the person, or a story being made from it). */
+    val collapsed: StateFlow<Boolean> = _collapsed
+    fun collapse(on: Boolean) { _collapsed.value = on }
+    private val _story = MutableStateFlow<StoryDraft?>(null)
+    /** shareToStory's media, for the story editor (taken by the UI). */
+    val story: StateFlow<StoryDraft?> = _story
+    fun takeStory(): StoryDraft? = _story.value.also { _story.value = null }
+    private var lastStoryMs = 0L
+
     /** Set by the UI: the page's JavaScript runner (the WebView), on its own thread. */
     @Volatile var runScript: (String) -> Unit = {}
     /** Set by the UI. */
@@ -107,8 +122,23 @@ class MiniApps internal constructor(private val model: AppModel) {
             initData = info.initData, queryId = info.queryId, bridge = bridge,
             mode = mode ?: if (kind == LaunchKind.DIRECT || kind == LaunchKind.MAIN) (bot.mainAppMode ?: "fullsize") else "compact",
         )
+        _collapsed.value = false
         _page.value = page
         if (info.queryId != null) startPolling(page)
+        return true
+    }
+
+    /**
+     * A game the bot answered a Play press with (answerCallbackQuery `url`):
+     * shown in the sheet as the reference shows games, a page with no launch
+     * data and none of the mini app methods that need one.
+     */
+    fun openGame(bot: Bot, url: String, group: String?): Boolean {
+        if (!WebAppBridge.allowedUrl(url)) return false
+        val bridge = WebAppBridge(bot.account, bot.name.ifEmpty { bot.username }, WebAppBridge.origin(url), actionsFor(bot), { js -> runScript(js) })
+        bridge.setTheme(theme, notifyPage = false)
+        _collapsed.value = false
+        _page.value = MiniAppPage(bot, LaunchKind.GAME, group, null, url, "", null, bridge, "fullsize")
         return true
     }
 
@@ -117,6 +147,7 @@ class MiniApps internal constructor(private val model: AppModel) {
     /** Closes the sheet (after the page's closing confirmation, if any). */
     fun close() {
         poll?.cancel(); poll = null
+        _collapsed.value = false
         _page.value = null
         _pick.value = null
     }
@@ -153,7 +184,9 @@ class MiniApps internal constructor(private val model: AppModel) {
             if (p.startsWith("app/")) bg { openLink("tree://$p") } else openUrl("tree://$p")
         }
         override fun switchInlineQuery(query: String, chatTypes: List<String>) {
-            model._state.update { it.copy(notice = "@${bot.username} $query") }
+            // Inline mode in the chat's input (BotKit), the sheet closes (reference onWebAppSwitchInlineQuery).
+            model.botKit.setInput("@${bot.username} $query")
+            this@MiniApps.close()
         }
         override fun sendData(data: String) {
             val g = _page.value?.group ?: return
@@ -256,22 +289,38 @@ class MiniApps internal constructor(private val model: AppModel) {
             val button = model.callWebApp { it.webappButton(acct, reqId) }?.let { MiniJson.obj(it) } ?: return@bg done(false)
             val g = model.callWebApp { it.botChat(acct) } ?: return@bg done(false)
             val users = button.optObj("request_users")
-            val req = (users ?: button.optObj("request_chat") ?: button.optObj("request_managed_bot"))?.optString("request_id") ?: reqId
-            _pick.value = ChatPick(Strings.t("wa_choose_chat"), allow = { true }) { chosen ->
+            val req = (users ?: button.optObj("request_chat") ?: button.optObj("request_managed_bot"))?.optDouble("request_id")?.toLong() ?: 0L
+            val max = users?.optDouble("max_quantity")?.toInt() ?: 1
+            _pick.value = ChatPick(Strings.t("wa_choose_chat"), allow = { c -> if (users != null) c.peer != null else c.peer == null }, multiple = max > 1) { chosen ->
                 _pick.value = null
                 if (chosen.isNullOrEmpty()) { done(false); return@ChatPick }
                 bg {
                     val chats = model.state.value.chats.filter { it.id in chosen }
                     val ok = if (users != null) {
-                        val list = chats.map { mapOf("user_id" to it.id, "first_name" to it.title) }
-                        model.callWebApp { it.webappSendShared(g, acct, req, MiniJson.write(list), null) } != null
+                        val list = chats.mapNotNull { c -> c.peer?.let { mapOf("account" to it, "name" to c.title) } }.take(max)
+                        model.callWebApp { it.webappSendShared(g, acct, reqId, req, MiniJson.write(list), null) } != null
                     } else {
                         val c = chats.first()
-                        model.callWebApp { it.webappSendShared(g, acct, req, "[]", MiniJson.write(mapOf("chat_id" to c.id, "title" to c.title))) } != null
+                        model.callWebApp { it.webappSendShared(g, acct, reqId, req, "[]", MiniJson.write(mapOf("id" to c.id, "title" to c.title))) } != null
                     }
                     done(ok)
                 }
             }
+        }
+        override fun shareToStory(mediaUrl: String, text: String?, link: String?) = bg {
+            // BotWebViewContainer.java:2491-2620: the media (https) into the story editor, text as caption.
+            val now = System.currentTimeMillis()
+            if (now - lastStoryMs < 2000 || !mediaUrl.startsWith("https://")) return@bg
+            lastStoryMs = now
+            val got = withContext(Dispatchers.IO) { fetch(mediaUrl, 20L * 1024 * 1024) } ?: return@bg
+            val caption = listOfNotNull(text?.takeIf { it.isNotBlank() }, link).joinToString("\n")
+            _story.value = StoryDraft(got.first, got.second, caption)
+            _collapsed.value = true
+        }
+        override fun serverless(name: String, input: Any?, done: (Any?, Map<String, Any?>?) -> Unit) = bg {
+            val page = _page.value ?: return@bg done(null, mapOf("type" to "UNKNOWN_ERROR", "message" to "closed"))
+            val r = withContext(Dispatchers.IO) { callServerless(page, name, input) }
+            done(r.first, r.second)
         }
         override fun setFullscreen(on: Boolean): String? = null
     }
@@ -288,6 +337,52 @@ class MiniApps internal constructor(private val model: AppModel) {
         }
         val app = model.callWebApp { it.botApps(bot.account) }?.firstOrNull { it.kind == "app" && it.shortName == short } ?: return false
         return open(bot, app.url, LaunchKind.DIRECT, startParam = q["startapp"], mode = q["mode"])
+    }
+
+    /** GET of a media file (https, at most [max] bytes): bytes and type. */
+    private fun fetch(url: String, max: Long): Pair<ByteArray, String>? = runCatching {
+        val c = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+        c.instanceFollowRedirects = false
+        c.connectTimeout = 15_000; c.readTimeout = 30_000
+        c.inputStream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            while (true) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); if (out.size() > max) return null }
+            out.toByteArray() to (c.contentType ?: "application/octet-stream")
+        }
+    }.getOrNull()
+
+    /**
+     * Serverless.call: a POST to the bot owner's own server, at the mini
+     * app's origin: `<origin>/serverless/<name>` with the JSON `{"input": ...}`
+     * and the launch's initData in `X-Secretgram-Init-Data`, so the bot's
+     * server checks who calls (initData signature) as the hosted product's
+     * platform would. https only; the answer is `{"result": ...}` or an error
+     * `{"error": {message, type, parameters}}` with any status.
+     */
+    internal fun callServerless(page: MiniAppPage, name: String, input: Any?): Pair<Any?, Map<String, Any?>?> {
+        fun err(type: String, msg: String, status: Int = 0) = null to mapOf<String, Any?>("message" to msg, "type" to type, "status" to status, "parameters" to emptyMap<String, Any?>())
+        if (!Regex("^[A-Za-z0-9_-]{1,64}$").matches(name)) return err("ENDPOINT_INVALID", "endpoint name")
+        val origin = WebAppBridge.origin(page.url) ?: return err("UNKNOWN_ERROR", "no origin")
+        if (!origin.startsWith("https://") && !WebAppBridge.allowedUrl(origin + "/")) return err("UNKNOWN_ERROR", "https only")
+        return runCatching {
+            val c = java.net.URI("$origin/serverless/$name").toURL().openConnection() as java.net.HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15_000; c.readTimeout = 30_000
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("X-Secretgram-Init-Data", page.initData)
+            c.outputStream.use { it.write(MiniJson.write(mapOf("input" to input)).toByteArray()) }
+            val status = c.responseCode
+            val body = (if (status < 400) c.inputStream else c.errorStream)?.use { s -> String(s.readBytes().let { if (it.size > 1024 * 1024) it.copyOf(1024 * 1024) else it }, Charsets.UTF_8) } ?: ""
+            val v = MiniJson.obj(body)
+            when {
+                status < 400 && "result" in v -> v["result"] to null
+                v.optObj("error") != null -> null to (v.optObj("error")!! + ("status" to status))
+                status == 401 || status == 403 -> err("UNAUTHORIZED", "the bot's server refused", status)
+                status == 404 -> err("ENDPOINT_NOT_FOUND", "no such endpoint", status)
+                else -> err("ENDPOINT_ERROR", "the bot's server answered $status", status)
+            }
+        }.getOrElse { err("UNKNOWN_ERROR", it.message ?: "network") }
     }
 
     companion object {

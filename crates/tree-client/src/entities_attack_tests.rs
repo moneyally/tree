@@ -62,7 +62,7 @@ fn a_receiver_drops_entities_that_break_the_rules() {
         Entity { url: Some("https://ok.example".into()), ..Entity::new(Kind::TextLink, 6, 5) },
         Entity::new(Kind::Unknown, 0, 1),
     ];
-    let p = Payload::Text { id: id.clone(), text: "hello world".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![], q: None, xr: None, ents };
+    let p = Payload::Text { id: id.clone(), text: "hello world".into(), fmt: false, mentions: vec![], all: false, preview: None, silent: false, fwd: false, topic: None, re: None, kb: vec![], q: None, xr: None, ents, bx: None };
     mallory.send_payload(&g, &p).unwrap();
     let ev = alice.sync(0).unwrap();
     let want = vec![Entity::new(Kind::Bold, 0, 5), Entity { url: Some("https://ok.example".into()), ..Entity::new(Kind::TextLink, 6, 5) }];
@@ -71,7 +71,7 @@ fn a_receiver_drops_entities_that_break_the_rules() {
     assert_eq!(stored(&m), want);
 
     // An edit with bad entities keeps its text, without them.
-    let p = Payload::Edit { id: id.clone(), text: "hi".into(), ents: vec![Entity::new(Kind::Bold, 0, 9)] };
+    let p = Payload::Edit { id: id.clone(), text: "hi".into(), ents: vec![Entity::new(Kind::Bold, 0, 9)], kb: None };
     mallory.send_payload(&g, &p).unwrap();
     alice.sync(0).unwrap();
     let m = alice.history(&g, 50).unwrap().into_iter().find(|m| m.id == id).unwrap();

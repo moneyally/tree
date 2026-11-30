@@ -64,6 +64,8 @@ pub struct TextOptions {
     /// editor applied, checked here ([`crate::entities::validate`]); dropped
     /// (plain text sent) where the chat released `chat.formatting`.
     pub entities: Vec<crate::entities::Entity>,
+    /// A bot's reply keyboard, or "via @bot" (`bot_kit.rs`).
+    pub bot: Option<crate::bot_kit::BotExtra>,
 }
 
 /// Longest quote of an answered message, in characters.
@@ -271,7 +273,24 @@ impl Session {
         }
         let data = with_ext_reply(with_quote(crate::bots::with_kb(data, &kb), o.quote.as_deref()), o.ext_reply.as_ref());
         let data = crate::entities::with_entities(data, &ents);
-        let p = Payload::Text { id: id.clone(), text: text.to_string(), fmt: fmt && ents.is_empty(), mentions, all: o.all, preview, silent: o.silent, fwd: false, topic: o.topic.clone(), re: o.reply_to.clone(), kb, q: o.quote.clone(), xr: o.ext_reply.clone(), ents };
+        // A bot's reply keyboard, or "via @bot" (bot_kit.rs).
+        let bx = o.bot.clone().map(|b| crate::bot_kit::BotExtra { kb: Vec::new(), ..b }).filter(|b| !b.is_empty());
+        self.check_bot_extra(&bx.as_ref().map(|b| crate::bot_kit::BotExtra { via: None, ..b.clone() }).filter(|b| !b.is_empty()))?;
+        let data = match &bx {
+            Some(b) => {
+                let mut v: serde_json::Value = data.as_deref().and_then(|d| serde_json::from_slice(d).ok()).unwrap_or_else(|| serde_json::json!({}));
+                if let Some(r) = &b.rk {
+                    v["rk"] = serde_json::to_value(r).expect("JSON");
+                }
+                if let Some(a) = &b.via {
+                    v["via"] = serde_json::json!(a);
+                }
+                Some(serde_json::to_vec(&v).expect("JSON"))
+            }
+            None => data,
+        };
+        self.note_own_send(gid)?;
+        let p = Payload::Text { id: id.clone(), text: text.to_string(), fmt: fmt && ents.is_empty(), mentions, all: o.all, preview, silent: o.silent, fwd: false, topic: o.topic.clone(), re: o.reply_to.clone(), kb, q: o.quote.clone(), xr: o.ext_reply.clone(), ents, bx };
         // Stored in the history with the outbox item, before it goes out.
         self.queue_payload(gid, &p, Some(&id), |s| s.store(gid, &id, &me, "text", Some(text.to_string()), data, None).map(|_| ()))?;
         self.set_draft(gid, "")?;
@@ -327,7 +346,7 @@ impl Session {
         }
         let ents = self.send_entities(gid, text, entities)?;
         let data = crate::entities::with_entities(m.data.clone(), &ents);
-        self.queue_payload(gid, &Payload::Edit { id: id.into(), text: text.into(), ents }, None, |s| {
+        self.queue_payload(gid, &Payload::Edit { id: id.into(), text: text.into(), ents, kb: None }, None, |s| {
             s.client.edit_message(gid, id, text, now(), None)?;
             Ok(s.client.set_message_data(gid, id, data.as_deref())?)
         })?;
@@ -427,7 +446,7 @@ impl Session {
         let request = matches!(self.group_status(gid)?, GroupStatus::Request { .. });
         let name = self.names(gid)?.get(&from.to_hex()).cloned();
         match p {
-            Payload::Text { id, text, fmt, mentions, all, preview, silent, fwd, topic, re, kb, q, xr, ents } => {
+            Payload::Text { id, text, fmt, mentions, all, preview, silent, fwd, topic, re, kb, q, xr, ents, bx } => {
                 let topic = match self.receive_topic(gid, &from, topic)? {
                     Ok(t) => t,
                     Err(why) => {
@@ -467,7 +486,17 @@ impl Session {
                 // Buttons count only on a bot's message, within the limits.
                 let bot_account = self.bot_member(gid, &from)?;
                 let bot = bot_account.is_some();
-                let buttons = if bot && crate::bots::valid_keyboard(&kb) { kb } else { Vec::new() };
+                // A person's message "via @bot" keeps the buttons that do not call the bot.
+                let via = bx.as_ref().and_then(|b| b.via.as_ref()).is_some();
+                let buttons = if !crate::bots::valid_keyboard(&kb) {
+                    Vec::new()
+                } else if bot {
+                    kb
+                } else if via {
+                    kb.into_iter().map(|r| r.into_iter().filter(|b| b.kind() != "callback" && b.kind() != "game").collect::<Vec<_>>()).filter(|r| !r.is_empty()).collect()
+                } else {
+                    Vec::new()
+                };
                 // A bot is named by its username, not a name it chose.
                 let name = match bot_account.as_deref().map(|b| self.cached_bot(b)).transpose()?.flatten() {
                     Some(i) => Some(i.username),
@@ -485,7 +514,19 @@ impl Session {
                 events.push(Event::Text { group: gid.to_vec(), id, from, name, text, request, formatted, mentions_me, preview, silent, bot, buttons, entities });
             }
             // A channel post of another admin: "Edit Messages of Others" (rights.rs).
-            Payload::Edit { id, text, ents }
+            // A bot's new buttons or caption on its own non-text message (bot_kit.rs).
+            Payload::Edit { id, text, ents, kb }
+                if self.client.message(gid, &id)?.is_some_and(|m| m.sender == from.to_hex() && !m.deleted && m.kind != "text")
+                    && self.bot_member(gid, &from)?.is_some() =>
+            {
+                if self.changeable_by(gid, &id, &from, "chat.edit")?.is_err() && kb.is_none() {
+                    refuse(events, "too late to edit");
+                    return Ok(());
+                }
+                self.on_bot_edit(gid, &from, &id, &text, ents, kb)?;
+                events.push(Event::Edited { group: gid.to_vec(), id, from, text });
+            }
+            Payload::Edit { id, text, ents, kb: _ }
                 if self.client.message(gid, &id)?.is_some_and(|m| m.sender != from.to_hex() && !m.deleted && m.kind == "text")
                     && self.may_edit_post(gid, &from, &id)? =>
             {
@@ -496,7 +537,7 @@ impl Session {
                 self.log_admin(gid, &from, "edit", None, Some(id.clone()))?;
                 events.push(Event::Edited { group: gid.to_vec(), id, from, text });
             }
-            Payload::Edit { id, text, ents } => match self.changeable_by(gid, &id, &from, "chat.edit")? {
+            Payload::Edit { id, text, ents, kb } => match self.changeable_by(gid, &id, &from, "chat.edit")? {
                 Ok(m) if m.kind == "text" => {
                     if self.is_applied("user.ghost_keep_edits")? {
                         self.client.ghost_keep(gid, &id, "edit", now())?;
@@ -504,6 +545,9 @@ impl Session {
                     let entities = if !ents.is_empty() && self.chat_allows(gid, "chat.formatting")? { crate::entities::sanitize(&text, ents) } else { Vec::new() };
                     self.client.edit_message(gid, &id, &text, now(), franking.as_deref())?;
                     self.client.set_message_data(gid, &id, crate::entities::with_entities(m.data.clone(), &entities).as_deref())?;
+                    if kb.is_some() {
+                        self.on_bot_edit(gid, &from, &id, &text, Vec::new(), kb)?;
+                    }
                     events.push(Event::Edited { group: gid.to_vec(), id, from, text });
                 }
                 Ok(_) => refuse(events, "only text can be edited"),

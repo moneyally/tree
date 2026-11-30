@@ -143,6 +143,10 @@ interface WebAppActions {
     /** null when done, else the error (fullscreen_failed). */
     fun setFullscreen(on: Boolean): String? = "UNSUPPORTED"
     fun lockOrientation(locked: Boolean) {}
+    /** shareToStory: the media (https) into the story editor (`stories.rs`). */
+    fun shareToStory(mediaUrl: String, text: String?, link: String?) {}
+    /** Serverless.call: the bot owner's own endpoint `name` (MiniApps.callServerless); result or error object. */
+    fun serverless(name: String, input: Any?, done: (Any?, Map<String, Any?>?) -> Unit) = done(null, mapOf("type" to "UNSUPPORTED", "message" to "no endpoint"))
 }
 
 class WebAppBridge(
@@ -340,6 +344,13 @@ class WebAppBridge(
             "web_app_invoke_custom_method" -> {
                 val req = o.optString("req_id") ?: return
                 val method = o.optString("method") ?: return
+                if (method == "serverless.call") {
+                    val prm = o.optObj("params") ?: emptyMap()
+                    actions.serverless(prm.optString("name") ?: "", prm["input"]) { result, error ->
+                        notify("custom_method_invoked", if (error != null) mapOf("req_id" to req, "error" to error) else mapOf("req_id" to req, "result" to result))
+                    }
+                    return
+                }
                 actions.invokeCustom(method, o["params"]) { result, error ->
                     notify("custom_method_invoked", if (error != null) mapOf("req_id" to req, "error" to error) else mapOf("req_id" to req, "result" to result))
                 }
@@ -430,8 +441,11 @@ class WebAppBridge(
             "web_app_secure_storage_restore_key" -> storage(type, o, "restore")
             "web_app_hide_keyboard" -> actions.hideKeyboard()
             "web_app_share_to_story" -> {
-                // Stories: no story editor in Secretgram yet (BOTFATHER_SPEC 6.3.5); as the
-                // reference does when stories are off, nothing is shared.
+                // BotWebViewContainer.java:2491-2500: after a tap only; the media into the story editor.
+                if (!gesture()) return
+                lastClickMs = 0
+                val media = o.optString("media_url")?.takeIf { it.isNotEmpty() } ?: return
+                actions.shareToStory(media, o.optString("text"), o.optObj("widget_link")?.optString("url"))
             }
             "web_app_allow_scroll", "web_app_verify_age", "iframe_ready", "iframe_will_reload" -> {}
             else -> {}

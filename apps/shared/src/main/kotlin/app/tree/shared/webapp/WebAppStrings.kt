@@ -66,6 +66,7 @@ internal object WebAppStrings {
         "wa_scan_qr" to "Scan QR code",
         "wa_choose_chat" to "Choose a chat",
         "wa_home_added" to "Shortcut added",
+        "wa_story_unsupported" to "This file can't be posted as a story.",
     )
 
     val ko = mapOf(
@@ -126,5 +127,6 @@ internal object WebAppStrings {
         "wa_scan_qr" to "QR 코드 스캔",
         "wa_choose_chat" to "대화 고르기",
         "wa_home_added" to "바로가기를 추가했어요",
+        "wa_story_unsupported" to "이 파일은 스토리로 올릴 수 없어요.",
     )
 }

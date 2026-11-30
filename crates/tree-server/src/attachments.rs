@@ -22,6 +22,12 @@
 //! Stored per attachment: id, size and upload minute (not the uploader).
 //! Attachments are deleted after `MESSAGE_TTL_SECS`; unfinished uploads
 //! after [`UPLOAD_TTL_SECS`].
+//!
+//! Stories (PROTOCOL.md 8.17): an upload may ask for an earlier expiry
+//! (`expires_in`, [`MIN_EXPIRES_IN`] up to the mailbox TTL) and carry
+//! `delete_sha256`, the hash of a token only the uploader holds;
+//! `DELETE /v1/attachments/{id}` with that token deletes the blob early.
+//! Neither names the uploader.
 
 use std::io::SeekFrom;
 use std::path::PathBuf;
@@ -161,8 +167,30 @@ impl SignedBody for RawPart {
 #[derive(Deserialize)]
 pub struct NewUpload {
     size: u64,
+    /// Delete the attachment this many seconds after it is complete
+    /// (stories; at least [`MIN_EXPIRES_IN`], at most the mailbox TTL).
+    #[serde(default)]
+    expires_in: Option<i64>,
+    /// Hex SHA-256 of the uploader's delete token.
+    #[serde(default)]
+    delete_sha256: Option<String>,
 }
 crate::json_body!(NewUpload, |_c| 1024);
+
+/// The shortest expiry an upload may ask for (the reference's shortest
+/// story lifetime is 6 hours; an hour leaves room for tests and drafts).
+pub const MIN_EXPIRES_IN: i64 = 3600;
+
+#[derive(Deserialize)]
+pub struct DeleteToken {
+    token: String,
+}
+crate::json_body!(DeleteToken, |_c| 256);
+
+fn sha256(b: &[u8]) -> Vec<u8> {
+    use sha2::Digest;
+    sha2::Sha256::digest(b).to_vec()
+}
 
 fn path_of(cfg: &Config, id: &str) -> PathBuf {
     cfg.attachment_dir.join(id)
@@ -203,8 +231,10 @@ async fn load(state: &AppState, id: &str) -> ApiResult<Option<Upload>> {
 }
 
 async fn is_attachment(state: &AppState, id: &str) -> ApiResult<Option<u64>> {
-    Ok(sqlx::query("SELECT size FROM attachments WHERE id = ?")
+    // An attachment past its own expiry is gone, also before the purge runs.
+    Ok(sqlx::query("SELECT size FROM attachments WHERE id = ? AND (expires_at IS NULL OR expires_at > ?)")
         .bind(id)
+        .bind(now_secs())
         .fetch_optional(&state.db)
         .await?
         .map(|r| r.try_get::<i64, _>("size"))
@@ -224,6 +254,19 @@ fn status_json(state: &AppState, id: &str, size: u64, received: u64, complete: b
 /// `201 {"id", "size", "chunk_size", "chunks", "received": 0, "complete": false}`.
 pub async fn create(State(state): State<AppState>, req: Signed<NewUpload>) -> ApiResult<(StatusCode, Json<Value>)> {
     let size = req.body.size;
+    let ttl = state.cfg.message_ttl_secs as i64;
+    if let Some(e) = req.body.expires_in {
+        if !(MIN_EXPIRES_IN..=ttl).contains(&e) {
+            return Err(ApiError::bad_request("expires_in is outside what this server keeps").with("max_secs", ttl.into()));
+        }
+    }
+    let delete_sha = match req.body.delete_sha256.as_deref() {
+        Some(h) => match hex::decode(h) {
+            Ok(b) if b.len() == 32 => Some(b),
+            _ => return Err(ApiError::bad_request("delete_sha256 is 32 bytes in hex")),
+        },
+        None => None,
+    };
     if size > state.cfg.max_attachment_bytes {
         return Err(ApiError::too_large("attachment larger than this server allows")
             .with("max_bytes", state.cfg.max_attachment_bytes.into()));
@@ -283,11 +326,13 @@ pub async fn create(State(state): State<AppState>, req: Signed<NewUpload>) -> Ap
         return Err(over());
     }
     let id = new_id();
-    sqlx::query("INSERT INTO uploads (id, device_id, size, received, created_at) VALUES (?, ?, ?, 0, ?)")
+    sqlx::query("INSERT INTO uploads (id, device_id, size, received, created_at, expires_in, delete_sha) VALUES (?, ?, ?, 0, ?, ?, ?)")
         .bind(&id)
         .bind(&req.device.device_id)
         .bind(size as i64)
         .bind(round_to_minute(now_secs()))
+        .bind(req.body.expires_in)
+        .bind(delete_sha)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -402,11 +447,20 @@ async fn finish(state: &AppState, id: &str, size: u64) -> ApiResult<()> {
         tokio::fs::rename(&part, path_of(&state.cfg, id)).await.map_err(io)?;
     }
     let mut tx = state.db.begin().await?;
-    sqlx::query("DELETE FROM uploads WHERE id = ?").bind(id).execute(&mut *tx).await?;
-    sqlx::query("INSERT OR IGNORE INTO attachments (id, size, created_at) VALUES (?, ?, ?)")
+    let extra = sqlx::query("DELETE FROM uploads WHERE id = ? RETURNING expires_in, delete_sha").bind(id).fetch_optional(&mut *tx).await?;
+    let (expires_in, delete_sha): (Option<i64>, Option<Vec<u8>>) = match extra {
+        Some(r) => (r.try_get("expires_in")?, r.try_get("delete_sha")?),
+        None => (None, None),
+    };
+    let now = now_secs();
+    // Rounded up to the minute: never earlier than asked.
+    let expires_at = expires_in.map(|e| round_to_minute(now + e + 59));
+    sqlx::query("INSERT OR IGNORE INTO attachments (id, size, created_at, expires_at, delete_sha) VALUES (?, ?, ?, ?, ?)")
         .bind(id)
         .bind(size as i64)
-        .bind(round_to_minute(now_secs()))
+        .bind(round_to_minute(now))
+        .bind(expires_at)
+        .bind(delete_sha)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -464,10 +518,32 @@ pub async fn download(
         .map_err(|_| ApiError::internal())
 }
 
-/// Deletes attachments older than `cutoff` (unix seconds). Returns how many.
-pub async fn purge(state: &AppState, cutoff: i64) -> Result<u64, sqlx::Error> {
-    let ids: Vec<String> = sqlx::query("DELETE FROM attachments WHERE created_at < ? RETURNING id")
+/// `DELETE /v1/attachments/{id}` — `{"token": hex}`: deletes the
+/// attachment early if the token's SHA-256 is the one its upload carried
+/// (a story deleted by its poster, PROTOCOL.md 8.17). `404` otherwise,
+/// whether the id is unknown, has no token or the token is wrong.
+pub async fn delete(State(state): State<AppState>, Path(id): Path<String>, req: Signed<DeleteToken>) -> ApiResult<StatusCode> {
+    check_id(&id, "attachment id")?;
+    let token = hex::decode(&req.body.token).map_err(|_| ApiError::bad_request("token is hex"))?;
+    let gone = sqlx::query("DELETE FROM attachments WHERE id = ? AND delete_sha IS NOT NULL AND delete_sha = ?")
+        .bind(&id)
+        .bind(sha256(&token))
+        .execute(&state.db)
+        .await?
+        .rows_affected();
+    if gone == 0 {
+        return Err(ApiError::not_found("no such attachment"));
+    }
+    let _ = tokio::fs::remove_file(path_of(&state.cfg, &id)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes attachments older than `cutoff` (unix seconds), and those whose
+/// own expiry passed. Returns how many.
+pub async fn purge(state: &AppState, cutoff: i64, now: i64) -> Result<u64, sqlx::Error> {
+    let ids: Vec<String> = sqlx::query("DELETE FROM attachments WHERE created_at < ? OR (expires_at IS NOT NULL AND expires_at <= ?) RETURNING id")
         .bind(cutoff)
+        .bind(now)
         .fetch_all(&state.db)
         .await?
         .iter()

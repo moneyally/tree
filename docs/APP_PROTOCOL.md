@@ -879,3 +879,30 @@ Bot lanes (what members' devices send a bot) and the bot switches
 (`bot.privacy_mode`, `bot.join_groups`, `bot.inline`, `bot.directory`;
 `bot.payments`, `bot.tips` locked off) are in PROTOCOL.md 8.16; the
 gateway's local API in [BOT_GATEWAY.md](BOT_GATEWAY.md).
+
+## 12. Stories (PROTOCOL.md 8.17)
+
+Six payloads (`crates/tree-client/src/stories.rs`), none franked, ignored
+by older apps:
+
+```json
+{"t":"story","id":"<32 hex>","v":1,"media":{"id":"…","key":"<b64>","size":81234,"pt_sha256":"…","v":2},"mime":"image/jpeg","w":1080,"h":1920,"caption":"beach","at":1764400000,"period":86400,"keep":true,"noshots":true,"aud":"close_friends","albums":["Travel"]}
+{"t":"story_delete","id":"<32 hex>"}
+{"t":"story_view","id":"<32 hex>"}
+{"t":"story_unview","ids":["<32 hex>"],"to":"<poster member id>"}
+{"t":"story_react","id":"<32 hex>","emoji":"❤","to":"<poster member id>"}
+{"t":"story_reply","story":"<32 hex>","msg":"<message id>"}
+```
+
+| Payload | Rules |
+| --- | --- |
+| `story` | to each 1:1 chat the poster's audience allows, its self group, or (posted by an admin with `post_stories`) a channel. Taken only in an accepted chat, from a member that is not blocked, in a 1:1 chat, the self group or a channel. `media` an attachment reference (photo ≤ 10 MiB `image/*`, video ≤ 64 MiB `video/*`); `period` one of 21600, 43200, 86400, 172800; `caption` ≤ 200 characters (2048 and entities only when the sender's premium checks out); ≤ 10 albums of ≤ 32 characters. Sent again with a higher `v` when edited; a lower or equal `v`, or the same id from another member, is ignored. Ends at `min(at, arrival) + period` unless `keep` |
+| `story_delete` | the poster (the member that sent the story) or, in a channel, an admin takes story `id` back |
+| `story_view` | the sender opened the story. `to` empty in a 1:1 chat; in a channel the posting member, and only its devices get it. Counted once per viewer |
+| `story_unview` | stealth mode: the sender's plain views of these stories (not reactions) are removed |
+| `story_react` | a reaction to the story (`remove`: taken back); also counts as a view |
+| `story_reply` | message `msg` of this chat (a `text` with `xr` quoting the story) answers own story `story` |
+
+Own lists sync to own devices (self group): `privacy/story_close_friends`,
+`privacy/story_hide_from`. Per owner, on this device only: hidden ("Hide
+Stories") and muted.

@@ -228,6 +228,8 @@ class AppModel(
     val twoStep = TwoStep(this)
     /** Passkeys of this account (Passkeys.kt). */
     val passkeys = Passkeys(this)
+    /** Stories: the row, viewer, editor, privacy, posts, archive (Stories.kt). */
+    val stories = StoriesModel(this)
 
     internal fun showError(e: TreeException) = _state.update { it.copy(error = describe(e)) }
 
@@ -519,6 +521,11 @@ class AppModel(
             is TreeEvent.SlowModeHidden -> _state.update { it.copy(notice = Strings.t("slow_mode_hidden")) }
             // Wave 5: a bot answered a button press (Bots.kt).
             is TreeEvent.CallbackAnswer -> onBotAnswer(e.text, e.url)
+            // Stories (Stories.kt): reference NotificationStory "%s shared a story with you".
+            is TreeEvent.Story -> {
+                stories.onEvent(e)
+                if (e.notify) maybeNotify(e.group, false, Strings.t("story_posted"))
+            }
             else -> {}
         }
     }

@@ -276,7 +276,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/uploads", post(attachments::create))
         .route("/v1/uploads/{id}", get(attachments::status).delete(attachments::cancel))
         .route("/v1/uploads/{id}/{index}", put(attachments::put_part))
-        .route("/v1/attachments/{id}", get(attachments::download))
+        .route("/v1/attachments/{id}", get(attachments::download).delete(attachments::delete))
         .route("/v1/usernames/apply", post(usernames::apply))
         .route("/v1/usernames/release", post(usernames::release))
         .route("/v1/usernames/lookup", post(usernames::lookup))
@@ -415,7 +415,7 @@ pub async fn purge_expired(state: &AppState, now: i64) -> Result<u64, sqlx::Erro
     )
     .execute(&state.db)
     .await?;
-    let files = attachments::purge(state, cutoff).await?;
+    let files = attachments::purge(state, cutoff, now).await?;
     let uploads = attachments::purge_uploads(state, now).await?;
     let invites = invites::purge(&state.db, now).await?;
     let links = links::purge(&state.db, now).await?;

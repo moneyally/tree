@@ -504,6 +504,27 @@ impl Api {
         UploadStatus::from_json(&self.call(c, Method::POST, "/v1/uploads", Some(&json!({ "size": size })))?.ok()?)
     }
 
+    /// Starts an upload that the server deletes `expires_in` seconds after
+    /// it completes (stories, PROTOCOL.md 8.17), and that the holder of the
+    /// token behind `delete_sha256` may delete early.
+    pub fn upload_create_expiring(&self, c: &Creds, size: u64, expires_in: Option<i64>, delete_sha256: Option<&[u8; 32]>) -> Result<UploadStatus, Error> {
+        let mut body = json!({ "size": size });
+        if let Some(e) = expires_in {
+            body["expires_in"] = json!(e);
+        }
+        if let Some(h) = delete_sha256 {
+            body["delete_sha256"] = json!(hex::encode(h));
+        }
+        UploadStatus::from_json(&self.call(c, Method::POST, "/v1/uploads", Some(&body))?.ok()?)
+    }
+
+    /// Deletes an attachment early with its delete token (`404`: gone, or
+    /// not this token).
+    pub fn attachment_delete(&self, c: &Creds, id: &str, token: &[u8]) -> Result<(), Error> {
+        self.call(c, Method::DELETE, &format!("/v1/attachments/{id}"), Some(&json!({ "token": hex::encode(token) })))?.ok()?;
+        Ok(())
+    }
+
     /// Where an upload stands (`404` once purged).
     pub fn upload_status(&self, c: &Creds, id: &str) -> Result<UploadStatus, Error> {
         UploadStatus::from_json(&self.call(c, Method::GET, &format!("/v1/uploads/{id}"), None)?.ok()?)

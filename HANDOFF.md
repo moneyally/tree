@@ -92,6 +92,10 @@ UI는 `apps/ui/.../MessageExtras.kt`(주의: `ChatExtras.kt`는 서식·멘션·
 - 2단계 인증: 비밀번호를 복구 문구에 더함(`tree-core/src/recovery.rs` Argon2id+HKDF, 힌트 AES-GCM 봉인), 서버 `recovery_password.rs`(마이그레이션 0027), 엔진 `recovery_password.rs`, UI `TwoStepUi.kt`(설정 흐름·새 기기 복구 화면). 복구 이메일 ⛔.
 - 패스키: 서버 WebAuthn `passkeys.rs`(마이그레이션 0028, `PASSKEY_RP_ID` 없으면 꺼짐), 엔진 `passkeys.rs`, UI `PasskeysUi.kt`, 안드로이드 `AndroidPasskeys.kt`(Credential Manager, 미컴파일). PC는 시스템 패스키 API 없음 → 기준처럼 행 숨김.
 - 주의: gradle 공유 캐시가 가끔 깨져 `Could not find ...jar`가 나면 캐시 파일로 만든 로컬 저장소를 `--init-script`로 앞에 붙여 돌렸음.
+**스토리(2026-11-29, 브랜치 claude/w-stories):** 설계 `docs/PROTOCOL.md` 8.17, 형식 `docs/APP_PROTOCOL.md` 12, 상태 `docs/PARITY_SCREENS.md` 45장.
+- 사진·영상은 새 키로 암호화한 첨부(서버엔 암호문 + 만료 6/12/24/48시간 + 삭제 토큰 해시, `migrations/0026_attachment_expiry.sql`), 키·설명은 허용된 1:1 대화마다 MLS로(공유 그룹은 시청자끼리 서로를 알게 돼서 안 씀). 본 것·반응·답장도 같은 1:1 대화로 올린 사람에게만, 채널은 올린 관리자 기기에만.
+- 엔진 `tree-client/src/stories.rs`(테스트 `tests/stories.rs`), FFI `tree-ffi/src/stories.rs`, 모델 `Stories.kt`, 화면 `StoriesUi.kt`(줄·보기·카메라/편집·공개 범위·본 사람·스텔스·게시물·보관함), PC 테스트 `StoriesTest`.
+- 남은 것: 동영상 재생(PC 재생기 없음), 위젯·음악·라이브, 앨범 만들기 화면, 안드로이드 카메라 코드 컴파일 확인.
 
 **고스트 모드(W0):** 기능 5개, 전부 기본 꺼짐, 설정 → 고스트 모드(체크박스).
 `user.ghost_no_read`·`ghost_no_typing`·`ghost_offline`(보내지 않고 남의 것은 봄),

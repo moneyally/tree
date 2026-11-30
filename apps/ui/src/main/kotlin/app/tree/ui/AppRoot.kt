@@ -90,6 +90,8 @@ sealed class Route {
     data class Stickers(val page: String = "stickers") : Route()
     /** Account and privacy screens (AccountScreens.kt): `rule:<kind>`, `blocked`, `autodelete`, `ttlchats:<s>`, `username`. */
     data class Account(val page: String) : Route()
+    /** Stories (StoriesUi.kt): `view:<owner>`, `item:<owner>/<id>`, `new`, `new:<channel>`, `archive`, `posts:<owner>`, `close`, `hidefrom`. */
+    data class Story(val page: String) : Route()
 }
 
 enum class Tab(val ko: String, val en: String, val on: ImageVector, val off: ImageVector) {
@@ -166,6 +168,8 @@ private fun Signed(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
         if (state.open != want) model.openChat(want)
         if (top is Route.Home && nav.tab == Tab.CONTACTS) model.loadContacts()
     }
+    // The story viewer and camera take the whole window, as in the reference (StoryViewer).
+    if (top is Route.Story && storyFullScreen(top.page)) { StoryRoute(model, platform, nav, state, top.page); return }
     // Responsive, as the reference app on tablets and computers: from 720 dp
     // wide, the tabs stay on the left and whatever is opened shows on the right.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -205,6 +209,7 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
         is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
         is Route.Stickers -> StickersScreen(model, platform, nav, state, top.page)
         is Route.Account -> AccountScreen(model, platform, nav, state, top.page)
+        is Route.Story -> StoryRoute(model, platform, nav, state, top.page)
         is Route.NewGroup -> GroupCreateFlow(model, platform, nav, state)
         is Route.NewChannel -> ChannelCreateFlow(model, platform, nav, state)
         is Route.GroupAdmin -> state.chats.firstOrNull { it.id == top.chat }?.let {

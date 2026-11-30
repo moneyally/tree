@@ -59,6 +59,9 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
     private var askMic: (() -> Unit)? = null
     private var pendingMic: ((Boolean) -> Unit)? = null
     private var pendingLocation: ((Triple<Double, Double, Int?>?) -> Unit)? = null
+    // Story camera (StoryRecorder): the system camera's preview picture.
+    private var shoot: (() -> Unit)? = null
+    private var pendingShot: ((app.tree.shared.media.Raster?) -> Unit)? = null
 
     /** Registers the system pickers; call once inside the activity's content. */
     @Composable
@@ -83,7 +86,13 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
             pendingMic = null
             cb?.invoke(ok && AndroidAudio.start())
         }
+        val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+            val cb = pendingShot
+            pendingShot = null
+            cb?.invoke(bmp?.let { toRaster(it) })
+        }
         SideEffect {
+            shoot = { camera.launch(null) }
             askMic = { mic.launch(android.Manifest.permission.RECORD_AUDIO) }
             askLocation = { perm.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) }
             pickPhoto = { open.launch("image/*") }
@@ -201,6 +210,13 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
         pendingGroup = null
         pendingImage = onPicked
         pickPhoto?.invoke("")
+    }
+
+    override val hasCamera: Boolean get() = activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
+
+    override fun takePhoto(onTaken: (app.tree.shared.media.Raster?) -> Unit) {
+        pendingShot = onTaken
+        shoot?.invoke() ?: onTaken(null)
     }
 
     override fun pickPhotoToEdit(onPicked: (app.tree.shared.media.Raster, String) -> Unit) {

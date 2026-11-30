@@ -44,10 +44,17 @@ pub mod right {
     pub const ADD_ADMINS: &str = "add_admins";
     pub const ANONYMOUS: &str = "anonymous";
     pub const MANAGE_TOPICS: &str = "manage_topics";
+    /// Channel stories (reference `ChannelManageStories`:
+    /// `EditAdminPostStories`, `EditAdminEditStories`, `EditAdminDeleteStories`;
+    /// TL_chatAdminRights `post_stories`, `edit_stories`, `delete_stories`).
+    pub const POST_STORIES: &str = "post_stories";
+    pub const EDIT_STORIES: &str = "edit_stories";
+    pub const DELETE_STORIES: &str = "delete_stories";
     /// Admin rights in bit order.
-    pub const ADMIN: [&str; 13] = [
+    pub const ADMIN: [&str; 16] = [
         CHANGE_INFO, POST_MESSAGES, EDIT_MESSAGES, DELETE_MESSAGES, BAN_USERS, INVITE_USERS, PIN_MESSAGES,
-        MANAGE_RANKS, MANAGE_WELCOME, MANAGE_CALL, ADD_ADMINS, ANONYMOUS, MANAGE_TOPICS,
+        MANAGE_RANKS, MANAGE_WELCOME, MANAGE_CALL, ADD_ADMINS, ANONYMOUS, MANAGE_TOPICS, POST_STORIES,
+        EDIT_STORIES, DELETE_STORIES,
     ];
 
     // Member permissions (TL_chatBannedRights).

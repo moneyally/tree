@@ -733,8 +733,15 @@ impl Session {
         | Payload::CallbackAnswer { to: m, .. }
         | Payload::InlineQuery { bot: m, .. }
         | Payload::InlineResults { to: m, .. }
-        | Payload::InlineChosen { bot: m, .. } = &p
+        | Payload::InlineChosen { bot: m, .. }
+        | Payload::StoryView { to: m, .. }
+        | Payload::StoryUnview { to: m, .. }
+        | Payload::StoryReact { to: m, .. } = &p
         {
+            // A story view in a 1:1 chat names nobody: everyone (both sides).
+            if m.is_empty() {
+                return Ok((all, false));
+            }
             let target = roster.get(m).cloned();
             return Ok((all.into_iter().filter(|d| Some(d) == target.as_ref()).collect(), false));
         }

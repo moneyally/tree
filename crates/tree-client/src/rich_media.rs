@@ -160,6 +160,7 @@ impl Session {
         let _ = self.share_profiles();
         let _ = self.share_about();
         let _ = self.share_premium();
+        let _ = self.share_stories();
         Ok(())
     }
 }

@@ -23,6 +23,7 @@ mod public;
 mod rich;
 mod rich_media;
 mod sticker_lists;
+mod stories;
 mod settings_b5;
 pub use account::*;
 mod rights;
@@ -382,6 +383,9 @@ pub enum TreeEvent {
     Game { group: String, id: String, from: String, title: String },
     /// The bot set `user`'s score in game message `game`.
     GameScore { group: String, game: String, user: String, score: i64 },
+    /// Stories changed (`stories.rs`): `posted`, `deleted`, `viewed`,
+    /// `reaction` or `reply`; `notify` for a new story not muted.
+    Story { group: String, owner: String, id: String, kind: String, notify: bool },
 }
 
 fn ids(v: Vec<MemberId>) -> Vec<String> {
@@ -416,6 +420,7 @@ impl From<Event> for TreeEvent {
             Event::Dice { group, id, from, emoji, value } => TreeEvent::Dice { group: h(group), id, from: from.to_hex(), emoji, value },
             Event::Game { group, id, from, title } => TreeEvent::Game { group: h(group), id, from: from.to_hex(), title },
             Event::GameScore { group, game, user, score } => TreeEvent::GameScore { group: h(group), game, user: user.to_hex(), score },
+            Event::Story { group, owner, id, kind, notify } => TreeEvent::Story { group: h(group), owner, id, kind, notify },
             Event::Edited { group, id, from, text } => TreeEvent::Edited { group: h(group), id, from: from.to_hex(), text },
             Event::Deleted { group, id, from } => TreeEvent::Deleted { group: h(group), id, from: from.to_hex() },
             Event::Reaction { group, id, from, emoji, remove } => TreeEvent::Reaction { group: h(group), id, from: from.to_hex(), emoji, remove },

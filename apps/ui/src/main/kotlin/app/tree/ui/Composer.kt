@@ -265,6 +265,7 @@ internal fun Composer(
             val recording = recordingSince != null
             val slow = state.groups.slowWait?.takeIf { it > 0 && !isAdmin }
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.Bottom) {
+                if (!recording && text.isEmpty()) BotMenuPill(model, state, chat)
                 // Emoji (spec §2.1): 44 × 44 at 2 dp; keyboard icon while the panel is open.
                 // With text selected it is the format button (ChatActivityEnterView.java:2755-2758).
                 Box(Modifier.padding(start = 2.dp).size(44.dp).padding(horizontal = 1.dp, vertical = 3.dp).clip(RoundedCornerShape(19.dp))

@@ -770,11 +770,13 @@ fun StoryEditorScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, sta
     val scope = rememberCoroutineScope()
     val st by model.stories.state.collectAsState()
     LaunchedEffect(Unit) { model.stories.load() }
-    var original by remember { mutableStateOf(start) }
+    // A mini app's shareToStory (MiniAppLaunch.kt StoryShare): its picture and text.
+    val shared = remember { if (start == null && channel == null) StoryShare.take() else null }
+    var original by remember { mutableStateOf(start ?: shared?.first) }
     val ops = remember { mutableStateListOf<EditOp>() }
     var tool by remember { mutableStateOf(StoryTool.NONE) }
     var ink by remember { mutableStateOf(STORY_INKS[0]) }
-    var caption by remember { mutableStateOf("") }
+    var caption by remember { mutableStateOf(shared?.second ?: "") }
     var period by remember { mutableStateOf(StoriesModel.DEFAULT_PERIOD) }
     var periodMenu by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf(false) }

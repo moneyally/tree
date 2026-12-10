@@ -45,6 +45,15 @@ dependencies {
     // QR codes: made and read in shared code (apps/shared/.../qr).
     implementation("com.google.zxing:core:3.5.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+    // Mini apps: JavaFX WebView (WebKit) with its JavaScript bridge, for this OS
+    // (MiniAppWebView.kt; the choice and sizes in docs/BOTFATHER_SPEC.md 7.7).
+    val fxOs = System.getProperty("os.name").lowercase().let { os ->
+        val arm = System.getProperty("os.arch").contains("aarch64")
+        when { "win" in os -> "win"; "mac" in os -> if (arm) "mac-aarch64" else "mac"; else -> if (arm) "linux-aarch64" else "linux" }
+    }
+    listOf("base", "graphics", "controls", "media", "web", "swing").forEach { implementation("org.openjfx:javafx-$it:21.0.5:$fxOs") }
+    // Headless JavaFX for the mini app tests (Monocle).
+    testImplementation("org.testfx:openjfx-monocle:21.0.2")
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }
@@ -60,6 +69,11 @@ tasks.test {
     // The Rust library is not a Gradle input: always run against the current one.
     outputs.upToDateWhen { false }
     systemProperty("jna.library.path", cargoTarget.path)
+    // JavaFX without a display (mini app WebView tests).
+    systemProperty("glass.platform", "Monocle")
+    systemProperty("monocle.platform", "Headless")
+    systemProperty("prism.order", "sw")
+    systemProperty("prism.text", "t2k")
     environment("TREE_URL", System.getenv("TREE_URL") ?: "")
     testLogging { events("passed", "failed"); showStandardStreams = true }
 }

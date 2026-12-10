@@ -126,6 +126,8 @@ class BotKit(private val model: AppModel) {
     /** What a press of an inline button does, for the app to carry out. */
     sealed class Press {
         data class OpenUrl(val url: String) : Press()
+        /** A web_app button: the bot's mini app at [url] (MiniAppLaunch.kt opens the sheet). */
+        data class WebApp(val bot: String, val url: String, val text: String) : Press()
         data class Copied(val text: String) : Press()
         /** Put "@bot query" in the input of this chat, or of a chat to pick (`pick`, `kinds`). */
         data class Switch(val text: String, val pick: Boolean, val kinds: List<String>?) : Press()
@@ -139,7 +141,8 @@ class BotKit(private val model: AppModel) {
 
     suspend fun press(state: UiState, chat: String, m: Message, b: BotButton): Press {
         return when (b.kind) {
-            "url", "web_app" -> b.url?.let { Press.OpenUrl(it) } ?: Press.Failed
+            "url" -> b.url?.let { Press.OpenUrl(it) } ?: Press.Failed
+            "web_app" -> { val bot = botOf(state, m); val u = b.url; if (bot != null && u != null) Press.WebApp(bot, u, b.text) else Press.Failed }
             "copy" -> b.copy?.let { Press.Copied(it) } ?: Press.Failed
             "switch" -> {
                 val bot = botOf(state, m) ?: return Press.Failed

@@ -1,5 +1,6 @@
 package app.tree.android
 
+import app.tree.shared.webapp.miniApps
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Bitmap
@@ -35,6 +36,7 @@ import java.io.ByteArrayOutputStream
  * pickers, PIN and biometric unlock. The pickers are registered by
  * [Launchers], which the activity puts in its content once.
  */
+// Mini apps' model: app.tree.shared.webapp.miniApps.
 class AndroidPlatform(private val activity: ComponentActivity, private val model: AppModel, override val profilePath: String) : TreePlatform {
     override val isPhone = true
     override val defaultServer: String = BuildConfig.TREE_SERVER
@@ -43,6 +45,12 @@ class AndroidPlatform(private val activity: ComponentActivity, private val model
     // The system font, as the reference app uses (Roboto and the phone's Korean font).
     override val font: androidx.compose.ui.text.font.FontFamily? = null
 
+    // Mini apps (AndroidMiniApp.kt).
+    @androidx.compose.runtime.Composable
+    override fun MiniAppWebView(page: app.tree.shared.webapp.MiniAppPage, covered: Boolean, modifier: androidx.compose.ui.Modifier) =
+        AndroidMiniAppWebView(activity, page, modifier, setRunner = { r -> model.miniApps.runScript = r }, unavailable = { m -> app.tree.ui.MiniAppUnavailable(m) })
+
+    override val miniAppDevice: app.tree.shared.webapp.MiniAppDevice by lazy { AndroidMiniAppDevice(activity) { done -> currentLocation(done) } }
     /** Passkeys through Credential Manager on Android 9+ (PrivacySettingsActivity.java:732: SDK 28+). */
     override val passkeyProvider: app.tree.shared.PasskeyProvider? =
         if (android.os.Build.VERSION.SDK_INT >= 28) AndroidPasskeys(activity) else null

@@ -27,6 +27,7 @@ mod stories;
 mod settings_b5;
 pub use account::*;
 mod rights;
+mod webapp;
 pub use bots::*;
 pub use groups::*;
 pub use public::*;
@@ -386,6 +387,9 @@ pub enum TreeEvent {
     /// Stories changed (`stories.rs`): `posted`, `deleted`, `viewed`,
     /// `reaction` or `reply`; `notify` for a new story not muted.
     Story { group: String, owner: String, id: String, kind: String, notify: bool },
+    /// Mini apps: a bot's emoji status this person allowed it to set
+    /// (`kind` "emoji_status", `json` {emoji, until}); others for bots.
+    WebApp { group: String, from: String, kind: String, json: String },
 }
 
 fn ids(v: Vec<MemberId>) -> Vec<String> {
@@ -421,6 +425,10 @@ impl From<Event> for TreeEvent {
             Event::Game { group, id, from, title } => TreeEvent::Game { group: h(group), id, from: from.to_hex(), title },
             Event::GameScore { group, game, user, score } => TreeEvent::GameScore { group: h(group), game, user: user.to_hex(), score },
             Event::Story { group, owner, id, kind, notify } => TreeEvent::Story { group: h(group), owner, id, kind, notify },
+            Event::WebApp { group, from, msg } => {
+                let v = serde_json::to_value(&msg).unwrap_or_default();
+                TreeEvent::WebApp { group: h(group), from: from.to_hex(), kind: v["w"].as_str().unwrap_or("").to_string(), json: v.to_string() }
+            }
             Event::Edited { group, id, from, text } => TreeEvent::Edited { group: h(group), id, from: from.to_hex(), text },
             Event::Deleted { group, id, from } => TreeEvent::Deleted { group: h(group), id, from: from.to_hex() },
             Event::Reaction { group, id, from, emoji, remove } => TreeEvent::Reaction { group: h(group), id, from: from.to_hex(), emoji, remove },

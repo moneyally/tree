@@ -53,6 +53,7 @@ pub mod relay;
 pub mod reports;
 pub mod usernames;
 pub mod util;
+pub mod webapp;
 pub mod wire;
 
 use std::collections::HashMap;
@@ -349,6 +350,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/features", get(features::list))
         .route("/v1/features/{key}/apply", post(features::apply))
         .route("/v1/features/{key}/release", post(features::release))
+        .merge(webapp::routes())
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(middleware::from_fn(log_requests))

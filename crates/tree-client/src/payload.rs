@@ -364,6 +364,9 @@ pub enum Payload {
     /// further ahead of a bot than the receiver allows (PROTOCOL.md 8.16,
     /// `bots::LANE_TICK_EVERY`). Ignored on receipt.
     LaneTick,
+    /// Mini apps (`webapp.rs`): sendData, "via @bot" messages, a bot's
+    /// emoji status request, requestChat results, write access.
+    WebApp(crate::webapp::WebAppMsg),
     /// A story (`stories.rs`, PROTOCOL.md 8.17): to the poster's allowed
     /// 1:1 chats, own self group or channel; again with a higher `v` when
     /// edited.
@@ -398,7 +401,9 @@ pub enum Payload {
 
 /// An inline button: the text shown and the data the bot gets when it is
 /// pressed (1 to 64 characters each, see [`crate::bots::valid_keyboard`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A `web_app` button (Bot API InlineKeyboardButton.web_app) opens the
+/// bot's mini app at that HTTPS URL instead; its `data` is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct Button {
     pub text: String,
     /// `callback_data`; empty for the other kinds. Always written, so

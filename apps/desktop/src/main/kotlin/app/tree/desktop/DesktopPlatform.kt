@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import app.tree.shared.AppModel
 import app.tree.shared.exportChat
+import app.tree.shared.webapp.miniApps
 import app.tree.shared.qr.CodeKind
 import app.tree.ui.AttachKind
 import app.tree.ui.BackHeader
@@ -124,6 +125,14 @@ class DesktopPlatform(private val model: AppModel, private val scope: CoroutineS
     }
 
     override val font = Fonts.app
+
+    // Mini apps (MiniAppWebView.kt): JavaFX WebView, isolated per bot.
+    @Composable
+    override fun MiniAppWebView(page: app.tree.shared.webapp.MiniAppPage, covered: Boolean, modifier: Modifier) =
+        DesktopMiniAppWebView(page, covered, modifier, profilePath, openExternal = { u -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(u)) } },
+            setRunner = { r -> model.miniApps.runScript = r })
+
+    override val miniAppDevice: app.tree.shared.webapp.MiniAppDevice = DesktopMiniAppDevice()
 
     override fun pickPhotoToEdit(onPicked: (app.tree.shared.media.Raster, String) -> Unit) {
         val f = open(t("사진 고르기", "Choose a photo")) ?: return

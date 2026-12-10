@@ -139,14 +139,15 @@ fun TreeUi(model: AppModel, platform: TreePlatform, nav: TreeNav, dark: Boolean?
     androidx.compose.runtime.CompositionLocalProvider(LocalMessageSize provides look.fontSize) {
         TreeTheme(dark = night, font = platform.font, theme = look.currentTheme(night), accent = look.accents[look.currentTheme(night)]) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize()) { ProvideMiniAppLinks(model) {
                     if (!state.signedIn) {
                         Onboarding(model, platform)
                         // "Add Account" (LoginActivity for a free account): back returns to the account it came from.
                         LocalAccounts.current?.let { acc -> if (acc.state.collectAsState().value.adding != null) AddingBar(acc) }
                     } else Signed(model, platform, nav, state)
+                    if (state.signedIn) MiniAppHost(model, platform, nav, night)
                     Toast(model, state)
-                }
+                } }
             }
         }
     }

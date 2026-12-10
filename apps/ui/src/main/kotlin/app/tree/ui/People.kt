@@ -317,6 +317,7 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             InfoAction(Icons.Rounded.Search, t("검색", "Search"), Modifier.weight(1f)) { nav.pop(); nav.push(Route.ChatSearch(chat.id)) }
             InfoAction(Icons.AutoMirrored.Rounded.Logout, t("나가기", "Leave"), Modifier.weight(1f)) { leaving = true }
         }
+        BotProfileOpenApp(model, state, chat)
         // The description (reference profile "info" row, label "Description").
         state.groups.info?.about?.takeIf { chat.others > 1 }?.let { about ->
             CardGroup {

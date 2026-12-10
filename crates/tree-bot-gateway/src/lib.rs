@@ -47,6 +47,7 @@ mod inline;
 mod markup;
 mod messages;
 mod myself;
+mod webapp;
 mod parse;
 mod rich;
 mod stickersets;
@@ -400,6 +401,8 @@ fn queue_events(s: &mut Session, events: Vec<Event>, callback_mode: &str) -> Res
                 push_update(s, json!({ "callback_query": q }))?;
                 n += 1;
             }
+            // Mini apps: web_app_data, users_shared, chat_join_request (webapp.rs).
+            e @ (Event::WebApp { .. } | Event::JoinRequest { .. }) => n += webapp::queue(s, e)?,
             _ => {}
         }
     }
@@ -665,6 +668,7 @@ fn dispatch(shared: &Shared, method: &str, p: &Value, files: &form::Files) -> Re
         .or_else(|| rich::dispatch(shared, method, p, files))
         .or_else(|| chats::dispatch(shared, method, p, files))
         .or_else(|| stickersets::dispatch(shared, method, p, files))
+        .or_else(|| webapp::dispatch(shared, method, p))
     {
         return r;
     }

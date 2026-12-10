@@ -100,7 +100,8 @@ fun InlineKeyboard(rows: List<List<String>>, modifier: Modifier = Modifier, onPr
 fun BotButtons(model: AppModel, group: String, m: Message) {
     val scope = rememberCoroutineScope()
     InlineKeyboard(m.buttons.map { r -> r.map { it.text } }, Modifier.padding(start = 44.dp).widthCap()) { r, c ->
-        scope.launch { model.pressButton(group, m.id, m.buttons[r][c].data) }
+        // web_app buttons open the bot's mini app (MiniAppLaunch.kt).
+        scope.launch { model.pressBotButton(group, m, r, c, model.state.value) }
     }
 }
 

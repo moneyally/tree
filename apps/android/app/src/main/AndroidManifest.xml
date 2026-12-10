@@ -45,6 +45,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tree" android:host="join" />
             </intent-filter>
+            <!-- Mini app direct links and home-screen shortcuts: tree://app/<bot>[/<short>]. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tree" android:host="app" />
+            </intent-filter>
         </activity>
         <!-- Push wake-ups: the word "wake" only; the app syncs itself (PROTOCOL.md 8.8). -->
         <receiver android:name=".PushReceiver" android:exported="true">

@@ -296,6 +296,9 @@ pub enum InlineContent {
     Game { short: String },
 }
 
+/// `Shared.msg` prefix for a mini app's prepared button (requestChat).
+pub const WEBAPP_SHARED: &str = "webapp:";
+
 /// A user picked for `request_users`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharedUser {
@@ -1127,7 +1130,10 @@ impl Session {
                 if !self.is_bot_device()? {
                     return Ok(());
                 }
-                if !self.client.message(gid, &msg)?.is_some_and(|m| m.sender == me) || users.len() > 10 {
+                // A keyboard button of this bot's message, or a button the bot
+                // prepared for its mini app (savePreparedKeyboardButton, webapp.rs).
+                let prepared = msg.strip_prefix(WEBAPP_SHARED).is_some_and(|id| !id.is_empty() && id.len() <= 64);
+                if !(prepared || self.client.message(gid, &msg)?.is_some_and(|m| m.sender == me)) || users.len() > 10 {
                     return Ok(drop(events, "shared: not for a button of this bot"));
                 }
                 events.push(Event::Shared { group: gid.to_vec(), from, request: req, users, chat });

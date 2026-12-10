@@ -662,7 +662,7 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 | `/setjoingroups` | ✅ | 켜기/끄기 버튼 + 지금 상태 |
 | `/setprivacy` | ✅ | 켜기/끄기 버튼 + 지금 상태 |
 | `/setmenubutton` | 🟡 | URL → 버튼 글 저장 ✅ (`menu_button`, Bot API MenuButton 형). 미니앱 화면이 없어 아직 열리지 않음 |
-| `/setattach` | 🔴 | "아직 준비 중" 안내 (첨부 메뉴 봇 없음) |
+| `/setattach` | ✅ | 켜기/끄기 (서버 settings `attach_menu`, 메인 미니앱이 있어야 함). 켜면 그 봇과 대화하는 사람의 첨부 메뉴 끝에 봇 타일 → 그 대화에서 미니앱(`attach`, 답은 그 대화로). 기준 앱은 사람이 "메뉴에 추가"를 따로 함 — 우리는 봇과 대화한 사람에게 보임 (W-miniapp) |
 | `/newapp` `/myapps` `/listapps` `/editapp` `/deleteapp` | 🟡 | 제목 → 설명 → 사진 → GIF(`/empty`) → URL → 짧은 이름(3–30) → 직접 링크 `tree://app/<봇>/<짧은이름>` ✅, 고치기 메뉴·지우기 ✅. 링크를 여는 미니앱 화면 🔴 |
 | 메인 미니앱·스플래시 화면 | 🟡 | Configure Mini App 메뉴: URL·열림 모드(전체/반/전체 화면) 저장 ✅. 스플래시 아이콘·색은 서버만 ✅(화면 없음) |
 | `/newgame` `/mygames` `/listgames` `/editgame` `/deletegame` | ✅ | 만들기·고치기·지우기, `sendGame`·Play 버튼(→ `answerCallbackQuery url`, 미니앱 화면 전까지 시스템 브라우저)·점수(`setGameScore`, "X님이 게임에서 N점" 줄)·`getGameHighScores` |
@@ -681,17 +681,24 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 
 ### 5.2 미니앱
 
+2026-11-29 W-miniapp. 코드: 서버 `crates/tree-server/src/webapp.rs` + `migrations/0040_webapp.sql`, 엔진 `crates/tree-client/src/webapp.rs`,
+게이트웨이 `crates/tree-bot-gateway/src/webapp.rs`, FFI `crates/tree-ffi/src/webapp.rs`, 다리 `apps/shared/.../webapp/WebAppBridge.kt` + 페이지 쪽
+`apps/ui/src/main/resources/webapp/bridge.js`, 시트 `apps/ui/.../MiniAppSheet.kt`·`MiniAppLaunch.kt`, PC WebView `apps/desktop/.../MiniAppWebView.kt`(JavaFX),
+안드로이드 `apps/android/.../AndroidMiniApp.kt`(android.webkit + androidx.webkit, **여기서 컴파일 못 함 — SDK 없음**).
+테스트: `crates/tree-bot-gateway/tests/webapp.rs`(끝단까지), `tree-server` `webapp::tests`(initData 서명 시험값, Node.js로 따로 검증),
+PC `WebAppBridgeTest`(이벤트 처리), `MiniAppShotsTest`(JavaFX가 진짜 페이지를 띄워 다리로 대화 + 시트 스크린샷 낮/밤).
+
 | 항목 | 상태 | 메모 |
 |---|---|---|
-| 미니앱 화면(WebView, 머리줄·닫기·⋯ 메뉴·아래 버튼) | 🔴 | PARITY 8절 `WebApp` 🔴 |
-| 띄우기 8가지 (3.1) | 🔴 | 버튼은 `callback_data`만 |
-| `WebApp` 최상위 72 / 하위 87 / 이벤트 44 | 🔴 0/203 | |
-| ThemeParams 15 + CSS 변수 | 🔴 | |
-| initData 서명 (HMAC `hash` / Ed25519 `signature`) | 🔴 | 7.3 |
-| 관련 Bot API 10개 | 🔴 0/10 | |
-| CloudStorage / DeviceStorage / SecureStorage | 🔴 | 7.4 |
+| 미니앱 화면(WebView, 머리줄·닫기/뒤로·접기·⋯ 메뉴·아래 버튼) | ✅ | 기준 `BotWebViewAttachedSheet.java:1073-1088`(메뉴 순서: 봇 열기·설정·새로고침·홈 화면에 추가·공유·이용 약관·개인정보·신고), `BotButtons.java:178-217`(44dp·모서리 9·위아래 7·옆 8·사이 10). 첫 실행 확인 창(`strings.xml:7391-7392`). 페이지 위 대화상자는 앱이 그림 |
+| 띄우기 8가지 (3.1) | ✅ 8/8 | 메뉴 버튼(입력창 왼쪽 알약, `BotCommandsMenuView.java`), web_app 인라인 버튼(`BotKeyboards.kt` `BotInlineButtons` → 시트), 답장 키보드 web_app 단추(`keyboard`, sendData가 그 대화로), 인라인 모드 결과 위 web_app 단추(`inline_mode`, switchInlineQuery로 입력창에 돌아감), 직접 링크 `tree://app/<봇>/<짧은이름>[?startapp=]`, 메인 미니앱(프로필 "Open App", `tree://app/<봇>`), 첨부 메뉴(`/setattach`), 가입 요청(sendChatJoinRequestWebApp). 게임 URL(answerCallbackQuery `url`)도 같은 시트(서명 없는 페이지) |
+| `WebApp` 최상위 72 / 하위 87 / 이벤트 44 | ✅ 203/203 (1개 ⛔) | 우리 스크립트 `bridge.js`가 전부 구현, 기준 클라이언트 이벤트 이름·형식 그대로(`BotWebViewContainer.java:1575-3205`). ⛔ `openInvoice`(바로 `failed`). `shareToStory`: 그림을 받아(https, 20MB) 스토리 편집기(`stories.rs`)에 글과 함께 넣음, 시트는 접힘 — 동영상·링크 위젯은 아직(링크는 글 끝에). `requestContact`: 전화번호가 없어 **연락처 카드**를 봇에게. `Serverless.call`: **봇 주인 서버**의 `<미니앱 출처>/serverless/<이름>`에 앱이 POST(`{"input"}`, 헤더 `X-Secretgram-Init-Data`로 서명된 initData — 봇 서버가 검증), 답 `{"result"}` 또는 `{"error"}` (우리 규칙, 텔레그램 호스팅 상품 아님) |
+| ThemeParams 15 + CSS 변수 | ✅ | `BotWebViewSheet.java:1340-1371` makeThemeParams 그대로(대화상자 배경 위 섞기), 값은 `ThemeColors.java`/`night.attheme` (`WebAppTheme.kt`). CSS `--tg-theme-*`, `--tg-viewport-*`, `--tg-safe-area-*` |
+| initData 서명 (Ed25519 `signature`) | ✅ | 서버 **자기 키**(`server_secrets.webapp`)로 서명, 공개키 `GET /v1/webapp/key`. 봇 토큰 안 씀 → `hash` 없음(7.3 (가)). 서명 칸: user.id(계정), 서버가 확인한 username·is_premium·allows_write_to_pm, auth_date, query_id, chat_type, chat_instance, start_param |
+| query_id | ✅ | (봇, 사용자, 기기, chat_instance)에 묶음, 한 번만 답, 24시간 |
+| 관련 Bot API 10개 | ✅ 10/10 | answerWebAppQuery, setChatMenuButton, getChatMenuButton, savePreparedInlineMessage, savePreparedKeyboardButton, sendChatJoinRequestWebApp, answerChatJoinRequestQuery, setUserEmojiStatus (W-miniapp), answerInlineQuery `button.web_app`·answerCallbackQuery `url` (W-bots 엔진 + W-miniapp 시트) |
+| CloudStorage / DeviceStorage / SecureStorage | ✅ | Cloud: 서버엔 열쇠 HMAC + AES-256-GCM 봉인값만(열쇠는 내 기기들끼리 동기화), 1024개·4096자. Device/Secure: 기기 암호화 프로필 안, 봇마다 따로(5MB, 보안 10개, `BotStorage.java:270,283`) |
 | `openInvoice`, Stars | ⛔💰 | 7.5 |
-
 ### 5.3 Bot API 전체 (`docs/PARITY.md` 13절과 같은 묶음)
 
 | 묶음 | 우리 / 텔레그램 | 메모 |
@@ -804,9 +811,28 @@ BotFather는 이제 같은 기능을 **미니앱 화면**으로도 제공한다(
 충돌하는 것: `/mybots → Payments`, `sendInvoice`, `createInvoiceLink`, `answerShippingQuery`, `answerPreCheckoutQuery`, `getMyStarBalance`, `getStarTransactions`, `refundStarPayment`, `editUserStarSubscription`, `sendPaidMedia`, 구독 초대 링크, 선물·Stars 전송·변환, 비즈니스 Stars, Paid Broadcast, 미니앱 `openInvoice`·`invoiceClosed`, `pay` 버튼, 미니앱 스토어 노출 조건("Stars 결제 받기").
 → 전부 ⛔로 두고, 열려면 정원이 규칙을 바꾸고 변호사 확인 후. 미니앱이 **자기 사이트에서** 따로 결제하는 것은 우리가 막을 수 없음 → 스토어 정책(구글 플레이·앱스토어의 디지털 상품 결제 규정) **변호사 확인 필요**.
 
+### 7.4a 구현된 방식 (2026-11-29 W-miniapp)
+
+- answerWebAppQuery: 사용자 기기가 실행 때마다 X25519 키를 만들어 공개키를 서버에 맡김 → 게이트웨이가 결과를 그 키로 **HPKE**(RFC 9180, base, X25519/HKDF-SHA256/ChaCha20-Poly1305, hpke-rs) 봉인 → 서버는 봉인된 바이트만 보관 → 사용자 기기가 열어서 MLS로 "via @봇" 메시지(`WebAppMsg::ViaText`)를 보냄. savePreparedInlineMessage도 그 사람의 최근 실행 키로 봉인.
+- sendData: 봇과의 1:1 MLS 대화로 `WebAppMsg::Data` → 게이트웨이가 `message.web_app_data` 업데이트로. requestChat 결과는 `users_shared`/`chat_shared`.
+- setUserEmojiStatus: 서버가 허락(requestEmojiStatusAccess) 확인 → 봇이 1:1 MLS로 요청 → 사용자 기기가 자기도 허락 기록이 있을 때만 적용.
+- chat_instance: SHA-256(그룹 id, 봇 계정)의 앞 16바이트. MLS exporter는 세대(epoch)마다 바뀌어 못 씀. 서버는 그룹 id를 알아서 계산 가능, 대화 밖 봇은 못 함 — **보안 검토 필요**.
+
+### 7.7 PC WebView 선택 (근거)
+
+| 후보 | 크기(Linux) | 다리 | 이 컨테이너에서 |
+|---|---|---|---|
+| **JavaFX WebView (WebKit) 21.0.5** | jar 약 52MB (web 43MB + graphics 4.7 + controls 2.6 + media 1.5 + base 0.75 + swing 0.09) | `JSObject.setMember` + `executeScript` | 빌드·실행됨(Monocle 헤드리스로 테스트) |
+| JCEF/KCEF (Chromium) | 실행 때 CEF 내려받기 ~100MB 압축, 풀면 ~300MB | `CefMessageRouter` | 안 해 봄(크기) |
+| 시스템 브라우저 + 로컬 다리 | 0 | 로컬 서버/웹소켓 | 앱이 그리는 대화상자·머리줄·격리를 못 지킴 |
+
+→ **JavaFX**. Compose에는 `SwingPanel` + `JFXPanel`로 붙이고, 앱 대화상자가 위에 뜰 땐 페이지 스냅샷을 대신 보여 줌(무거운 Swing 창이 Compose 위에 그려지는 문제). 쿠키는 JVM에 하나뿐이라 지금 열린 봇 것으로 갈아끼우는 `BotCookies`, 저장소는 봇마다 `userDataDirectory`.
+안드로이드는 시스템 WebView + androidx.webkit(`WebMessageListener`, `addDocumentStartJavaScript`, 봇마다 `Profile`) — 기준 앱과 같은 방식(`BotWebViewContainer.java:1450-1490`).
+
 ### 7.6 이름·상표 — 변호사 확인 필요
 
 - "BotFather"(BotFather 본뜸), JS 이름 `window.Telegram.WebApp`, 스크립트 주소 `telegram.org/js/telegram-web-app.js`, 링크 `t.me/...`.
+- 지금: `window.Secretgram.WebApp`과 호환용 `window.Telegram.WebApp`(이름은 `WebAppNames.COMPAT` 상수 한 곳), 플랫폼 값 `tdesktop`/`android`(호환용 값). 미니앱 이용 약관 주소는 우리 것이 아직 없음(`MINI_APP_TERMS_URL` 자리표시) — **정원 결정 + 변호사 확인 필요**.
 - 기술 선택지: 우리 앱이 `window.Secretgram.WebApp`을 주고 호환용 별칭 `window.Telegram.WebApp`도 줄지; 미니앱이 `telegram.org` 스크립트를 부르면 (가) 그대로 두기(텔레그램이 사용을 알게 됨) (나) WebView가 그 주소 요청을 가로채 우리 구현을 주기. 둘 다 정원·변호사 결정.
 - 텔레그램 공개키·`WebAppData` 상수는 호환용 프로토콜 값일 뿐, 우리 서명은 **우리 키**로.
 

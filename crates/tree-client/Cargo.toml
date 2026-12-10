@@ -21,6 +21,10 @@ zeroize = "1.9"
 # Two-step verification: this device's verifier of the recovery password (same crate as tree-core).
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 subtle = "2"
+# Mini apps (webapp.rs): HPKE (RFC 9180) for bots' sealed answers (the
+# library tree-core and OpenMLS use) and AES-256-GCM for CloudStorage items.
+hpke-rs = { version = "0.7", features = ["rustcrypto"] }
+aes-gcm = "0.10"
 
 [dev-dependencies]
 # A software WebAuthn authenticator for the passkey tests.

@@ -1,5 +1,6 @@
 package app.tree.ui
 
+import app.tree.shared.webapp.LaunchKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -129,6 +130,8 @@ fun BotInlineButtons(model: AppModel, platform: TreePlatform, state: UiState, ch
                                 scope.launch {
                                     when (val r = model.botKit.press(state, chat.id, m, b)) {
                                         is BotKit.Press.OpenUrl -> opening = r.url
+                                        // A mini app (MiniAppLaunch.kt): its sheet, with a query id the bot may answer.
+                                        is BotKit.Press.WebApp -> model.openWebAppButton(r.bot, r.url, chat.id, r.text, LaunchKind.INLINE_BUTTON)
                                         is BotKit.Press.Copied -> { platform.copy(r.text); model.notice(t("\"${r.text}\"을(를) 클립보드에 복사했어요", "\"${r.text}\" copied to clipboard")) }
                                         is BotKit.Press.Switch -> if (r.pick) picking = r else model.botKit.setInput(r.text)
                                         else -> {}
@@ -228,7 +231,8 @@ internal fun BotKeyboardPanel(model: AppModel, platform: TreePlatform, state: Ui
                         Modifier.weight(1f).height(buttonH).clip(shape).background(bg).clickable {
                             when (b.request) {
                                 "" -> scope.launch { model.botKit.pressKey(chat.id, r, col) }
-                                "web_app" -> b.url?.let { runCatching { uri.openUri(it) } }
+                                // A keyboard button's mini app: sendData goes back to this chat (MiniAppLaunch.kt).
+                                "web_app" -> b.url?.let { u -> scope.launch { botOfChat(state, chat)?.let { bot -> model.openWebAppButton(bot, u, chat.id, b.text, LaunchKind.KEYBOARD) } } }
                                 "poll" -> polling = true
                                 else -> asking = b
                             }
@@ -378,7 +382,8 @@ internal fun InlineResultsPanel(model: AppModel, platform: TreePlatform, replyTo
     Column(Modifier.fillMaxWidth().heightIn(max = 238.dp)) {
         a.buttonText?.let { label ->
             Box(Modifier.fillMaxWidth().height(36.dp).clickable {
-                a.buttonWebApp?.let { runCatching { uri.openUri(it) } } ?: scope.launch {
+                // answerInlineQuery's web_app button: the bot's mini app (inline mode; switchInlineQuery returns here).
+                a.buttonWebApp?.let { u -> scope.launch { model.openWebAppButton(inl.bot.account, u, null, label, LaunchKind.INLINE_MODE) } } ?: scope.launch {
                     // "start_parameter": the bot's 1:1 chat opens with /start <parameter>.
                     model.botKit.leaveInline()
                     model.notice("/start " + (a.buttonStart ?: ""))
@@ -427,13 +432,17 @@ private fun ResultRow(model: AppModel, platform: TreePlatform, r: InlineResultIn
     }
 }
 
-/** Opens a game URL the bot answered with (until the mini app view exists: the system browser). */
+/** Opens a game URL the bot answered with (answerCallbackQuery `url`) in the mini app sheet (MiniAppLaunch.kt). */
 @Composable
 internal fun GameUrlOpener(model: AppModel, state: UiState) {
     val uri = LocalUriHandler.current
     val url = state.bots.openUrl
     LaunchedEffect(url) {
-        if (url != null) { runCatching { uri.openUri(url) }; model.urlOpened() }
+        if (url != null) {
+            val bot = state.members.firstOrNull { it.bot != null }?.bot
+            if (bot == null || !model.openGame(bot, url, state.open)) runCatching { uri.openUri(url) }
+            model.urlOpened()
+        }
     }
 }
 

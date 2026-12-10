@@ -83,3 +83,8 @@ pub fn unb64_url(s: &str, what: &'static str) -> Result<Vec<u8>, ApiError> {
 pub fn b64_exceeds(s: &str, max: usize) -> bool {
     (s.len() / 4 * 3).saturating_sub(2) > max
 }
+
+/// base64url without padding (RFC 4648 section 5), as initData `signature` is.
+pub fn b64_url(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
+}

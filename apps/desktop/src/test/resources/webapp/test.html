@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>loading</title>
+<style>
+  body { margin: 0; font-family: sans-serif; background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #000); }
+  header { padding: 20px 16px 8px; font-size: 22px; font-weight: 600; }
+  .hint { padding: 0 16px 16px; color: var(--tg-theme-hint-color, #999); font-size: 14px; }
+  .card { margin: 0 12px 10px; padding: 14px 16px; border-radius: 12px; background: var(--tg-theme-secondary-bg-color, #f1f1f3); display: flex; justify-content: space-between; }
+  .price { color: var(--tg-theme-link-color, #2481cc); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>Coffee Shop</header>
+<div class="hint" id="who">Test mini app</div>
+<div class="card"><span>Latte</span><span class="price">4.50</span></div>
+<div class="card"><span>Cappuccino</span><span class="price">4.00</span></div>
+<div class="card"><span>Espresso</span><span class="price">3.00</span></div>
+<script>
+  function start() {
+    var W = window.Telegram && window.Telegram.WebApp;
+    if (!W) { setTimeout(start, 50); return; }
+    var u = W.initDataUnsafe.user || {};
+    document.getElementById('who').textContent = 'Hello, ' + (u.first_name || '?') + ' · ' + W.platform + ' · v' + W.version;
+    W.ready();
+    W.MainButton.setParams({ text: 'Pay 11.50', is_visible: true, is_active: true });
+    W.SecondaryButton.setParams({ text: 'Cart', is_visible: true, position: 'left' });
+    W.setHeaderColor('bg_color');
+    W.onEvent('mainButtonClicked', function () {
+      W.showPopup({ title: 'Order', message: 'Pay 11.50?', buttons: [{ id: 'yes', type: 'default', text: 'Pay' }, { type: 'cancel' }] }, function (id) {
+        document.title = 'popup:' + id;
+      });
+    });
+    W.CloudStorage.getKeys(function (e, keys) { window.__keys = e || JSON.stringify(keys); });
+    document.title = JSON.stringify({ name: u.first_name, bg: W.themeParams.bg_color, scheme: W.colorScheme, own: !!(window.Secretgram && window.Secretgram.WebApp === W), query: W.initDataUnsafe.query_id });
+  }
+  start();
+</script>
+</body>
+</html>

@@ -58,6 +58,7 @@ pub mod stories;
 pub mod topics;
 pub mod username;
 pub mod wallpaper;
+pub mod webapp;
 
 pub use requests::GroupStatus;
 pub use tree_core::storage::messages::StoredMessage;
@@ -314,6 +315,10 @@ pub enum Event {
     /// `deleted`, `viewed` or `reaction` (an own story, `owner` is this
     /// account) or `reply`. `notify`: a new story the user did not mute.
     Story { group: Vec<u8>, owner: String, id: String, kind: String, notify: bool },
+    /// Mini apps (`webapp.rs`): on a bot's device, what a person sent it
+    /// from a mini app (sendData, write access); on a person's device, a
+    /// bot's setUserEmojiStatus this person allowed.
+    WebApp { group: Vec<u8>, from: MemberId, msg: webapp::WebAppMsg },
 }
 
 /// Recovery as the server has it (PROTOCOL.md 8.6).
@@ -1694,6 +1699,7 @@ impl Session {
             }
             // Only keeps a bot's ratchet in reach (`bots.rs`): nothing to do.
             Some(Payload::LaneTick) => {}
+            Some(Payload::WebApp(m)) => self.on_webapp(gid, from, m, events)?,
             Some(
                 p @ (Payload::Story(_)
                 | Payload::StoryDelete { .. }

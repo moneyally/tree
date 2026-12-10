@@ -33,6 +33,7 @@ pub mod attachments;
 pub mod auth;
 pub mod bot_api;
 pub mod bots;
+pub mod calls;
 pub mod commits;
 pub mod config;
 pub mod error;
@@ -343,6 +344,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/bots/{id}/token/{action}", post(bots::token))
         .route("/v1/bots/{id}/stop", post(bots::stop))
         .route("/v1/bots/{id}/chats/{chat}", get(bot_api::chat_view))
+        .route("/v1/calls/ice", get(calls::ice_servers))
+        .route("/v1/calls/sfu", post(calls::sfu))
         .route("/v1/relay", get(relay::status))
         .route("/v1/relay/gif/search", post(relay::gif_search))
         .route("/v1/relay/gif/media/{id}", get(relay::gif_media))

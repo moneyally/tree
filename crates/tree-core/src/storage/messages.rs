@@ -245,6 +245,20 @@ impl Client<StoredProvider> {
         rows.collect::<Result<Vec<_>, _>>().map_err(storage_err)
     }
 
+    /// Messages of one kind across all groups (e.g. "call" lines for the
+    /// call log), newest first, at most `limit`, deleted ones left out.
+    pub fn messages_of_kind(&self, kind: &str, limit: u32) -> Result<Vec<StoredMessage>, TreeError> {
+        let mut stmt = self
+            .conn()
+            .prepare(&format!(
+                "SELECT {COLS} FROM tree_messages WHERE deleted = 0 AND kind = ?1 \
+                 ORDER BY received_at DESC, seq DESC LIMIT ?2"
+            ))
+            .map_err(storage_err)?;
+        let rows = stmt.query_map(params![kind, limit], from_row).map_err(storage_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(storage_err)
+    }
+
     /// Removes messages whose expiry has passed (disappearing messages).
     /// Returns how many.
     pub fn purge_expired_messages(&self, now: i64) -> Result<usize, TreeError> {

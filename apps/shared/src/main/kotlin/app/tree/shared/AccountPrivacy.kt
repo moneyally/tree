@@ -32,7 +32,7 @@ class AccountPrivacy internal constructor(private val model: AppModel) {
 
     suspend fun load() {
         val p = model.call { it.myProfile() }
-        val rules = model.call { s -> KINDS.associateWith { s.privacyRule(it) } } ?: emptyMap()
+        val rules = model.call { s -> (KINDS + HIDDEN_KINDS).associateWith { s.privacyRule(it) } } ?: emptyMap()
         val ttl = model.call { it.defaultTtl() }
         val recent = model.call { it.searchRecent() } ?: emptyList()
         _state.update { Ui(p, rules, ttl, recent) }
@@ -124,7 +124,10 @@ class AccountPrivacy internal constructor(private val model: AppModel) {
 
 
         /** Rules the engine supports, in the reference's order (PrivacySettingsActivity.updateRows:751-769). */
-        val KINDS = listOf("last_seen", "photo", "forwards", "messages", "birthday", "bio", "invites")
+        // PrivacySettingsActivity.java:755-756: Calls right after Forwarded Messages.
+        val KINDS = listOf("last_seen", "photo", "forwards", "calls", "messages", "birthday", "bio", "invites")
+        /** Loaded too, shown inside "Calls" (PrivacyControlActivity p2pRow). */
+        val HIDDEN_KINDS = listOf("p2p")
 
         /** `chat.disappearing` option for a number of seconds (`1d`, `7d`, or seconds). */
         fun ttlOption(seconds: Long): String = if (seconds % 86400 == 0L) "${seconds / 86400}d" else "$seconds"

@@ -38,11 +38,11 @@
 |---|---|---|---|
 | 탭 1 `MainTabsChats` = "Chats" (안 읽음 수 배지) | 탭 막대 높이 `MAIN_TABS_HEIGHT`=56dp, 바깥 여백 8dp, 최대 폭 328+16dp, 모서리 28dp, 유리 배경 | ✅ (우리 높이 66dp, 좌우 22dp, 모서리 33dp → 🟡 치수 다름) | `AppRoot.kt` `FloatingTabBar`, `Tab.CHATS` |
 | 탭 2 `MainTabsContacts` = "Contacts" | | ✅ | `Tab.CONTACTS` |
-| 탭 3 `Settings` 또는 `MainTabsCalls` = "Calls" (사용자가 통화 탭을 켜면 3번 자리가 통화) | `GroupCallShowInMainTabs` "Show Calls Tab", `HideCallTab` "Hide Call Tab" | 🟡 설정만 있음, 통화 탭 🔴 | `Tab.SETTINGS` |
+| 탭 3 `Settings` 또는 `MainTabsCalls` = "Calls" (사용자가 통화 탭을 켜면 3번 자리가 통화) | `GroupCallShowInMainTabs` "Show Calls Tab", `HideCallTab` "Hide Call Tab" | ✅ 통화 탭 켜면 설정 자리에 통화(MainTabsActivity.java:1111) | `Tab.CALLS`, `CallLogScreen` |
 | 탭 4 `MainTabsProfile` = "Profile" (내 사진 동그라미 32dp, 선택 시 테두리 1.33dp) | | 🟡 아이콘만(사진 아님) | `Tab.PROFILE` |
 | 대화 탭 길게 누르기 → 폴더 목록(`FilterAllChats` "All Chats" + 폴더) | 팝업 모서리 28dp, 그림자 6dp | ✅ (팝업 모양은 기본 메뉴) | `AppRoot.kt` `TabLongMenu` |
-| 연락처 탭 길게 → `NewContact` "New Contact", `VoipChatRecentCalls` "Recent calls" | | 🟡 새 연락처(QR·아이디) ✅, 최근 통화 ⛔ 통화 없음 | `AppRoot.kt` `TabLongMenu` |
-| 통화 탭 길게 → `GroupCallCreate2` "Create New Call", `HideCallTab` | | 🔴 | |
+| 연락처 탭 길게 → `NewContact` "New Contact", `VoipChatRecentCalls` "Recent calls" | | ✅ 새 연락처(QR·아이디), 최근 통화 | `AppRoot.kt` `TabLongMenu` |
+| 통화 탭 길게 → `GroupCallCreate2` "Create New Call", `HideCallTab` | | 🟡 `HideCallTab` ✅, 새 통화는 통화 기록 위 줄에서 | `TabLongMenu` |
 | 프로필 탭 길게 → 계정 목록 + `AddAccount` "Add Account" | 230×48 행, 사진 32(선택 1.33dp 테두리·0.833배), 이름 16sp, 팝업 모서리 28 (`MainTabsActivity.openAccountSelector` 622-750), 힌트 `SwitchAccountHint` 3번(1180-1207) | ✅ 계정 바꾸기·계정 추가·한도 시트(3개, 프리미엄 4개), 잠긴 계정은 잠금 문장 창 | `AccountsUi.kt` `AccountSelector`, `Accounts.kt` |
 
 ---
@@ -168,7 +168,7 @@
 | | `PrivacyLastSeen` "Last Seen & Online" | | ✅ 모두/연락처/아무도 + 예외, 값 `formatRulesString`(880-1010) "My Contacts (-1, +2)" | `PrivacySettingsBody` → 6장, `user.last_seen` + `account.rs` |
 | | `PrivacyProfilePhoto` "Profile Photo" | | ✅ + 예외 | `user.profile_photo_visibility` + `account.rs` |
 | | `PrivacyForwards` "Forwarded Messages" | | 🟡 행·화면 ✅, "아무도"로 고정(우리 전달은 보낸 사람 이름을 절대 안 붙임, `forward.rs`) | 6장 |
-| | `Calls` "Calls" | | 🔴 통화 없음(행 안 보임) | |
+| | `Calls` "Calls" | | ✅ 전달된 메시지 다음 (PrivacySettingsActivity.java:756) | `AccountPrivacy.KINDS` |
 | | `PrivacyVoiceMessages` "Voice Messages" | | 🔴 (기준은 프리미엄 기능, 행 안 보임) | |
 | | `PrivacyMessages` "Messages" | | 🟡 모두/내 연락처(`user.stranger_block`), "프리미엄 사용자도"·유료 💰 없음 | 6장 |
 | | `PrivacyBirthday` "Date of Birth" | | ✅ (기본 내 연락처) + 예외 | `account.rs` |
@@ -196,8 +196,8 @@
 |---|---|---|---|
 | LASTSEEN (0) | `LastSeenTitle` "Who can see your Last Seen time?" | `HideReadTime` "Hide Read Time" + `HideReadTimeInfo`; `PrivacyLastSeenPremium` "Subscribe to … Premium"; `CustomHelp` | ✅ 3단계 + 예외(보내기: 모든 멤버가 허락될 때만 `seen`; 보기: 대칭), Hide Read Time ✅(1:1만, `account.rs` `read_time_hidden`). 프리미엄 행 🔴, 대략 시간("최근") 🔴 |
 | INVITE (1) | `WhoCanAddMe` "Who can add me to group chats?" | `WhoCanAddMeInfo`, `CustomShareInfo` | ✅ 3단계 + Always/Never Allow(`requests.rs`) |
-| CALLS (2) | `WhoCanCallMe` "Who can call me?" | P2P 하위 화면(3) | 🔴 |
-| P2P (3) | `P2PEnabledWith` "Use peer-to-peer with" (`P2PEverybody`/`P2PContacts`/`P2PNobody`) | `PrivacyCallsP2PHelp`, `CustomP2PInfo` | 🔴 |
+| CALLS (2) | `WhoCanCallMe` "Who can call me?" | P2P 하위 화면(3) | ✅ `WhoCanCallMeInfo`, 예외 `AlwaysAllow`/`NeverAllow` + `CustomCallInfo`, `PrivacyP2PHeader` → `PrivacyP2P2` 줄 (PrivacyControlActivity.java:1582) |
+| P2P (3) | `P2PEnabledWith` "Use peer-to-peer with" (`P2PEverybody`/`P2PContacts`/`P2PNobody`) | `PrivacyCallsP2PHelp`, `CustomP2PInfo` | ✅ (기본값 내 연락처 — 기준 소스에 없음, 서버 기본값) |
 | PHOTO (4) | `PrivacyProfilePhotoTitle` "Who can see my profile photo?" | `SetPhotoForRest` "Set Public Photo" / `UpdatePhotoForRest` / `RemovePublicPhoto` + `PhotoForRestDescription` | 🟡 범위 3단계 + 예외 ✅(`profile.rs` `photo_allowed`), 공개용 다른 사진 🔴 |
 | FORWARDS (5) | `PrivacyForwardsTitle` "Who can add a link to my account when forwarding my messages?" | 미리보기 말풍선, `PrivacyForwardsInfo` | 🟡 화면·미리보기 ✅, "아무도" 고정(다른 칸 흐림) |
 | PHONE (6) / ADDED_BY_PHONE (7) | `PrivacyPhoneTitle`, `PrivacyPhoneTitle2` "Who can find me by my number?" | | ⛔ |
@@ -529,7 +529,7 @@
 | 항목 (키 = English) | 치수 | 우리 상태 | 우리 위치 |
 |---|---|---|---|
 | 뒤로, 사진 42dp(r=21, 주제 그룹은 r=16), 이름 18sp(유리 17.5), 아래 줄 14sp(유리 13.5): 접속/입력 중/멤버 수 | | ✅ 사진 42dp, 이름 17sp, 아래 13sp (🟡 1sp 차이) | `ChatScreen.kt` `ChatTopBar` |
-| 통화 단추(1:1) `Call`, `VideoCall` | | 🔴 | |
+| 통화 단추(1:1) `Call`, `VideoCall` | | ✅ 대화 머리 전화 단추, 프로필 전화·영상 / 그룹은 음성 채팅 | `ChatTopBar`, `ChatInfoScreen` |
 | 더보기: 알림 하위 메뉴(13장 팝업) | | 🟡 대화 정보에서 | `ChatInfoScreen` |
 | `Search` "Search" | | ✅ 둥근 검색 단추 | `ChatTopBar` |
 | `TranslateMessage` "Translate" | | 🔴 | |
@@ -552,7 +552,7 @@
 | 모르는 사람 막대: `ReportSpamAndLeave`/`ReportSpam`, `AddContact`, `BlockContact`, `ShareMyContactInfo` | 🟡 메시지 요청 카드(수락/거절/차단) | `RequestBanner` |
 | 실시간 위치 막대 | ✅ | `MediaCompose.kt` `LiveShareBar` |
 | 예약 메시지 막대/화면 `ScheduledMessages` | ✅ | `Organize.kt` `ScheduledBar` |
-| 그룹 통화 막대 | 🔴 | |
+| 그룹 통화 막대 | ✅ 음성 채팅·참가자 수·참여 | `GroupCallBarView` |
 | 번역 막대 | 🔴 | |
 | 주제 막대 | ✅ | `TopicBar` |
 
@@ -597,7 +597,7 @@
 | `MessageScheduleSend` "Send Now", `MessageScheduleEditTime` "Reschedule" (예약 화면) | msg_send, msg_calendar2 | 🟡 확인 필요 | `ScheduledBar` |
 | `StopLiveLocation` "Stop Sharing Location" | | ✅ 막대에서 | `LiveShareBar` |
 | `AddContactTitle`, `Call` (연락처·전화 메시지) | | 🔴 | |
-| `CallBack`, `CallMessageReportProblem` (통화 기록 메시지) | | 🔴 | |
+| `CallBack`, `CallMessageReportProblem` (통화 기록 메시지) | | 🟡 통화 줄(발신·수신·부재중·취소·거절·시간) + 다시 걸기 ✅, 평가는 통화 끝 화면에서만(서버에 안 보냄) | `CallLineView` |
 | `Retry` "Retry", `CancelSending` "Cancel sending" | msg_retry | ✅ | |
 | `Delete` "Delete" (대화상자: 나만/모두에게, 그룹 관리자는 `BanUser`, `ReportSpam`, 해당 사람 메시지 모두 지우기) | msg_delete | 🟡 모두에게서 삭제·관리자 삭제·나만 지우기(삭제 대화상자 "…에게서도 삭제" 체크) ✅, 한꺼번에 처리 🔴 | `MessageExtras.kt` `DeleteMessageDialog` |
 | `ReportChat` "Report" (사유 고르기 `ReportBottomSheet`) | msg_report | ✅ 사유 고르기(스팸·폭력·아동 학대·불법 약물·개인 정보·음란물·기타+설명) | `ReportDialog` |
@@ -925,7 +925,7 @@
 |---|---|---|---|
 | 제목 `Contacts`, 검색 `SearchContacts`, 정렬 단추 `AccDescrContactSorting` (`SortedByName`/`SortedByLastSeen`) | | ✅ 정렬 단추(다른 순서 아이콘), 기본 마지막 접속 순(SharedConfig.sortContactsByName=false), 기기에 저장 / 이름순 글자 구역 🔴 | `ContactsSort.kt`, `ContactsScreen` |
 | `InviteFriends` "Invite Friends" | 1CA5ED→1488E1 | 🔴 | |
-| `RecentCalls` "Recent calls" | 55CA47→27B434 | 🔴 | |
+| `RecentCalls` "Recent calls" | 55CA47→27B434 | ✅ | `ContactsScreen` |
 | (새 메시지 고르기에선) `NewGroup` "New Group", `NewChannel` "New Channel", `NewSecretChat` | | 🟡 FAB 메뉴로 | `ChatListScreen` |
 | 스토리 줄(연락처 위) + 길게 `NotificationsStoryMute`, `ShowInChats`, `Hide` | | 🔴 | |
 | 연락처 행(사진 46~50dp, 이름, 접속 상태) | | ✅ 이름·확인 배지·접속 상태(1:1 대화의 last seen, 온라인은 파랑) | `ContactsScreen` |
@@ -936,14 +936,25 @@
 | (우리만) 차단한 사람 섹션 + 차단 해제 | | ✅ | `ContactsScreen` |
 
 ## 43. 통화 탭 `CallLogActivity` (+ `VoIPFragment`, `GroupCallActivity`, `CreateGroupCallSheet`)
-| 항목 | 우리 상태 |
-|---|---|
-| 빈 화면 `MakeYourFirstCall` "Make your first call", `MakeYourFirstCallHint` | 🔴 (통화 전부 없음 — PARITY.md W8) |
-| `GroupCallCreate2` "Create New Call" (링크 `GroupCallCreatedLinkTitle`, `GroupCallCreatedLinkCopy/Share`, `GetQRCode`, `GroupCallCreatedLinkRevoke`) | 🔴 |
-| `GroupCallShowInMainTabs`/`HideCallTab`, `TapToHideCallsTab` | 🔴 |
-| 통화 목록(들어옴·나감·놓침, 시간), 길게 `Delete`, `DeleteAllCalls`, `DeleteCallsForEveryone` | 🔴 |
-| 1:1 통화 화면(음성·영상·화면 공유·마이크·스피커·종료, 암호 이모지 4개), 통화 후 평가 `VoIPFeedbackActivity` | 🔴 |
-| 그룹 통화·라이브(참가자 격자, 말하기, 손들기, 녹화, 초대) | 🔴 |
+설계: `docs/PROTOCOL.md` 8.18 (신호는 MLS 메시지, 미디어는 WebRTC DTLS-SRTP 위 SFrame, 키는 MLS exporter, 서버·중계는 키를 모름), `docs/THREAT_MODEL.md` "Calls".
+| 항목 | 우리 상태 | 우리 위치 |
+|---|---|---|
+| 빈 화면 `MakeYourFirstCall` "Make your first call", `MakeYourFirstCallHint` | ✅ (그림 110dp 자리는 Material 아이콘, 숫자는 우리 메시 한도 8 — 기준 100) | `CallLogScreen` |
+| `GroupCallCreate2` "Create New Call" → 통화 링크(`GroupCallCreatedLinkTitle/Text/Copy`, `GetQRCode`, `GroupCallCreatedLinkJoinOr`, `GroupCallCreatedLinkJoinText` "Open Call >") | ✅ 링크 = 대화 초대 링크(`tree://call/…`), 들어오면 MLS 그룹에 먼저 들어간 뒤 통화 참여. 공유(`GroupCallCreatedLinkShare`)는 복사로 대신 | `CallLinkSheet`, `create_call_link` |
+| `GroupCallShowInMainTabs`/`HideCallTab`, `TapToHideCallsTab` | ✅ (기기에 저장, 힌트는 처음 한 번) | `Calls.setShowTab`, `CallLogScreen` |
+| 통화 목록(들어옴·나감·놓침 빨강, 같은 사람·같은 종류 묶음 "(n)", 시간, 오른쪽 다시 걸기), 길게 선택 `Delete`, `DeleteAllCalls`, `DeleteCallsForEveryone` | ✅ | `call_log`, `delete_calls`(+`forget`) |
+| 1:1 통화 화면: 그라데이션(파랑·보라 → 연결되면 초록, 실패 주황), 뒤로, 이모지 4개(25dp), 사진 135dp, 이름 28, 상태(요청·기다림·벨·키 교환·연결·시간·다시 연결·통화 중·실패·종료), 받기/거절(60dp), 스피커·영상·음소거·종료(52dp, 글자 11) | ✅ (움직이는 물결·눈 효과 없음) | `VoipScreen` |
+| 암호 이모지 4개: 누르면 크게 + `VoipCallEncryptionEndToEnd` + `CallEmojiKeyTooltip` + `VoipHideEmoji` | ✅ (MLS exporter → 기준 `emojifyForCall` 333개 목록) | `EmojiKeyPanel`, `calls.rs` `emojify` |
+| 상대 마이크 꺼짐 `VoipUserMicrophoneIsOff`, 거절됨 `CallNotAvailable`, 받은 영상 전체 화면 + 내 영상 작은 창 | ✅ | |
+| 화면 공유(1:1) `VoipVideoScreenSharing` | 🟡 그룹 화면에만 단추, PC만 | |
+| 통화 후 평가 `VoipRateCallTitle` 별 5개 | ✅ 기기에만 저장(기준 앱은 자기 서버로 보냄 — 우리는 안 보냄) | `RateCall`, `rate_call` |
+| 그룹 통화: 어두운 화면(voipgroup 색), 참가자(46dp, 말하는 중 초록·듣는 중 파랑·나·손 든 사람), 멤버 초대, 카메라·화면 공유·큰 음소거 단추(음소거 해제/말하는 중/음소거됨/기다리는 중)·나가기(+ 끝내기), 관리자 음소거·말하기 허용, 손들기, `ConferenceEncrypted` 이모지, 메뉴(새 참가자 음소거, 녹음, 초대 링크, 끝내기) | ✅ 중계 서버(SFU) 있으면 1000명, 없으면 메시 8명 | `GroupCallScreen`, `crates/tree-sfu` |
+| 녹음 `VoipGroupRecordCall`/`VoipGroupRecording`, 라이브(채널 음성 채팅, 새 참가자 음소거 `VoipGroupOnlyAdminsCanSpeak`) | ✅ 녹음은 녹음하는 사람 기기에만 WAV(서버 안 거침), 라이브는 채널 관리자가 시작 / 영상 녹화·예약 음성 채팅 🔴 | `set_call_recording`, `set_call_muted_new` |
+| 통화 서비스 메시지(통화 줄, "음성 채팅을 시작/끝냈습니다 (시간)") | ✅ | `CallLineView`, `groupCallLine` |
+| 엔진 테스트: 울림·받기·거절·통화 중·부재중·끊기·다른 기기에서 받음·그룹(3명)·키(epoch마다 바뀜)·서버가 SDP를 못 봄·TURN 자격·중계·녹음 표시·라이브·통화 링크·평가 | ✅ `cargo test -p tree-client --test calls` (7) | |
+| 미디어: 같은 기계 두 피어 실제 연결(ICE·DTLS-SRTP)·SFrame 오디오·H.264 영상·다른 키는 못 들음·녹음 파일, 중계 서버로 3명 오디오·영상 | ✅ `cargo test -p tree-call` (4+4), `tree-sfu` (1), `tree-client --test calls` 중계 끝까지(서버 토큰 → 중계 HTTP → 연결) | |
+| 안드로이드 마이크·스피커(AudioRecord VOICE_COMMUNICATION + 에코 제거), 카메라(Camera2 → RGBA, 전면/후면 전환) | 🟡 코드만(SDK 없어 미빌드) | `AndroidCallDevices.kt` |
+| PC 카메라 | 🟡 JDK에 카메라 API 없음 → 시험 무늬 카메라 | `DesktopCallDevices.kt` |
 
 ## 44. 새 그룹·새 채널 만들기
 | 단계 (키 = English) | 우리 상태 | 우리 위치 |

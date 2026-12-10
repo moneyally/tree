@@ -63,3 +63,16 @@ client's `BotWebViewContainer.java` (GPL-2.0-or-later); the code here is our
 own. The page-side script `apps/ui/src/main/resources/webapp/bridge.js` is our
 own implementation of the documented Mini Apps API, not the reference
 service's script.
+
+## Calls (docs/PROTOCOL.md 8.18)
+
+| Component | License |
+| --- | --- |
+| str0m 0.26 (WebRTC: ICE, DTLS-SRTP, RTP) with the str0m-openssl backend | MIT OR Apache-2.0 |
+| OpenSSL (vendored, DTLS and SRTP; already used for SQLCipher) | Apache-2.0 |
+| sframe 2.1 (SFrame, RFC 9605) | MIT OR Apache-2.0 |
+| turn-client-proto 0.8, stun-proto 2 (TURN / STUN) | MIT OR Apache-2.0 |
+| libopus 1.3 via audiopus_sys 0.2 (built from source) | BSD-3-Clause (libopus), ISC (binding) |
+| Cisco OpenH264 via openh264 0.9 (built from source) | BSD-2-Clause. **H.264 patents:** Cisco pays the MPEG LA royalty only for its own downloaded binary; a build from source (as here) is not covered — 변호사 확인 필요 before shipping video, or download Cisco's binary at run time (the crate's `libloading` feature) |
+| Call-key emoji list: the 333 Unicode emoji of the reference messenger's `EncryptionKeyEmojifier.java` (GPL-2.0), and its mapping | GPL-2.0 source, ported values (Unicode characters); 변호사 확인 필요 |
+| coturn (deployed separately, `deploy/coturn/`) | BSD-3-Clause |

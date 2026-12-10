@@ -114,6 +114,7 @@ object Format {
         m.kind == "location" -> "📍 위치"
         m.kind == "event" -> "📅 일정" + (m.text?.let { ": $it" } ?: "")
         m.kind == "welcome" -> m.text ?: "환영합니다"
+        m.kind == "call" -> parseCallLine(m.text)?.let { if (it.conf) "📞 " + t("음성 채팅", "Voice Chat") else "📞 " + t("통화", "Call") + if (it.duration > 0) " (${callDuration(it.duration)})" else "" } ?: ""
         // Reference ActionMigrateFromGroup.
         m.kind == "migrated" -> t("이 그룹이 슈퍼그룹으로 바뀌었습니다", "This group was upgraded to a supergroup")
         m.kind == "left" -> "${m.who ?: "멤버"}님이 나갔습니다"

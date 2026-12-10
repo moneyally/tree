@@ -587,5 +587,7 @@ fn print_event(ev: &Event) {
         Event::CommunityMemberAdded { group, member, .. } => println!("[{}] added {} at its request (community)", &hex(group)[..8], &member.to_hex()[..8]),
         Event::CallbackQuery { group, from, data, .. } => println!("[{}] {} pressed button {data}", &hex(group)[..8], &from.to_hex()[..8]),
         Event::CallbackAnswer { group, text, .. } => println!("[{}] the bot answered: {}", &hex(group)[..8], text.as_deref().unwrap_or("(nothing)")),
+        // Newer events (calls, stories, mini apps, ...) the command line does not show.
+        other => println!("{other:?}"),
     }
 }

@@ -169,6 +169,29 @@ impl Group {
         self.member_list().to_vec()
     }
 
+    /// The MLS leaf index of each current member (RFC 9420 §7.8), as
+    /// SFrame's MLS key ids use it (RFC 9605 §5.2; docs/PROTOCOL.md 8.18).
+    pub fn leaf_indices(&self) -> Vec<(u32, MemberId)> {
+        self.mls.members().map(|m| (m.index.u32(), MemberId::of(&m.signature_key))).collect()
+    }
+
+    /// This device's own leaf index.
+    pub fn own_leaf_index(&self) -> u32 {
+        self.mls.own_leaf_index().u32()
+    }
+
+    /// The MLS exporter of the current epoch (RFC 9420 §8.5):
+    /// `MLS-Exporter(label, context, len)`. Every member of the epoch
+    /// derives the same secret; nobody else can. Used for call media keys
+    /// (SFrame, RFC 9605 §5.2) and the call's emoji fingerprint.
+    pub fn export_secret<P: OpenMlsProvider>(&self, me: &Client<P>, label: &str, context: &[u8], len: usize) -> Result<Zeroizing<Vec<u8>>, TreeError> {
+        if label.starts_with("tree/envelope") {
+            // The envelope key stays inside this module.
+            return Err(TreeError::Rejected("reserved exporter label".into()));
+        }
+        Ok(Zeroizing::new(self.mls.export_secret(me.provider.crypto(), label, context, len).map_err(group_err)?))
+    }
+
     /// [`Group::members`], computed once per epoch.
     fn member_list(&self) -> std::sync::Arc<Vec<MemberId>> {
         let epoch = self.epoch();

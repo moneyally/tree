@@ -17,6 +17,7 @@ mod link_preview;
 mod recovery_password;
 mod passkeys;
 mod bots;
+mod calls;
 mod device;
 mod groups;
 mod public;
@@ -29,6 +30,7 @@ pub use account::*;
 mod rights;
 mod webapp;
 pub use bots::*;
+pub use calls::*;
 pub use groups::*;
 pub use public::*;
 pub use rich_media::*;
@@ -390,6 +392,17 @@ pub enum TreeEvent {
     /// Mini apps: a bot's emoji status this person allowed it to set
     /// (`kind` "emoji_status", `json` {emoji, until}); others for bots.
     WebApp { group: String, from: String, kind: String, json: String },
+    /// A call rings on this device: show the incoming call screen.
+    CallIncoming { group: String, call: String, from: String, video: bool },
+    /// The callee device `by` answered: the media engine makes the offer to it.
+    CallAccepted { group: String, call: String, by: String },
+    /// For the media engine (`CallEngine::signal`): `kind` offer / answer / ice.
+    CallSignal { group: String, call: String, from: String, kind: String, data: String },
+    CallParticipant { group: String, call: String, member: String, joined: bool },
+    /// Read `active_call` / `group_call` again.
+    CallChanged { group: String, call: String },
+    GroupCallStarted { group: String, call: String, by: String },
+    CallLogChanged,
 }
 
 fn ids(v: Vec<MemberId>) -> Vec<String> {
@@ -429,6 +442,13 @@ impl From<Event> for TreeEvent {
                 let v = serde_json::to_value(&msg).unwrap_or_default();
                 TreeEvent::WebApp { group: h(group), from: from.to_hex(), kind: v["w"].as_str().unwrap_or("").to_string(), json: v.to_string() }
             }
+            Event::CallIncoming { group, call, from, video } => TreeEvent::CallIncoming { group: h(group), call, from: from.to_hex(), video },
+            Event::CallAccepted { group, call, by } => TreeEvent::CallAccepted { group: h(group), call, by: by.to_hex() },
+            Event::CallSignal { group, call, from, kind, data } => TreeEvent::CallSignal { group: h(group), call, from: from.to_hex(), kind, data },
+            Event::CallParticipant { group, call, member, joined } => TreeEvent::CallParticipant { group: h(group), call, member: member.to_hex(), joined },
+            Event::CallChanged { group, call } => TreeEvent::CallChanged { group: h(group), call },
+            Event::GroupCallStarted { group, call, by } => TreeEvent::GroupCallStarted { group: h(group), call, by: by.to_hex() },
+            Event::CallLogChanged => TreeEvent::CallLogChanged,
             Event::Edited { group, id, from, text } => TreeEvent::Edited { group: h(group), id, from: from.to_hex(), text },
             Event::Deleted { group, id, from } => TreeEvent::Deleted { group: h(group), id, from: from.to_hex() },
             Event::Reaction { group, id, from, emoji, remove } => TreeEvent::Reaction { group: h(group), id, from: from.to_hex(), emoji, remove },
@@ -695,6 +715,7 @@ pub struct Reaction {
 
 impl From<tree_client::StoredMessage> for Message {
     fn from(m: tree_client::StoredMessage) -> Self {
+        let call_line = if m.kind == "call" { m.data.as_deref().and_then(|d| String::from_utf8(d.to_vec()).ok()) } else { None };
         let meta = tree_client::organize::message_meta(&m);
         let file = (m.kind == "file")
             .then(|| m.data.as_deref().and_then(|d| serde_json::from_slice::<FileInfo>(d).ok()))
@@ -727,7 +748,8 @@ impl From<tree_client::StoredMessage> for Message {
             sender: m.sender,
             received_at: m.received_at,
             kind: m.kind,
-            text: m.text,
+            // A call line (`calls.rs`) carries its JSON (`CallLine`) as the text.
+            text: call_line.or(m.text),
             edited: m.edited_at.is_some(),
             deleted: m.deleted,
             expires_at: m.expires_at,

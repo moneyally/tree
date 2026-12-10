@@ -12,6 +12,7 @@ pub mod api;
 pub mod bot_api;
 pub mod bot_kit;
 pub mod bots;
+pub mod calls;
 pub mod channel;
 pub mod checklist;
 pub mod manage;
@@ -319,6 +320,22 @@ pub enum Event {
     /// from a mini app (sendData, write access); on a person's device, a
     /// bot's setUserEmojiStatus this person allowed.
     WebApp { group: Vec<u8>, from: MemberId, msg: webapp::WebAppMsg },
+    /// A call rings on this device (`calls.rs`): show the incoming call screen.
+    CallIncoming { group: Vec<u8>, call: String, from: MemberId, video: bool },
+    /// The callee device `by` answered this device's call: make the offer.
+    CallAccepted { group: Vec<u8>, call: String, by: MemberId },
+    /// An SDP offer / answer or an ICE candidate (`kind` "offer", "answer",
+    /// "ice") from `from`, for the media engine.
+    CallSignal { group: Vec<u8>, call: String, from: MemberId, kind: String, data: String },
+    /// A participant joined or left the group call this device is in.
+    CallParticipant { group: Vec<u8>, call: String, member: MemberId, joined: bool },
+    /// The call's state changed: read [`Session::active_call`] (or
+    /// [`Session::group_call`]) again.
+    CallChanged { group: Vec<u8>, call: String },
+    /// A member started a group call in this chat.
+    GroupCallStarted { group: Vec<u8>, call: String, by: MemberId },
+    /// Call lines were removed by the other side ("Delete for everyone").
+    CallLogChanged,
 }
 
 /// Recovery as the server has it (PROTOCOL.md 8.6).
@@ -1698,6 +1715,7 @@ impl Session {
                 self.on_bot_kit(gid, from, p, franking, events)?
             }
             // Only keeps a bot's ratchet in reach (`bots.rs`): nothing to do.
+            Some(Payload::Call { c, op }) => self.on_call(gid, from, c, op, events)?,
             Some(Payload::LaneTick) => {}
             Some(Payload::WebApp(m)) => self.on_webapp(gid, from, m, events)?,
             Some(

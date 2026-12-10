@@ -35,6 +35,9 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.AlternateEmail
@@ -199,6 +202,9 @@ fun ContactsScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
                 SettingsRow(t("QR로 친구 추가", "Add friend by QR"), null, Icons.Rounded.QrCodeScanner, TreeColors.TileBlue, onClick = { nav.push(Route.Scan(CodeKind.USERNAME)) }, trailing = null)
                 RowDivider()
                 SettingsRow(t("아이디로 찾기", "Find by username"), null, Icons.Rounded.PersonAdd, TreeColors.TileGreen, onClick = { byName = true }, trailing = null)
+                RowDivider()
+                // ContactsAdapter.java:594: "Recent Calls", green tile (0xFF55CA47 -> 0xFF27B434).
+                SettingsRow(t("최근 통화", "Recent Calls"), null, androidx.compose.material.icons.Icons.Rounded.Call, TreeColors.TileGreen, onClick = { nav.push(Route.CallLog) }, trailing = null)
             }
         }
         val active = list.filter { !it.blocked }
@@ -313,6 +319,16 @@ fun ChatInfoScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
             InfoAction(Icons.Rounded.ChatBubble, t("메시지", "Message"), Modifier.weight(1f)) { nav.pop() }
             InfoAction(if (chat.muted) Icons.Rounded.Notifications else Icons.Rounded.NotificationsOff, if (chat.muted) t("알림 켜기", "Unmute") else t("알림 끄기", "Mute"), Modifier.weight(1f)) {
                 if (chat.muted) scope.launch { model.unmute(chat.id) } else muting = true
+            }
+            // ProfileActivity action row: Call and Video for a person, Voice Chat for a group.
+            if (chat.status != "request" && !chat.channel) {
+                val callScope = rememberCoroutineScope()
+                if (chat.peer != null) {
+                    InfoAction(Icons.Rounded.Call, t("전화", "Call"), Modifier.weight(1f)) { callScope.launch { if (model.calls.start(chat.id, false) != null) nav.push(Route.Call) } }
+                    InfoAction(Icons.Rounded.Videocam, t("영상", "Video"), Modifier.weight(1f)) { callScope.launch { if (model.calls.start(chat.id, true) != null) nav.push(Route.Call) } }
+                } else if (chat.others > 0) {
+                    InfoAction(Icons.Rounded.RecordVoiceOver, t("음성 채팅", "Voice Chat"), Modifier.weight(1f)) { callScope.launch { if (model.calls.start(chat.id, false) != null) nav.push(Route.GroupCall) } }
+                }
             }
             InfoAction(Icons.Rounded.Search, t("검색", "Search"), Modifier.weight(1f)) { nav.pop(); nav.push(Route.ChatSearch(chat.id)) }
             InfoAction(Icons.AutoMirrored.Rounded.Logout, t("나가기", "Leave"), Modifier.weight(1f)) { leaving = true }

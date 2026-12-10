@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Settings
@@ -90,6 +92,12 @@ sealed class Route {
     data class Stickers(val page: String = "stickers") : Route()
     /** Account and privacy screens (AccountScreens.kt): `rule:<kind>`, `blocked`, `autodelete`, `ttlchats:<s>`, `username`. */
     data class Account(val page: String) : Route()
+    /** The 1:1 call screen (VoIPFragment, CallScreens.kt). */
+    data object Call : Route()
+    /** The call log (CallLogActivity), from Contacts' "Recent Calls". */
+    data object CallLog : Route()
+    /** The group call screen (GroupCallActivity). */
+    data object GroupCall : Route()
     /** Stories (StoriesUi.kt): `view:<owner>`, `item:<owner>/<id>`, `new`, `new:<channel>`, `archive`, `posts:<owner>`, `close`, `hidefrom`. */
     data class Story(val page: String) : Route()
 }
@@ -97,6 +105,8 @@ sealed class Route {
 enum class Tab(val ko: String, val en: String, val on: ImageVector, val off: ImageVector) {
     CHATS("대화", "Chats", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline),
     CONTACTS("연락처", "Contacts", Icons.Rounded.Person, Icons.Outlined.PersonOutline),
+    /** Shown instead of Settings while "Show Calls Tab" is on (MainTabsActivity.java:1111-1114). */
+    CALLS("통화", "Calls", Icons.Rounded.Call, Icons.Outlined.Call),
     SETTINGS("설정", "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
     PROFILE("프로필", "Profile", Icons.Rounded.AccountCircle, Icons.Outlined.AccountCircle),
 }
@@ -192,6 +202,9 @@ private fun Signed(model: AppModel, platform: TreePlatform, nav: TreeNav, state:
 /** The screen for one place in the stack. */
 @Composable
 private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState, top: Route) {
+    // An incoming call opens the call screen (VoIPService -> VoIPFragment).
+    val ringing = model.calls.state.collectAsState().value.call?.takeIf { it.state == "incoming" }
+    LaunchedEffect(ringing?.id) { if (ringing != null && nav.top != Route.Call) nav.push(Route.Call) }
     when (top) {
         is Route.Home -> HomeTabs(model, platform, nav, state)
         is Route.Chat -> state.chats.firstOrNull { it.id == top.id }?.let { ChatScreen(model, platform, nav, state, it) }
@@ -210,6 +223,9 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
         is Route.FolderEdit -> FolderEditScreen(model, nav, state, top.name)
         is Route.Stickers -> StickersScreen(model, platform, nav, state, top.page)
         is Route.Account -> AccountScreen(model, platform, nav, state, top.page)
+        is Route.Call -> VoipScreen(model, platform, nav, state)
+        is Route.CallLog -> CallLogScreen(model, platform, nav, state, inTab = false)
+        is Route.GroupCall -> GroupCallScreen(model, platform, nav, state)
         is Route.Story -> StoryRoute(model, platform, nav, state, top.page)
         is Route.NewGroup -> GroupCreateFlow(model, platform, nav, state)
         is Route.NewChannel -> ChannelCreateFlow(model, platform, nav, state)
@@ -225,11 +241,13 @@ private fun RouteContent(model: AppModel, platform: TreePlatform, nav: TreeNav, 
 
 @Composable
 private fun HomeTabs(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiState) {
+    LaunchedEffect(state.account) { model.calls.loadSettings() }
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         when (nav.tab) {
             Tab.CHATS -> ChatListScreen(model, platform, nav, state)
             Tab.CONTACTS -> ContactsScreen(model, platform, nav, state)
             Tab.SETTINGS -> SettingsHome(model, platform, nav, state)
+            Tab.CALLS -> CallLogScreen(model, platform, nav, state, inTab = true)
             Tab.PROFILE -> ProfileScreen(model, platform, nav, state)
         }
         // The reference app's 60 dp fade under the tabs (MainTabsActivity fadeView): lists end softly instead of showing through.
@@ -277,14 +295,15 @@ private fun FloatingTabBar(model: AppModel, platform: TreePlatform, nav: TreeNav
             .padding(horizontal = 4.33.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tab.entries.forEach { tab ->
+        val callsTab = model.calls.state.collectAsState().value.showTab
+        Tab.entries.filter { if (callsTab) it != Tab.SETTINGS else it != Tab.CALLS }.forEach { tab ->
             val selected = nav.tab == tab
             var menu by remember { mutableStateOf(false) }
             Box(
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
                     .background(if (selected) selIcon.copy(alpha = 0.09f) else androidx.compose.ui.graphics.Color.Transparent)
                     // Long press (MainTabsActivity.java:335-338): chats → folders, contacts → its menu.
-                    .combinedClickable(onClick = { nav.tab = tab; nav.home() }, onLongClick = { if (tab == Tab.CHATS || tab == Tab.CONTACTS || tab == Tab.PROFILE) menu = true }),
+                    .combinedClickable(onClick = { nav.tab = tab; nav.home() }, onLongClick = { if (tab == Tab.CHATS || tab == Tab.CONTACTS || tab == Tab.PROFILE || tab == Tab.CALLS) menu = true }),
             ) {
                 TabLongMenu(model, nav, state, tab, menu) { menu = false }
                 if (tab == Tab.PROFILE) Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp)) { Avatar(state.name, state.account, 22.dp, image = myPhoto) }
@@ -330,8 +349,18 @@ private fun TabLongMenu(model: AppModel, nav: TreeNav, state: UiState, tab: Tab,
                     })
                 }
             }
-            Tab.CONTACTS -> androidx.compose.material3.DropdownMenuItem({ Text(t("새 연락처", "New Contact")) }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.PersonAdd, null) }, onClick = {
-                onDismiss(); nav.push(Route.Scan(CodeKind.USERNAME))
+            Tab.CONTACTS -> {
+                androidx.compose.material3.DropdownMenuItem({ Text(t("새 연락처", "New Contact")) }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.PersonAdd, null) }, onClick = {
+                    onDismiss(); nav.push(Route.Scan(CodeKind.USERNAME))
+                })
+                // VoipChatRecentCalls (openContactsSelector).
+                androidx.compose.material3.DropdownMenuItem({ Text(t("최근 통화", "Recent calls")) }, leadingIcon = { Icon(Icons.Rounded.Call, null) }, onClick = {
+                    onDismiss(); nav.push(Route.CallLog)
+                })
+            }
+            // openCallsSelector (MainTabsActivity.java:456-470).
+            Tab.CALLS -> androidx.compose.material3.DropdownMenuItem({ Text(t("통화 탭 숨기기", "Hide Call Tab")) }, onClick = {
+                onDismiss(); model.calls.setShowTab(false); nav.tab = Tab.CHATS
             })
             else -> {}
         }

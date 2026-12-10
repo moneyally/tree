@@ -27,6 +27,10 @@ hpke-rs = { version = "0.7", features = ["rustcrypto"] }
 aes-gcm = "0.10"
 
 [dev-dependencies]
+# Calls: the media engine and the group call relay, end to end in tests/calls.rs.
+tree-call = { path = "../tree-call" }
+tree-sfu = { path = "../tree-sfu" }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 # A software WebAuthn authenticator for the passkey tests.
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
 tree-server = { path = "../tree-server" }

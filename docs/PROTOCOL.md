@@ -2271,6 +2271,161 @@ story, its caption, who viewed it or reacted, or which messages are views.
 Hiding the fan-out (cover traffic) is out of scope at this stage
 (section 11).
 
+### 8.18 Voice and video calls
+
+1:1 calls in a 1:1 chat and group calls ("voice chats") in a group, voice
+and video, end-to-end encrypted. Reference behaviour: `VoIPService`,
+`VoIPFragment`, `GroupCallActivity`, `CallLogActivity` (see
+docs/PARITY_SCREENS.md 43). Code: `crates/tree-client/src/calls.rs`
+(signalling, state, keys, call log, privacy), `crates/tree-call`
+(media), `crates/tree-server/src/calls.rs` (relay credentials).
+
+**Stack (all standard, all libraries; nothing home-made).**
+
+| Layer | Standard | Library (built in this repository's container) |
+| --- | --- | --- |
+| Signalling | MLS application messages (RFC 9420) through the normal mailboxes | `tree-client` `Payload::Call` |
+| NAT traversal | ICE (RFC 8445), STUN (RFC 8489), TURN (RFC 8656) | str0m 0.26 (ICE agent), turn-client-proto 0.8, stun-proto 2 |
+| Transport security | DTLS-SRTP (RFC 5764), DTLS 1.2 | str0m with the **OpenSSL** backend (the same vendored OpenSSL SQLCipher already builds) |
+| End-to-end media encryption | SFrame (RFC 9605) AES_256_GCM_SHA512_128, keys from the MLS exporter (RFC 9420 §8.5, RFC 9605 §5.2) | sframe 2.1 (`rust-crypto`: RustCrypto AES-GCM, HKDF, SHA-512) |
+| Voice | Opus (RFC 6716, RFC 7587), 48 kHz mono, 20 ms | libopus 1.3 (audiopus_sys, built from source) |
+| Video | H.264 (RFC 6184) | Cisco OpenH264 (openh264 crate, built from source) |
+| Relay | TURN REST API credentials (draft-uberti-behave-turn-rest-00) | coturn (`deploy/coturn/`) |
+
+Why these: str0m is sans-I/O (deterministic tests, no async runtime, one
+thread per link) and can use OpenSSL's DTLS instead of a less reviewed one;
+webrtc-rs uses its own DTLS. libwebrtc through a JVM binding works on the
+desktop only and cannot take SFrame keys from Kotlin without native glue.
+So every platform uses the same Rust engine through UniFFI; only capture
+and playback are platform code (desktop: Java Sound and a test-pattern
+camera; Android: `AudioRecord`/`AudioTrack` with the platform echo
+canceller and Camera2 — written, **not compiled here: no Android SDK**).
+Size measured here (x86-64, unoptimised debug build): libopus 2.6 MB and OpenH264 2.8 MB of static archives before linking; the whole stripped `libtree_ffi.so` is 59 MB in that build (release builds are several times smaller; not measured here). The crates compile in this container with cmake and the vendored OpenSSL; no system library is needed.
+
+**Topology.** 1:1: one connection between the caller's device and the
+callee device that answered. Group calls: through the relay (`tree-sfu`)
+when the server names one (`GET /v1/calls/ice` says `sfu: true`; up to
+`MAX_PARTICIPANTS_SFU` = 1000), otherwise a mesh, one connection between
+every two participants, at most `MAX_PARTICIPANTS` = 8. The starter
+decides (`ring.sfu`) and everyone follows. Each frame is encrypted once and
+sent on every link.
+
+**The relay (SFU, `crates/tree-sfu`).** A separate service, not the API
+server. Each participant opens one WebRTC connection to it (the relay is
+ICE-lite; DTLS by OpenSSL through str0m) with one data channel `sframe`
+(RFC 8831, unordered, no retransmits) and sends `kind(1 byte: 0 audio, 1
+video) || SFrame ciphertext`; the relay copies each message to the other
+connections of the same room and nothing else: it holds no key, cannot
+decode a frame, stores nothing, logs no frame. Joining needs a token:
+`POST /v1/calls/sfu {room}` (signed) returns the relay URL and
+`<expiry>:<random>:<base64 HMAC-SHA256(SFU_SECRET, "tree-sfu-v1|" room "|"
+expiry "|" random)>` (1 hour); the device posts `{room, token, offer}` to
+`<url>/join` and gets the SDP answer. `room` = first 16 bytes of
+SHA-256("tree/sfu-room/v1" || call id), hex: the relay never learns the
+chat. Through the relay nobody can ask for a video keyframe, so senders
+make one every 2 s. Being our server, the relay sees participants' IP
+addresses (like the API server), but participants still never see each
+other's.
+
+**Live streams and recording.** A channel's call (admins start it) is a
+live stream: `ring.muted` makes new participants join muted by admin
+(listeners); admins switch it with `settings {muted}`
+(`VoipGroupAllCanSpeak` / `VoipGroupOnlyAdminsCanSpeak`) and unmute people
+(`mute {on: false}`), listeners raise a hand. Recording
+(`VoipGroupRecordCall`) happens on the recording participant's device:
+its engine writes what it plays plus its own microphone into a WAV file
+there; `state.rec` makes everyone show "Voice chat is being recorded". No
+server ever receives media to record.
+
+**Call links** (`GroupCallCreatedLink*`). A call link is an invite link of
+the chat (`invites.rs`, 30 days, 10,000 uses) written `tree://call/…`
+instead of `tree://join/…`: using it asks to join the chat; its admin's
+device adds the newcomer to the MLS group, and the app then joins the
+running call. A link alone never gives the call's keys: only the MLS
+group membership does. The "Create New Call" sheet shows the link, Copy,
+its QR code and "Open Call".
+
+**Rating.** The stars after a call stay on the device (`rate_call`); the
+reference sends them to its servers, Secretgram sends them nowhere.
+
+**Signalling** (`Payload::Call { c, op }`, `c` = 16 random bytes, hex):
+
+| op | from | meaning |
+| --- | --- | --- |
+| `ring {video, conf, p2p}` | caller | rings the 1:1 chat's other account (all its devices), or starts a group call (`conf`) |
+| `ringing` | callee device | it rings (the caller's screen goes from "Waiting" to "Ringing") |
+| `accept {p2p}` | callee device | answered; the caller makes the offer to that device; the callee's other devices stop ringing |
+| `decline {busy, why}` | callee device | declined, `busy` (in another call), or refused: `why` = `privacy` (the callee's "Who can call me?" rule) / `disabled` (`chat.calls` released) — the caller sees `CallNotAvailable` |
+| `hangup {reason, dur}` | either | `missed` (cancelled before an answer), `hangup`, `disconnect` |
+| `sdp {to, kind, sdp}`, `ice {to, cand}` | either | offer / answer / trickled candidate for one member; others ignore it |
+| `state {mic, cam, screen, hand}` | participant | for "X's microphone is off", the participant list, raised hands |
+| `join {video, mic}`, `leave`, `end {dur}` | group call | join; leave; end for everyone (admins, the starter, or the last one) |
+| `mute {member, on}` | admin | mutes a participant for everyone (it may raise its hand) |
+| `forget {ids}` | either | "Delete for everyone" in the call log: the other side removes those call lines |
+
+In a group call the newcomer offers to every participant it knows of; the
+others answer `join` with `state`, so the newcomer learns of everyone (no
+glare: the joiner always offers).
+
+**States and timeouts** as `VoIPService`: requesting → waiting → ringing
+(caller), incoming (callee) → exchanging keys → connecting → established
+(→ reconnecting) → ended / busy / failed. Ring timeout 90 s, receive 20 s,
+connect 30 s (`MessagesController.java:1591-1594`). A ring while another
+call goes on is answered `busy`. Every device writes the call line into the
+chat's history when the call ends (`kind = "call"`, id `call-<c>`): reason
+`missed`, `busy` (declined), `hangup`, `disconnect`, duration; the apps word
+it as the reference (`CallMessageOutgoing`, `…OutgoingMissed` "Cancelled
+Call", `…IncomingMissed` "Missed Call", `…IncomingDeclined` "Declined
+Call", with `(duration)`). Group calls write "started" / "ended (duration)"
+lines. The call log (`call_log`) is those lines of 1:1 chats, consecutive
+calls with one person and of one kind grouped (CallLogActivity.java:272).
+
+**Keys.** For call `c` in the chat's current epoch:
+
+```
+sframe_epoch_secret = MLS-Exporter("SFrame 1.0 Base Key", c, 32)
+KID  = (0 << 16) | (sender_leaf_index << 8) | (epoch mod 256)      RFC 9605 §5.2, E = S = 8
+key, salt = HKDF-SHA512 as RFC 9605 §4.4.2 under KID (sframe crate)
+emoji = emojifyForCall(MLS-Exporter("tree/call/emoji/v1", c, 32))  4 of the reference's 333
+```
+
+RFC 9605 §5.2 exports with an empty context; here the context is the call
+id, because each call restarts its SFrame counters and two calls in one
+epoch must never share a key. Only members of the epoch can compute either
+value: the server, the relay and anyone outside the chat cannot. When the
+epoch changes (someone joins or leaves the chat, a key refresh), every
+device derives the new key and sends under it; receivers keep the previous
+epoch's keys for the switch (`KEEP_EPOCHS` = 2). The emoji change with the
+epoch, as the reference says for its group calls
+(`ConferenceEncryptedInfo`). The DTLS fingerprints travel inside the
+MLS-protected SDP, so the transport hop is authenticated too.
+
+H.264 NAL units: the NAL header byte stays readable (it is SFrame
+metadata, authenticated) and the ciphertext gets emulation-prevention
+bytes, so standard RTP packetization still works (`codec.rs`).
+
+**Privacy.** "Who can call me?" (`PrivacyKind::Calls`, default Everybody)
+is checked by the callee's device: a refused caller gets `decline
+{why: privacy}` and no ring, no line. "Peer-to-Peer" (`PrivacyKind::P2p`,
+default My Contacts): a call connects directly only if both sides' rules
+allow the other (`ring.p2p` and `accept.p2p`); otherwise both offer only
+relay candidates, so neither learns the other's IP address. A blocked
+account cannot call. `chat.calls` (applied) lets a chat switch calls off.
+
+**Relay credentials.** `GET /v1/calls/ice` (signed) answers
+`{servers: [{urls}, {urls, username, credential}], ttl}` from `STUN_URLS`,
+`TURN_URLS`, `TURN_SECRET`, `TURN_TTL_SECS` (default 86400): username
+`<expiry>:<random id>`, credential `base64(HMAC-SHA1(TURN_SECRET,
+username))`, which coturn checks with `use-auth-secret`. The id is random,
+so the relay cannot tell accounts apart; it relays DTLS-SRTP packets whose
+payloads are SFrame ciphertext. Media never passes through the API server.
+
+**What the server sees:** that devices of a chat exchange messages at call
+times (the signalling, like any message: size-padded ciphertext). **What
+the relay sees:** the two IP addresses and ports, timing and packet sizes
+of the media, for calls that use it.
+
+
 ## 9. Security claims
 
 These are **claims with stated assumptions and reductions**, written so that

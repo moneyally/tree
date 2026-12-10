@@ -25,7 +25,7 @@ fun main() = application {
         val scope = rememberCoroutineScope()
         // Every account on this computer is its own encrypted profile and model (Accounts.kt);
         // the screens show the selected one, with a fresh screen stack after a switch.
-        val accounts = remember { Accounts(scope, java.io.File(profilePath()).parentFile) { m -> m.notifier = ::notify; m.accountNotifier = ::notifyFor } }
+        val accounts = remember { Accounts(scope, java.io.File(profilePath()).parentFile) { m -> m.notifier = ::notify; m.accountNotifier = ::notifyFor; m.calls.devices = DesktopCallDevices(); m.calls.recordDir = java.io.File(System.getProperty("user.home"), "Secretgram") } }
         val model by accounts.active.collectAsState()
         val state by model.state.collectAsState()
         // Out of screen captures where the system allows it

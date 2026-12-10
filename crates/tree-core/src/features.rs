@@ -659,6 +659,10 @@ pub fn standard_features() -> Vec<Feature> {
         feat("chat.polls", Chat, Applied, 3),
         feat("chat.forwarding", Chat, Applied, 3),
         feat("chat.export", Chat, Applied, 3),
+        // Voice and video calls (docs/PROTOCOL.md 8.18): 1:1 calls in a
+        // 1:1 chat, group calls in a group. Released: nobody in the chat
+        // can start one (the callee's "Calls" privacy rule still applies).
+        feat("chat.calls", Chat, Applied, 3),
         // Rich chats (Wave 2 part B, APP_PROTOCOL.md 8): sticker and custom
         // emoji packs, GIFs found through the server relay, location and
         // live location, events with replies, round video notes, and

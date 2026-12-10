@@ -28,6 +28,8 @@
 //! | `invites` | `user.group_add` (released = Everybody, contacts, nobody) | "never" declines an add by that account, "always" lets it past `user.group_add` (`requests.rs`) |
 //! | `messages` | `user.stranger_block` (Everybody / My Contacts, no exceptions) | `requests.rs` |
 //! | `forwards` | none: a forward never names its sender (`forward.rs`) | fixed Nobody |
+//! | `calls` | this module | a ring from a member the rule refuses is declined without ringing ("privacy", `calls.rs`) |
+//! | `p2p` | this module | a call connects directly only if both sides' rules allow the other; else relay only (`calls.rs`) |
 //!
 //! A group message reaches every member, so a group is "allowed" only if
 //! each other member is: an account the device cannot vouch for counts as
@@ -137,10 +139,15 @@ pub enum PrivacyKind {
     Invites,
     Messages,
     Forwards,
+    /// Who can call me (reference `PRIVACY_RULES_TYPE_CALLS`).
+    Calls,
+    /// Peer-to-Peer in calls (`PRIVACY_RULES_TYPE_P2P`): with whom a call
+    /// may connect directly; others go through the relay (`calls.rs`).
+    P2p,
 }
 
 impl PrivacyKind {
-    pub const ALL: [PrivacyKind; 7] = [Self::LastSeen, Self::Photo, Self::Forwards, Self::Messages, Self::Birthday, Self::Bio, Self::Invites];
+    pub const ALL: [PrivacyKind; 9] = [Self::LastSeen, Self::Photo, Self::Forwards, Self::Calls, Self::P2p, Self::Messages, Self::Birthday, Self::Bio, Self::Invites];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -151,6 +158,8 @@ impl PrivacyKind {
             Self::Invites => "invites",
             Self::Messages => "messages",
             Self::Forwards => "forwards",
+            Self::Calls => "calls",
+            Self::P2p => "p2p",
         }
     }
 
@@ -382,6 +391,11 @@ impl Session {
             // (`EditProfileBirthdayInfoContacts`, UserInfoActivity.java:377).
             PrivacyKind::Birthday => st.audience.unwrap_or(Audience::Contacts),
             PrivacyKind::Forwards => Audience::Nobody,
+            // Calls: the reference's default is Everybody (its server's
+            // default, not in the app source). P2P: My Contacts — the
+            // reference's FAQ default; its app source does not set it.
+            PrivacyKind::Calls => st.audience.unwrap_or(Audience::Everybody),
+            PrivacyKind::P2p => st.audience.unwrap_or(Audience::Contacts),
         };
         let (always, never) = if kind.has_exceptions() { (st.always, st.never) } else { (Vec::new(), Vec::new()) };
         Ok(PrivacyRule { audience, always, never })

@@ -24,6 +24,7 @@ class TreeApplication : Application() {
         Accounts(scope, filesDir) { m ->
             m.notifier = { title, text -> Notifier.show(this, title, text) }
             m.accountNotifier = { title, text, account -> Notifier.show(this, title, text, account) }
+            m.calls.devices = AndroidCallDevices(this)
         }
     }
 

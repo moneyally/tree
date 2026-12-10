@@ -36,7 +36,7 @@ Secretgram이 기준 앱과 다른 점(의도):
 | 마지막 접속·온라인 `PrivacyLastSeen` | ✅ | 모두·연락처·아무도 + 항상/안 함 예외 + 읽은 시간 숨기기(1:1) — `account.rs`. 대략 시간(최근·이번 주) 🔴 |
 | 프로필 사진 공개 `PrivacyProfilePhoto` | ✅ | 대화 상대·연락처·아무도 + 예외 |
 | 전달 시 내 이름 연결 `PrivacyForwards` | 🟡 | 화면 ✅, 우리 전달은 보낸 사람을 안 붙여서 "아무도" 고정 |
-| 통화 `PrivacyCalls` | 🔴 | 통화 자체가 없음(6장) |
+| 통화 `PrivacyCalls` | ✅ | `PrivacyKind::Calls`(받는 기기가 검사, 거절 시 벨 안 울림) + P2P(`PrivacyKind::P2p`, 둘 다 허용해야 직접 연결, 아니면 중계만) |
 | 그룹·채널에 초대 `GroupsAndChannels` | ✅ | user.group_add |
 | 음성 메시지 받기 `PrivacyVoiceMessages` | 🔴 | |
 | 메시지 받기(연락처만/유료) | 🟡 | 메시지 요청함·모르는 사람 막기 ✅, 유료 💰 |
@@ -189,9 +189,11 @@ Secretgram이 기준 앱과 다른 점(의도):
 
 | 항목 | 상태 | 메모 |
 |---|---|---|
-| 1:1 음성·영상 통화 `VideoCall` | 🔴 | 엔진에 없음. MLS에서 뽑은 키로 SRTP(표준) |
-| 그룹 통화·라이브 `GroupCall`, `LiveStream` | 🔴 | |
-| 화면 공유 | 🔴 | |
+| 1:1 음성·영상 통화 `VideoCall` | ✅ PC / 🟡 안드로이드(코드만, SDK 없어 미빌드) | `crates/tree-client/src/calls.rs`(신호·상태·키·기록), `crates/tree-call`(WebRTC: str0m+OpenSSL DTLS-SRTP, SFrame RFC 9605 키는 MLS exporter, Opus, H.264), PROTOCOL.md 8.18. 테스트 `tree-client --test calls`, `tree-call --test loopback`, PC `CallsTest` |
+| 그룹 통화 `GroupCall` | ✅ | 중계 서버 `crates/tree-sfu`(SFrame 암호문을 키 없이 전달, 1000명) 또는 메시 8명. 손들기·관리자 음소거·끝내기·통화 링크 |
+| 라이브 스트림 `LiveStream`·녹음 | 🟡 | 채널 음성 채팅(새 참가자 음소거·손들기), 녹음은 녹음하는 사람 기기에만. RTMP 송출·영상 녹화·예약 🔴 |
+| 화면 공유 | 🟡 | PC: `java.awt.Robot` 화면 → 영상. 안드로이드 MediaProjection 미작성 |
+| TURN 중계 자격 증명 | ✅ | `GET /v1/calls/ice`(coturn REST 방식 HMAC, 무작위 이름), `deploy/coturn/turnserver.conf`. 엔진 TURN 클라이언트 연결 코드 있음, 실제 coturn과는 이 컨테이너에서 미검증 |
 
 ## 7. 스토리 `Story*`
 

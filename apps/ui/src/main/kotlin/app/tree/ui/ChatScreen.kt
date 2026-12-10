@@ -47,6 +47,8 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
@@ -274,7 +276,15 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                 Column {
                     if (older == null || !Format.sameDay(older.receivedAt, m.receivedAt)) DaySeparator(m.receivedAt)
                     if (unreadAtOpen > 0 && i == unreadAtOpen - 1) UnreadLine()
-                    if (m.kind == "game_score") SystemLine(gameScoreLine(m.who?.let { state.names[it]?.ifBlank { state.name } } ?: t("누군가", "Someone"), m.text ?: "0", m.replyTo?.let { byId[it]?.text }))
+                    if (m.kind == "call") {
+                        // Call lines (calls.rs): 1:1 as a bubble with call back, group calls as service lines.
+                        val line = parseCallLine(m.text)
+                        val mineLine = state.members.any { it.id == m.sender && it.account == state.account } || m.sender == me
+                        if (line?.conf == true) SystemLine(groupCallLine(line, state.names[m.sender] ?: state.members.firstOrNull { it.id == m.sender }?.name ?: "", mineLine))
+                        else Box(Modifier.fillMaxWidth(), contentAlignment = if (mineLine) Alignment.CenterEnd else Alignment.CenterStart) {
+                            CallLineView(m, mineLine) { video -> scope.launch { if (model.calls.start(chat.id, video) != null) nav.push(Route.Call) } }
+                        }
+                    } else if (m.kind == "game_score") SystemLine(gameScoreLine(m.who?.let { state.names[it]?.ifBlank { state.name } } ?: t("누군가", "Someone"), m.text ?: "0", m.replyTo?.let { byId[it]?.text }))
                     else if (isSystem(m)) SystemLine(Format.preview(m))
                     else MessageBubble(
                         model, platform, state, media, chat, m, byId, replies[m.id] ?: 0,
@@ -317,7 +327,12 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
                         scope.launch { ids.forEach { model.deleteForAll(chat.id, it) } }
                     },
                 )
-            } else ChatTopBar(platform, nav, state, media, chat, isNotes, group, typers)
+            } else ChatTopBar(platform, nav, state, media, chat, isNotes, group, typers, onCall = if (isNotes || (chat.channel && !state.channel.mayPost) || chat.status == "request") null else { { scope.launch {
+                // ChatActivity callItem (1:1) / "Start Voice chat" (groups).
+                if (chat.peer != null) { if (model.calls.start(chat.id, false) != null) nav.push(Route.Call) }
+                else if (model.calls.start(chat.id, false) != null) nav.push(Route.GroupCall)
+            } } })
+            if ((group || chat.channel) && !isNotes) GroupCallBarView(model, nav, chat.id)
             if (group && !isNotes && (state.groups.topics.isNotEmpty() || state.groups.mayCreateTopics)) TopicBar(model, state, chat, nav)
             if (state.rich.pins.isNotEmpty()) PinnedBar(state, listState, msgs)
             LiveShareBar(model, platform, media, chat)
@@ -372,7 +387,7 @@ fun ChatScreen(model: AppModel, platform: TreePlatform, nav: TreeNav, state: UiS
     }
 }
 
-private fun isSystem(m: Message) = m.kind == "left" || m.kind == "removed" || m.kind == "welcome" || m.kind == "migrated" || m.kind == "game_score"
+private fun isSystem(m: Message) = m.kind == "left" || m.kind == "removed" || m.kind == "welcome" || m.kind == "migrated" || m.kind == "game_score" || m.kind == "call"
 
 @Composable
 private fun EmptyChat(isNotes: Boolean) {
@@ -394,7 +409,7 @@ private fun EmptyChat(isNotes: Boolean) {
 
 /** Back, the chat's name and state in a floating pill, and the menu. */
 @Composable
-private fun ChatTopBar(platform: TreePlatform, nav: TreeNav, state: UiState, media: RichState, chat: Chat, isNotes: Boolean, group: Boolean, typers: List<String>) {
+private fun ChatTopBar(platform: TreePlatform, nav: TreeNav, state: UiState, media: RichState, chat: Chat, isNotes: Boolean, group: Boolean, typers: List<String>, onCall: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (platform.isPhone) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, t("뒤로", "Back")) { nav.pop() }
@@ -437,6 +452,10 @@ private fun ChatTopBar(platform: TreePlatform, nav: TreeNav, state: UiState, med
             }
         }
         Spacer(Modifier.width(8.dp))
+        if (onCall != null) {
+            RoundButton(if (chat.peer != null) Icons.Rounded.Call else Icons.Rounded.RecordVoiceOver, if (chat.peer != null) t("전화", "Call") else t("음성 채팅 시작", "Start Voice chat"), onCall)
+            Spacer(Modifier.width(8.dp))
+        }
         RoundButton(Icons.Rounded.Search, t("대화에서 찾기", "Search in chat")) { nav.push(Route.ChatSearch(chat.id)) }
         // On a phone the name pill already opens the chat info: no room for both.
         if (!isNotes && !platform.isPhone) {

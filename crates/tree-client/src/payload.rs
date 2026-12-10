@@ -253,6 +253,9 @@ pub enum Payload {
         #[serde(default)]
         look: crate::premium::PremiumLook,
     },
+    /// Call signalling: ring, answer, SDP, ICE, media state, group call
+    /// joins (`calls.rs`, docs/PROTOCOL.md 8.18). `c`: the call id (hex).
+    Call { c: String, op: crate::calls::CallOp },
     /// A 1:1 chat's wallpaper for both sides (premium), or none: removed
     /// (`wallpaper.rs`).
     Wallpaper {

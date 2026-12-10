@@ -515,10 +515,10 @@ fn restricted_members_read_but_cannot_send() {
     alice.restrict_member(&g, &bob.member_id(), None).unwrap();
     bob.sync(0).unwrap();
     bob.send_text(&g, "lifted").unwrap();
-    alice.restrict_member(&g, &carol.member_id(), Some(now() + 2)).unwrap();
+    alice.restrict_member(&g, &carol.member_id(), Some(now() + 8)).unwrap();
     carol.sync(0).unwrap();
     assert!(code(carol.send_text(&g, "x"), "RESTRICTED"));
-    std::thread::sleep(Duration::from_millis(3100));
+    std::thread::sleep(Duration::from_millis(9100));
     carol.send_text(&g, "time is up").unwrap();
     bob.sync(0).unwrap();
     assert!(has_text(&bob, &g, "time is up"));

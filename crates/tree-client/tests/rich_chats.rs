@@ -204,7 +204,7 @@ fn polls_count_votes_close_and_follow_chat_polls() {
     assert!(bob.vote(&g, &p, &[2]).is_err());
 
     // Anonymous and multiple choice: counts, but no names.
-    let o = PollOptions { multi: true, anonymous: true, close_in: Some(2), ..Default::default() };
+    let o = PollOptions { multi: true, anonymous: true, close_in: Some(8), ..Default::default() };
     let q = alice.create_poll(&g, "Snacks?", &opts(&["a", "b", "c"]), &o).unwrap();
     bob.sync(0).unwrap();
     carol.sync(0).unwrap();
@@ -214,7 +214,7 @@ fn polls_count_votes_close_and_follow_chat_polls() {
     assert_eq!(v.counts, vec![1, 0, 1]);
     assert!(v.anonymous && v.voters_by_option.iter().all(Vec::is_empty));
     // Closes by itself after its time.
-    sleep(3);
+    sleep(9);
     assert!(carol.poll(&g, &q).unwrap().unwrap().closed);
     assert!(carol.vote(&g, &q, &[1]).is_err());
 
